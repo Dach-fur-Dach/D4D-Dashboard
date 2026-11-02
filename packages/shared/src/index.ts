@@ -1,0 +1,362 @@
+import { z } from "zod";
+
+/* ------------------------------------------------------------------ */
+/* Roles and session                                                   */
+/* ------------------------------------------------------------------ */
+
+export const ROLES = ["kunde", "admin"] as const;
+export type Role = (typeof ROLES)[number];
+
+export interface SessionUser {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+  mfaEnabled: boolean;
+}
+
+/* ------------------------------------------------------------------ */
+/* Vertragsstatus                                                      */
+/* ------------------------------------------------------------------ */
+
+export const VERTRAGSSTATUS = [
+  "beauftragung",
+  "kickoff",
+  "mieterstromvertraege",
+  "installation",
+  "kundenportal",
+  "jahresabrechnung",
+] as const;
+export type Vertragsstatus = (typeof VERTRAGSSTATUS)[number];
+
+export const VERTRAGSSTATUS_LABEL: Record<Vertragsstatus, string> = {
+  beauftragung: "Beauftragung",
+  kickoff: "Kickoff Call",
+  mieterstromvertraege: "Mieterstromverträge",
+  installation: "Installation",
+  kundenportal: "Kundenportal",
+  jahresabrechnung: "Jahresabrechnung",
+};
+
+/* ------------------------------------------------------------------ */
+/* Section schemas (validation = what a save must satisfy)             */
+/* ------------------------------------------------------------------ */
+
+const required = (msg: string) => z.string().trim().min(1, msg);
+const dateOrEmpty = z.union([
+  z.literal(""),
+  z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Gültiges Datum angeben"),
+]);
+const num = (label: string) =>
+  z
+    .number({ required_error: `${label} angeben`, invalid_type_error: `${label} angeben` })
+    .min(0, "Wert darf nicht negativ sein");
+
+export const adresseSchema = z.object({
+  strasse: required("Straße angeben"),
+  hausnummer: required("Hausnummer angeben"),
+  plz: z.string().trim().regex(/^\d{5}$/, "Fünfstellige PLZ angeben"),
+  ort: required("Ort angeben"),
+});
+export type Adresse = z.infer<typeof adresseSchema>;
+
+export const basisdatenSchema = z.object({
+  objektadresse: adresseSchema,
+  kontakt: z.object({
+    vorname: required("Vorname angeben"),
+    nachname: required("Nachname angeben"),
+    email: z.string().trim().email("Gültige E-Mail-Adresse angeben"),
+    telefon: required("Telefonnummer angeben"),
+  }),
+  rechnungsadresse: adresseSchema,
+});
+export type Basisdaten = z.infer<typeof basisdatenSchema>;
+
+export const zaehlerSchema = z.object({
+  zaehlertyp: required("Zählertyp angeben"),
+  nummerAlt: z.string().trim(),
+  nummerNeu: z.string().trim(),
+  einbaudatum: dateOrEmpty,
+});
+export type Zaehler = z.infer<typeof zaehlerSchema>;
+
+export const mieterSchema = z.object({
+  id: z.string(),
+  vorname: required("Vorname angeben"),
+  name: required("Name angeben"),
+  wohnung: required("Wohnung angeben"),
+  rechnungsadresse: z.string().trim(),
+  zaehler: zaehlerSchema,
+});
+export type Mieter = z.infer<typeof mieterSchema>;
+export const mieterSectionSchema = z.object({ mieter: z.array(mieterSchema) });
+export type MieterSection = z.infer<typeof mieterSectionSchema>;
+
+export const ZAEHLER_ARTEN = ["Allgemeinstrom", "Wärmepumpe", "PV-Erzeugung", "Summenzähler"] as const;
+export type ZaehlerArt = (typeof ZAEHLER_ARTEN)[number];
+
+export const weitererZaehlerSchema = z.object({
+  id: z.string(),
+  art: z.enum(ZAEHLER_ARTEN, { errorMap: () => ({ message: "Art des Zählers wählen" }) }),
+  nummer: required("Zählernummer angeben"),
+  einbaudatum: dateOrEmpty,
+});
+export type WeitererZaehler = z.infer<typeof weitererZaehlerSchema>;
+export const weitereZaehlerSectionSchema = z.object({ zaehler: z.array(weitererZaehlerSchema) });
+export type WeitereZaehlerSection = z.infer<typeof weitereZaehlerSectionSchema>;
+
+export const preiseSchema = z.object({
+  arbeitspreisPv: num("Arbeitspreis PV-Strom"),
+  arbeitspreisReststrom: num("Arbeitspreis Reststrom"),
+  grundgebuehr: num("Grundgebühr"),
+  abschlag: num("Abschlag"),
+  startdatum: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Startdatum angeben"),
+});
+/** Stored values may be unfilled (null / ""); the schema above is what a save must satisfy. */
+export interface Preise {
+  arbeitspreisPv: number | null;
+  arbeitspreisReststrom: number | null;
+  grundgebuehr: number | null;
+  abschlag: number | null;
+  startdatum: string;
+}
+
+export const MAX_RESTSTROMTARIF_BYTES = 5 * 1024 * 1024;
+
+export const reststromtarifSchema = z.object({
+  name: z.string(),
+  size: z.number().int().nonnegative().max(MAX_RESTSTROMTARIF_BYTES, "Datei ist größer als 5 MB"),
+  uploadedAt: z.string(),
+});
+export type Reststromtarif = z.infer<typeof reststromtarifSchema>;
+
+export const steuerSchema = z
+  .object({
+    umsatzsteuerpflichtig: z.boolean(),
+    ustId: z.string().trim(),
+    reststromtarif: reststromtarifSchema.nullable(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.umsatzsteuerpflichtig && !/^DE\d{9}$/.test(v.ustId.replace(/\s/g, ""))) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["ustId"],
+        message: "USt-ID im Format DE123456789 angeben",
+      });
+    }
+  });
+export type Steuer = z.infer<typeof steuerSchema>;
+
+export const bemerkungKundeSchema = z.object({ kundeNotiz: z.string().max(2000, "Maximal 2000 Zeichen") }).strict();
+export const bemerkungAdminSchema = z.object({
+  kundeNotiz: z.string().max(2000, "Maximal 2000 Zeichen"),
+  interneNotiz: z.string().max(4000, "Maximal 4000 Zeichen"),
+});
+
+/* ------------------------------------------------------------------ */
+/* Projekt                                                             */
+/* ------------------------------------------------------------------ */
+
+export interface Projekt {
+  id: string;
+  ownerUserId: string;
+  vertragsstatus: Vertragsstatus;
+  basisdaten: Basisdaten;
+  mieter: Mieter[];
+  weitereZaehler: WeitererZaehler[];
+  preise: Preise;
+  steuer: Steuer;
+  bemerkung: { kundeNotiz: string; interneNotiz: string };
+  updatedAt: string;
+}
+
+/** What a kunde session may ever receive: no interneNotiz, built by allowlist. */
+export type KundeProjekt = Omit<Projekt, "bemerkung"> & { bemerkung: { kundeNotiz: string } };
+
+export function toKundeView(p: Projekt): KundeProjekt {
+  return {
+    id: p.id,
+    ownerUserId: p.ownerUserId,
+    vertragsstatus: p.vertragsstatus,
+    basisdaten: p.basisdaten,
+    mieter: p.mieter,
+    weitereZaehler: p.weitereZaehler,
+    preise: p.preise,
+    steuer: p.steuer,
+    bemerkung: { kundeNotiz: p.bemerkung.kundeNotiz },
+    updatedAt: p.updatedAt,
+  };
+}
+
+export function isAdminProjekt(p: Projekt | KundeProjekt): p is Projekt {
+  return "interneNotiz" in p.bemerkung;
+}
+
+/* ------------------------------------------------------------------ */
+/* Sections registry                                                   */
+/* ------------------------------------------------------------------ */
+
+export const SECTION_KEYS = ["basisdaten", "mieter", "weitereZaehler", "preise", "steuer", "bemerkung"] as const;
+export type SectionKey = (typeof SECTION_KEYS)[number];
+
+export const SECTION_LABEL: Record<SectionKey, string> = {
+  basisdaten: "Basisdaten",
+  mieter: "Mieter & Zähler",
+  weitereZaehler: "Weitere Zähler",
+  preise: "Preise & Abschläge",
+  steuer: "Steuerliche Angaben",
+  bemerkung: "Bemerkungen",
+};
+
+export interface SectionPayloads {
+  basisdaten: Basisdaten;
+  mieter: MieterSection;
+  weitereZaehler: WeitereZaehlerSection;
+  preise: Preise;
+  steuer: Steuer;
+  bemerkung: { kundeNotiz: string; interneNotiz?: string };
+}
+
+export function sectionSchemaFor(role: Role, key: SectionKey): z.ZodTypeAny {
+  switch (key) {
+    case "basisdaten":
+      return basisdatenSchema;
+    case "mieter":
+      return mieterSectionSchema;
+    case "weitereZaehler":
+      return weitereZaehlerSectionSchema;
+    case "preise":
+      return preiseSchema;
+    case "steuer":
+      return steuerSchema;
+    case "bemerkung":
+      return role === "admin" ? bemerkungAdminSchema : bemerkungKundeSchema;
+  }
+}
+
+export function sectionData(p: Projekt | KundeProjekt, key: SectionKey): unknown {
+  switch (key) {
+    case "mieter":
+      return { mieter: p.mieter };
+    case "weitereZaehler":
+      return { zaehler: p.weitereZaehler };
+    default:
+      return p[key];
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Admin-only records                                                  */
+/* ------------------------------------------------------------------ */
+
+export interface AuditEntry {
+  id: string;
+  projektId: string;
+  at: string;
+  actorEmail: string;
+  actorRole: Role;
+  section: "preise" | "steuer";
+  changes: string[];
+}
+
+export interface OutboxMail {
+  id: string;
+  at: string;
+  to: string;
+  subject: string;
+  projektId: string;
+}
+
+export interface ProjektListItem {
+  id: string;
+  objekt: string;
+  vermieterName: string;
+  vermieterEmail: string;
+  vertragsstatus: Vertragsstatus;
+  mieterCount: number;
+  updatedAt: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* Termine (meeting booking)                                           */
+/* ------------------------------------------------------------------ */
+
+export const TERMIN_THEMEN = [
+  "Kickoff & Konditionen",
+  "Mieter & Zähler",
+  "Preise & Abschläge",
+  "Installation",
+  "Sonstiges",
+] as const;
+export type TerminThema = (typeof TERMIN_THEMEN)[number];
+
+export interface TeamMember {
+  id: string;
+  name: string;
+  rolle: string;
+}
+
+export interface Termin {
+  id: string;
+  userId: string;
+  projektId: string;
+  thema: TerminThema;
+  personId: string;
+  personName: string;
+  /** ISO timestamp, local wall-clock time of the booking day */
+  startsAt: string;
+  dauerMin: number;
+  email: string;
+  nachricht: string;
+  status: "bestaetigt" | "storniert";
+  createdAt: string;
+}
+
+export const terminInputSchema = z.object({
+  thema: z.enum(TERMIN_THEMEN),
+  personId: z.string().min(1),
+  startsAt: z.string().min(1),
+  email: z.string().trim().email("Gültige E-Mail-Adresse angeben"),
+  nachricht: z.string().max(1000, "Maximal 1000 Zeichen"),
+});
+export type TerminInput = z.infer<typeof terminInputSchema>;
+
+export interface DayAvailability {
+  /** YYYY-MM-DD */
+  date: string;
+  /** HH:MM */
+  times: string[];
+}
+
+/* ------------------------------------------------------------------ */
+/* Chat (RAG)                                                          */
+/* ------------------------------------------------------------------ */
+
+export interface ChatSource {
+  id: string;
+  title: string;
+  excerpt: string;
+  href?: string;
+}
+
+export interface ChatTrace {
+  retrieved: { id: string; title: string; score: number }[];
+  ms: number;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  at: string;
+  sources?: ChatSource[];
+  trace?: ChatTrace;
+  /** The assistant could not answer reliably: offer a human. */
+  handoff?: boolean;
+  feedback?: "up" | "down" | null;
+}
+
+export type ChatEvent =
+  | { type: "status"; text: string }
+  | { type: "retrieved"; chunks: ChatTrace["retrieved"] }
+  | { type: "delta"; text: string };

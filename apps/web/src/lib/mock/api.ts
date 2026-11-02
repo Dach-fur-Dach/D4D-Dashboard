@@ -1,0 +1,435 @@
+import {
+  sectionSchemaFor,
+  terminInputSchema,
+  toKundeView,
+  type AuditEntry,
+  type ChatMessage,
+  type DayAvailability,
+  type Termin,
+  type Projekt,
+  type SectionKey,
+  type SessionUser,
+  type Vertragsstatus,
+} from "@d4d/shared";
+import { uid } from "@/lib/utils";
+import { SESSION_COOKIE, parseSession, type Session } from "@/lib/session";
+import { ApiError } from "@/lib/api/errors";
+import type { Api, LoginResult } from "@/lib/api";
+import { loadDb, resetDb, saveDb } from "./store";
+import { DEMO_TEAM, type MockUser } from "./seed";
+import { composeAnswer, retrieve } from "./rag";
+
+const wait = (ms = 180 + Math.random() * 160) => new Promise((r) => setTimeout(r, ms));
+
+/* ---------------- session cookie (client) ---------------- */
+
+function readSession(): Session | null {
+  const m = document.cookie.split("; ").find((c) => c.startsWith(`${SESSION_COOKIE}=`));
+  return parseSession(m?.slice(SESSION_COOKIE.length + 1));
+}
+
+function writeSession(s: Session | null) {
+  document.cookie = s
+    ? `${SESSION_COOKIE}=${encodeURIComponent(JSON.stringify(s))}; path=/; SameSite=Lax`
+    : `${SESSION_COOKIE}=; path=/; max-age=0; SameSite=Lax`;
+}
+
+function need(): Session {
+  const s = readSession();
+  if (!s) throw new ApiError("unauthorized", "Bitte melden Sie sich an.");
+  return s;
+}
+
+function needAdmin(): Session {
+  const s = need();
+  if (s.role !== "admin" || !s.mfa) throw new ApiError("forbidden", "Kein Zugriff.");
+  return s;
+}
+
+const toUser = (u: MockUser): SessionUser => ({ id: u.id, email: u.email, name: u.name, role: u.role, mfaEnabled: u.mfaEnabled });
+
+/* ---------------- helpers ---------------- */
+
+/** The mock mirrors requireProjectAccess(): a kunde only reaches their own projekt. */
+function accessible(session: Session, projekte: Projekt[], id: string): Projekt {
+  const p = projekte.find((x) => x.id === id);
+  if (!p) throw new ApiError("notfound", "Projekt nicht gefunden.");
+  if (session.role === "kunde" && p.ownerUserId !== session.uid) throw new ApiError("forbidden", "Kein Zugriff auf dieses Projekt.");
+  return p;
+}
+
+const view = (role: Session["role"], p: Projekt) => (role === "admin" ? p : toKundeView(p));
+
+const FIELD_LABEL: Record<string, string> = {
+  arbeitspreisPv: "Arbeitspreis PV-Strom",
+  arbeitspreisReststrom: "Arbeitspreis Reststrom",
+  grundgebuehr: "Grundgebühr",
+  abschlag: "Abschlag",
+  startdatum: "Startdatum",
+  umsatzsteuerpflichtig: "Umsatzsteuerpflichtig",
+  ustId: "USt-ID",
+  reststromtarif: "Reststromtarif",
+};
+
+function fmt(v: unknown): string {
+  if (v === null || v === undefined || v === "") return "leer";
+  if (typeof v === "boolean") return v ? "Ja" : "Nein";
+  if (typeof v === "object" && v && "name" in v) return String((v as { name: string }).name);
+  return String(v);
+}
+
+function diff(before: object, after: object): string[] {
+  const out: string[] = [];
+  for (const k of Object.keys(after)) {
+    const a = (before as Record<string, unknown>)[k];
+    const b = (after as Record<string, unknown>)[k];
+    if (JSON.stringify(a) !== JSON.stringify(b)) out.push(`${FIELD_LABEL[k] ?? k}: ${fmt(a)} → ${fmt(b)}`);
+  }
+  return out;
+}
+
+const isSixDigits = (c: string) => /^\d{6}$/.test(c.trim());
+const PENDING = "d4d-mock-pending";
+const ENROLL = "d4d-mock-enroll";
+
+/* ---------------- termine helpers ---------------- */
+
+const SLOT_TIMES = ["09:00", "10:00", "11:00", "13:00", "14:00", "15:00", "16:00"];
+const DURATION_MIN = 30;
+
+function hash(s: string) {
+  let h = 0;
+  for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0;
+  return Math.abs(h);
+}
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+/** Wall-clock slot as a local-time ISO-like string without zone, e.g. 2026-11-04T10:00 */
+const slotKey = (date: string, time: string) => `${date}T${time}`;
+
+function openSlots(personId: string, taken: Set<string>): DayAvailability[] {
+  const out: DayAvailability[] = [];
+  const day = new Date();
+  day.setDate(day.getDate() + 1);
+  while (out.length < 10) {
+    if (day.getDay() !== 0 && day.getDay() !== 6) {
+      const date = ymd(day);
+      // some slots are "busy" so the picker looks real; deterministic per person, day and time
+      const times = SLOT_TIMES.filter((t) => hash(`${personId}${date}${t}`) % 3 !== 0 && !taken.has(`${personId}|${slotKey(date, t)}`));
+      out.push({ date, times });
+    }
+    day.setDate(day.getDate() + 1);
+  }
+  return out;
+}
+
+/* ---------------- implementation ---------------- */
+
+export const mockApi: Api = {
+  session: {
+    async login(email, password): Promise<LoginResult> {
+      await wait();
+      const db = loadDb();
+      const u = db.users.find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
+      if (!u || u.password !== password) throw new ApiError("invalid_credentials", "E-Mail oder Passwort stimmt nicht.");
+      if (u.role === "kunde") {
+        writeSession({ uid: u.id, email: u.email, name: u.name, role: "kunde", mfa: true });
+        return { status: "ok", user: toUser(u) };
+      }
+      if (u.mfaEnabled) {
+        sessionStorage.setItem(PENDING, u.id);
+        return { status: "totp_required" };
+      }
+      // Admin without 2FA: limited session, may only reach the enrollment page.
+      writeSession({ uid: u.id, email: u.email, name: u.name, role: "admin", mfa: false });
+      return { status: "totp_enrollment_required" };
+    },
+
+    async verifyTotp(code) {
+      await wait();
+      const id = sessionStorage.getItem(PENDING);
+      const u = loadDb().users.find((x) => x.id === id);
+      if (!u) throw new ApiError("unauthorized", "Anmeldung abgelaufen. Bitte erneut anmelden.");
+      if (!isSixDigits(code)) throw new ApiError("invalid_code", "Der Code muss aus sechs Ziffern bestehen.");
+      sessionStorage.removeItem(PENDING);
+      writeSession({ uid: u.id, email: u.email, name: u.name, role: u.role, mfa: true });
+      return toUser(u);
+    },
+
+    async enrollTotp() {
+      await wait();
+      const s = need();
+      if (s.role !== "admin") throw new ApiError("forbidden", "Kein Zugriff.");
+      const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+      const secret = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => alphabet[b % 32]).join("");
+      sessionStorage.setItem(ENROLL, secret);
+      return { secret };
+    },
+
+    async confirmTotp(code) {
+      await wait();
+      const s = need();
+      if (s.role !== "admin" || !sessionStorage.getItem(ENROLL)) throw new ApiError("forbidden", "Einrichtung nicht gestartet.");
+      if (!isSixDigits(code)) throw new ApiError("invalid_code", "Der Code muss aus sechs Ziffern bestehen.");
+      const db = loadDb();
+      const u = db.users.find((x) => x.id === s.uid);
+      if (!u) throw new ApiError("unauthorized", "Konto nicht gefunden.");
+      u.mfaEnabled = true;
+      saveDb(db);
+      sessionStorage.removeItem(ENROLL);
+      writeSession({ ...s, mfa: true });
+      return toUser(u);
+    },
+
+    async logout() {
+      await wait(60);
+      writeSession(null);
+      sessionStorage.removeItem(PENDING);
+      sessionStorage.removeItem(ENROLL);
+    },
+  },
+
+  projekte: {
+    async mine() {
+      await wait();
+      const s = need();
+      const p = loadDb().projekte.find((x) => x.ownerUserId === s.uid);
+      if (!p) throw new ApiError("notfound", "Für Ihr Konto ist noch kein Projekt hinterlegt.");
+      return toKundeView(p);
+    },
+
+    async list() {
+      await wait();
+      needAdmin();
+      return loadDb().projekte.map((p) => ({
+        id: p.id,
+        objekt: `${p.basisdaten.objektadresse.strasse} ${p.basisdaten.objektadresse.hausnummer}, ${p.basisdaten.objektadresse.plz} ${p.basisdaten.objektadresse.ort}`.trim(),
+        vermieterName: `${p.basisdaten.kontakt.vorname} ${p.basisdaten.kontakt.nachname}`.trim(),
+        vermieterEmail: p.basisdaten.kontakt.email,
+        vertragsstatus: p.vertragsstatus,
+        mieterCount: p.mieter.length,
+        updatedAt: p.updatedAt,
+      }));
+    },
+
+    async get(id) {
+      await wait();
+      const s = need();
+      return view(s.role, accessible(s, loadDb().projekte, id));
+    },
+
+    async saveSection(id, key: SectionKey, data) {
+      await wait();
+      const s = need();
+      const db = loadDb();
+      const p = accessible(s, db.projekte, id);
+
+      const parsed = sectionSchemaFor(s.role, key).safeParse(data);
+      if (!parsed.success) {
+        throw new ApiError(
+          "validation",
+          "Bitte prüfen Sie Ihre Eingaben.",
+          parsed.error.issues.map((i) => ({ path: i.path, message: i.message })),
+        );
+      }
+      const v = parsed.data;
+
+      if (key === "mieter") p.mieter = v.mieter;
+      else if (key === "weitereZaehler") p.weitereZaehler = v.zaehler;
+      else if (key === "bemerkung") {
+        p.bemerkung.kundeNotiz = v.kundeNotiz;
+        if (s.role === "admin") p.bemerkung.interneNotiz = v.interneNotiz;
+      } else {
+        if (key === "preise" || key === "steuer") {
+          const changes = diff(p[key], v);
+          if (changes.length) {
+            const entry: AuditEntry = {
+              id: uid("a"),
+              projektId: p.id,
+              at: new Date().toISOString(),
+              actorEmail: s.email,
+              actorRole: s.role,
+              section: key,
+              changes,
+            };
+            db.audit.unshift(entry);
+          }
+        }
+        (p as unknown as Record<string, unknown>)[key] = v;
+      }
+      p.updatedAt = new Date().toISOString();
+      saveDb(db);
+      return view(s.role, p);
+    },
+
+    async setStatus(id, status: Vertragsstatus) {
+      await wait();
+      needAdmin();
+      const db = loadDb();
+      const p = db.projekte.find((x) => x.id === id);
+      if (!p) throw new ApiError("notfound", "Projekt nicht gefunden.");
+      const was = p.vertragsstatus;
+      p.vertragsstatus = status;
+      p.updatedAt = new Date().toISOString();
+      let inviteSentTo: string | undefined;
+      if (status === "kundenportal" && was !== "kundenportal") {
+        inviteSentTo = p.basisdaten.kontakt.email;
+        db.outbox.unshift({
+          id: uid("mail"),
+          at: new Date().toISOString(),
+          to: inviteSentTo,
+          subject: "Ihr Zugang zum Dach für Dach Kundenportal",
+          projektId: p.id,
+        });
+      }
+      saveDb(db);
+      return { projekt: p, inviteSentTo };
+    },
+
+    async audit(id) {
+      await wait(100);
+      needAdmin();
+      return loadDb().audit.filter((a) => a.projektId === id);
+    },
+  },
+
+  termine: {
+    async team() {
+      await wait(100);
+      need();
+      return DEMO_TEAM;
+    },
+
+    async availability(personId) {
+      await wait();
+      need();
+      const taken = new Set(loadDb().termine.filter((t) => t.status === "bestaetigt").map((t) => `${t.personId}|${t.startsAt}`));
+      return openSlots(personId, taken);
+    },
+
+    async list() {
+      await wait(100);
+      const s = need();
+      return loadDb()
+        .termine.filter((t) => t.userId === s.uid)
+        .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+    },
+
+    async book(input) {
+      await wait(400);
+      const s = need();
+      const parsed = terminInputSchema.safeParse(input);
+      if (!parsed.success) {
+        throw new ApiError("validation", "Bitte prüfen Sie Ihre Eingaben.", parsed.error.issues.map((i) => ({ path: i.path, message: i.message })));
+      }
+      const db = loadDb();
+      const person = DEMO_TEAM.find((p) => p.id === parsed.data.personId);
+      const projekt = db.projekte.find((p) => p.ownerUserId === s.uid);
+      if (!person || !projekt) throw new ApiError("notfound", "Ansprechperson oder Projekt nicht gefunden.");
+      // re-check on the server side: the slot may have been taken since the picker loaded
+      if (db.termine.some((t) => t.status === "bestaetigt" && t.personId === person.id && t.startsAt === parsed.data.startsAt)) {
+        throw new ApiError("validation", "Dieser Termin wurde gerade vergeben. Bitte wählen Sie eine andere Zeit.");
+      }
+      const termin: Termin = {
+        id: uid("termin"),
+        userId: s.uid,
+        projektId: projekt.id,
+        thema: parsed.data.thema,
+        personId: person.id,
+        personName: person.name,
+        startsAt: parsed.data.startsAt,
+        dauerMin: DURATION_MIN,
+        email: parsed.data.email,
+        nachricht: parsed.data.nachricht,
+        status: "bestaetigt",
+        createdAt: new Date().toISOString(),
+      };
+      db.termine.push(termin);
+      saveDb(db);
+      return termin;
+    },
+
+    async cancel(id) {
+      await wait(200);
+      const s = need();
+      const db = loadDb();
+      const t = db.termine.find((x) => x.id === id && x.userId === s.uid);
+      if (!t) throw new ApiError("notfound", "Termin nicht gefunden.");
+      t.status = "storniert";
+      saveDb(db);
+    },
+  },
+
+  chat: {
+    async history() {
+      await wait(100);
+      const s = need();
+      return loadDb().chat[s.uid] ?? [];
+    },
+
+    async ask(question, onEvent) {
+      const s = need();
+      const t0 = performance.now();
+      const userMsg: ChatMessage = { id: uid("msg"), role: "user", content: question.trim(), at: new Date().toISOString() };
+
+      onEvent({ type: "status", text: "Wissensbasis wird durchsucht" });
+      await wait(500);
+      const r = retrieve(question);
+      onEvent({ type: "retrieved", chunks: r.trace });
+      onEvent({ type: "status", text: r.hits.length ? "Antwort wird formuliert" : "Keine passende Quelle gefunden" });
+      await wait(550);
+
+      const answer = composeAnswer(question, r.hits);
+      const words = answer.text.split(/(\s+)/);
+      for (let i = 0; i < words.length; i += 2) {
+        onEvent({ type: "delta", text: words.slice(i, i + 2).join("") });
+        await wait(28);
+      }
+
+      const reply: ChatMessage = {
+        id: uid("msg"),
+        role: "assistant",
+        content: answer.text,
+        at: new Date().toISOString(),
+        sources: answer.sources,
+        trace: { retrieved: r.trace, ms: Math.round(performance.now() - t0) },
+        handoff: answer.handoff,
+        feedback: null,
+      };
+      const db = loadDb();
+      db.chat[s.uid] = [...(db.chat[s.uid] ?? []), userMsg, reply];
+      saveDb(db);
+      return reply;
+    },
+
+    async feedback(messageId, value) {
+      await wait(80);
+      const s = need();
+      const db = loadDb();
+      const msg = db.chat[s.uid]?.find((m) => m.id === messageId);
+      if (msg) msg.feedback = value;
+      saveDb(db);
+    },
+
+    async clear() {
+      await wait(80);
+      const s = need();
+      const db = loadDb();
+      db.chat[s.uid] = [];
+      saveDb(db);
+    },
+  },
+
+  admin: {
+    async outbox() {
+      await wait(100);
+      needAdmin();
+      return loadDb().outbox;
+    },
+  },
+
+  dev: {
+    async resetDemoData() {
+      resetDb();
+    },
+  },
+};
