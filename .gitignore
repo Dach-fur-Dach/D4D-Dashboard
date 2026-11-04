@@ -4,6 +4,7 @@ dist
 .env*
 !.env.example
 *.tsbuildinfo
-.claude/
+.claude/settings.local.json
+.claude/.state/
 .DS_Store
 .expo/
