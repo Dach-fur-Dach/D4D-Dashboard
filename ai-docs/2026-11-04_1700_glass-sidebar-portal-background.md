@@ -1,7 +1,7 @@
 # Glass sidebar and login background for the portal
 
 - **Date / time:** 2026-11-04 17:00
-- **Human:** Prahalad (P1a6)
+- **Human:** P1a6
 - **Agent / model:** Claude Code, Claude Sonnet 5.5
 - **Task given:** Use the same background as the login page on the portal, make the sidebar translucent and strongly glassmorphic while keeping branding, make the main card much less translucent, and complete the sidebar design.
 - **Status:** Done

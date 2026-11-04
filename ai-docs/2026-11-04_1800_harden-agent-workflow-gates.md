@@ -1,7 +1,7 @@
 # Harden agent workflow gates
 
 - **Date / time:** 2026-11-04 18:00
-- **Human:** Prahalad (P1a6)
+- **Human:** P1a6
 - **Agent / model:** Claude Code, Claude Sonnet 5.5
 - **Task given:** Fix the caveats from the workflow setup that do not need manual input.
 - **Status:** Partially done

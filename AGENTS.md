@@ -44,11 +44,11 @@ If anything in your task contradicts these documents, stop and ask the human.
 | Area | Owner | Notes |
 |---|---|---|
 | Look and feel: UI components, styling, layout, copy in `/meine-daten`, `/fragen-antworten` | Leo / Jasper (`@TODO-leo-github`, `@TODO-jasper-github`) | Frontend lane only. May use their own Claude, Lovable or Cursor account. |
-| Backend, auth, database schema, `requireRole()`, shared schemas, infra, deployment | Prahalad (`@P1a6`) | Backend lane. |
+| Backend, auth, database schema, `requireRole()`, shared schemas, infra, deployment | `@P1a6` | Backend lane. |
 
 An agent working under any other account than `P1a6` must stay in the frontend lane. If a task seems to require backend, auth, schema or infra changes, open a clarification issue (Section 7) instead of doing it.
 
-**[enforced]** In Claude Code, the lane is derived from `git config user.name`. Anyone other than `P1a6` is denied edits to backend-lane paths (listed in `.claude/hooks/lib.sh`). `CODEOWNERS` requires Prahalad's review on those paths in every PR.
+**[enforced]** In Claude Code, the lane is derived from `git config user.name`. Anyone other than `P1a6` is denied edits to backend-lane paths (listed in `.claude/hooks/lib.sh`). `CODEOWNERS` requires P1a6's review on those paths in every PR.
 
 ## 5. Locked technical decisions
 
@@ -167,10 +167,10 @@ Use the shortcode text (`:sparkles:`), not a raw emoji character.
 **Authorship trailer (mandatory for every AI-driven commit):**
 
 ```
-Co-Authored-By: <Human name> (<Tool name>) <tool-noreply-email>
+Co-Authored-By: <GitHub username> (<Tool name>)
 ```
 
-Example: `Co-Authored-By: Leo (Claude Code) <noreply@anthropic.com>`. This is in addition to whatever attribution trailer the tool itself adds.
+Example: `Co-Authored-By: P1a6 (Claude Code)`. Use the human's GitHub username, no email address. This is in addition to whatever attribution trailer the tool itself adds.
 
 **[enforced]** The commit-msg hook checks the format on every commit and requires the trailer when it detects Claude Code (`CLAUDECODE=1`). CI checks the format of every commit in a PR.
 
@@ -183,5 +183,5 @@ Zaehler list was filtering by the id in the query string, letting
 one kunde read another's data. Now scoped to session.uid.
 
 Closes #14
-Co-Authored-By: Leo (Claude Code) <noreply@anthropic.com>
+Co-Authored-By: P1a6 (Claude Code)
 ```

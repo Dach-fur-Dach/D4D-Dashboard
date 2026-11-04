@@ -1,7 +1,7 @@
 # Sidebar matches the main card
 
 - **Date / time:** 2026-11-04 17:20
-- **Human:** Prahalad (P1a6)
+- **Human:** P1a6
 - **Agent / model:** Claude Code, Claude Sonnet 5.5
 - **Task given:** The glassy blue sidebar looked bad; make it match the main card.
 - **Status:** Done

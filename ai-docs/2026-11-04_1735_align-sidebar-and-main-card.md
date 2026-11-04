@@ -1,7 +1,7 @@
 # Align sidebar and main card
 
 - **Date / time:** 2026-11-04 17:35
-- **Human:** Prahalad (P1a6)
+- **Human:** P1a6
 - **Agent / model:** Claude Code, Claude Sonnet 5.5
 - **Task given:** The sidebar and main card should be on the same level.
 - **Status:** Done

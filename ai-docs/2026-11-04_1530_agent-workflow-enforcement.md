@@ -1,7 +1,7 @@
 # Agent workflow enforcement
 
 - **Date / time:** 2026-11-04 15:30
-- **Human:** Prahalad (P1a6)
+- **Human:** P1a6
 - **Agent / model:** Claude Code, Claude Sonnet 5.5
 - **Task given:** Set up an agentic workflow system in this repo and force any agent working on the project to go through the essential things.
 - **Status:** Done
