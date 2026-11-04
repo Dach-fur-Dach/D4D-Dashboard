@@ -19,6 +19,10 @@ npm run dev:api      # http://localhost:4000 (skeleton)
 npm run typecheck
 ```
 
+## Working with AI agents
+
+Every agent, in every tool, follows [AGENTS.md](AGENTS.md). Claude Code hooks (`.claude/`) need `jq` (`brew install jq`); the commit-msg hook in `.githooks/` is activated by `npm install` (and re-activated automatically when a Claude Code session starts). Rules, enforcement map and log protocol are in AGENTS.md; past decisions are in `docs/DECISIONS.md`.
+
 Demo logins are buttons on `/login` (mock mode). Data lives in your browser's localStorage; the "Demo-Modus" note in the sidebar says so.
 
 ## What works in the frontend
