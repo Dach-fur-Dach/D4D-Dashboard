@@ -88,11 +88,12 @@ export function AppShell({ session, children }: { session: Session; children: Re
   }
 
   return (
-    <div data-portal className="mx-auto flex min-h-dvh w-full max-w-[1600px] gap-5 p-3 sm:p-4 lg:p-5">
+    <div data-portal className="mx-auto flex min-h-dvh w-full max-w-[1600px] gap-5 p-3 sm:p-4 lg:h-dvh lg:p-5">
       {/* Sidebar (desktop) */}
-      <aside className="glass-strong sticky top-5 hidden h-[calc(100dvh-2.5rem)] w-72 shrink-0 flex-col rounded-xl p-4 lg:flex">
-        <div className="px-3 pb-5 pt-3">
+      <aside className="glass-sidebar hidden w-72 shrink-0 flex-col rounded-xl p-4 lg:flex">
+        <div className="px-3 pb-4 pt-3">
           <Logo />
+          <div className="mt-5 h-px bg-gradient-to-r from-brand-secondary via-brand to-transparent opacity-70" aria-hidden />
         </div>
         <p className="px-3 pb-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-soft">
           {session.role === "admin" ? "Verwaltung" : "Ihr Projekt"}
@@ -104,11 +105,12 @@ export function AppShell({ session, children }: { session: Session; children: Re
               href={href}
               aria-current={isActive(href) ? "page" : undefined}
               className={cn(
-                "flex items-center gap-3 rounded-md px-3 py-2 text-[14px] font-medium leading-5 transition-colors",
-                isActive(href) ? "bg-brand-light text-ink" : "text-ink-soft hover:bg-black/5 hover:text-ink",
+                "relative flex items-center gap-3 rounded-md px-3 py-2.5 text-[14px] font-medium leading-5 transition-colors",
+                isActive(href) ? "glass-sidebar-item text-ink" : "text-ink-soft hover:bg-black/5 hover:text-ink",
               )}
             >
-              <Icon className="size-[18px]" strokeWidth={1.75} aria-hidden />
+              {isActive(href) && <span className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-brand" aria-hidden />}
+              <Icon className={cn("size-[18px]", isActive(href) && "text-brand")} strokeWidth={1.75} aria-hidden />
               {label}
             </Link>
             {href === "/meine-daten" && pathname.startsWith("/meine-daten") && <DatenSubNav />}
@@ -117,14 +119,14 @@ export function AppShell({ session, children }: { session: Session; children: Re
         </nav>
 
         <div className="mt-auto space-y-3">
-          <div className="flex items-start gap-2 rounded-md bg-brand-secondary-light/70 px-3 py-2.5 text-[12px] leading-[18px] text-ink">
+          <div className="flex items-start gap-2 glass-sidebar-note rounded-md px-3 py-2.5 text-[12px] leading-[18px] text-ink">
             <FlaskConical className="mt-0.5 size-4 shrink-0" aria-hidden />
             <span>
               <strong className="font-semibold">Demo-Modus.</strong> Daten bleiben nur in diesem Browser.
             </span>
           </div>
-          <div className="flex items-center gap-3 px-2 pt-1">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-black/8 text-[13px] font-semibold text-ink" aria-hidden>
+          <div className="glass-sidebar-item flex items-center gap-3 rounded-lg p-2.5">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-secondary to-brand text-[13px] font-semibold text-ink" aria-hidden>
               {initials(session.name)}
             </span>
             <div className="min-w-0 flex-1">
@@ -141,7 +143,7 @@ export function AppShell({ session, children }: { session: Session; children: Re
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col gap-3 lg:gap-0">
+      <div className="flex min-w-0 flex-1 flex-col gap-3 lg:min-h-0 lg:gap-0">
         {/* Top bar (mobile / tablet) */}
         <header className="glass-strong flex items-center gap-3 rounded-lg px-4 py-3 lg:hidden">
           <Logo suffix={null} className="text-[18px]" />
@@ -164,7 +166,7 @@ export function AppShell({ session, children }: { session: Session; children: Re
           </nav>
         </header>
 
-        <main className="glass min-w-0 flex-1 rounded-xl p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="glass-panel min-w-0 flex-1 rounded-xl lg:overflow-y-auto p-4 sm:p-6 lg:p-8">{children}</main>
       </div>
     </div>
   );

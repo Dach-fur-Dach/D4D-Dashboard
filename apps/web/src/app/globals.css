@@ -154,6 +154,7 @@ body {
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .glass,
   .glass-strong,
+  .glass-sidebar,
   .glass-brand {
     background: rgba(255, 255, 255, 0.92);
   }
@@ -174,22 +175,34 @@ body {
   .acc-content[data-state] { animation: none; }
 }
 
-/* ---------- Portal pages: static, lighter gradient (login keeps the animated one) ---------- */
-body:has([data-portal]) .sky {
-  animation: none;
-  background-size: auto;
-  background: #f4f2ed; /* soft warm off-white, easy on the eyes */
+/* ---------- Portal shell: glass sidebar next to a calm, mostly opaque content card ---------- */
+.glass-sidebar {
+  position: relative;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.9);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+  box-shadow:
+    0 16px 48px rgba(28, 70, 100, 0.14),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.95);
 }
-/* On the calm background, tiles are nearly solid and the sheet is a quiet tint */
-body:has([data-portal]) .glass-inner {
-  background: rgba(255, 255, 255, 0.94);
-  box-shadow: 0 1px 2px rgba(40, 40, 30, 0.05), 0 6px 20px rgba(40, 40, 30, 0.06), inset 0 0 0 1px rgba(255, 255, 255, 1);
+.glass-sidebar-item {
+  background: var(--brand-light);
+  box-shadow: inset 0 0 0 1px rgba(61, 184, 235, 0.25);
 }
-body:has([data-portal]) .glass {
-  background: rgba(250, 249, 246, 0.7);
-  box-shadow: 0 8px 30px rgba(40, 40, 30, 0.07), inset 0 0 0 1px rgba(255, 255, 255, 0.9);
+.glass-sidebar-note {
+  background: var(--brand-secondary-light);
+  box-shadow: inset 0 0 0 1px rgba(252, 215, 139, 0.6);
 }
-body:has([data-portal]) .glass-strong {
-  background: rgba(255, 255, 255, 0.85);
-  box-shadow: 0 8px 30px rgba(40, 40, 30, 0.07), inset 0 0 0 1px rgba(255, 255, 255, 1);
+.glass-panel {
+  background: rgba(255, 255, 255, 0.9);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+  box-shadow:
+    0 16px 48px rgba(28, 70, 100, 0.14),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.95);
+}
+.glass-panel .glass-inner {
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 1px 2px rgba(28, 70, 100, 0.05), 0 6px 20px rgba(28, 70, 100, 0.07), inset 0 0 0 1px rgba(224, 224, 224, 0.6);
 }
