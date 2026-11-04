@@ -27,7 +27,7 @@ fi
 
 if grep -qE '^ai-docs/2' <<<"$changed"; then
   echo "== AI trailer"
-  git log --format=%B "$base..$head" | grep -qE '^Co-Authored-By: .+ \(.+\) <.+>$' \
-    || { echo "ai-docs entry present but no commit has the 'Co-Authored-By: <Human> (<Tool>) <email>' trailer" >&2; fail=1; }
+  git log --format=%B "$base..$head" | grep -qE '^Co-Authored-By: [A-Za-z0-9-]+ \([^)]+\)$' \
+    || { echo "ai-docs entry present but no commit has the 'Co-Authored-By: <GitHub username> (<Tool>)' trailer" >&2; fail=1; }
 fi
 exit $fail
