@@ -12,6 +12,7 @@ ROOT=${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}
 SESSION=$(jq -r '.session_id // "unknown"' <<<"$INPUT")
 STATE="$ROOT/.claude/.state/$SESSION"
 mkdir -p "$STATE"
+[ -f "$STATE/started" ] || touch "$STATE/started"
 
 BACKEND_OWNER="P1a6"
 
