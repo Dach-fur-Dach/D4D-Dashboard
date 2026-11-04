@@ -1,0 +1,16 @@
+name: process
+
+on:
+  pull_request:
+
+jobs:
+  process:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: PR hygiene (commits, em dashes, session log, AI trailer)
+        run: scripts/check-pr.sh "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"
+      - name: Every API route uses requireRole()
+        run: scripts/check-routes.sh

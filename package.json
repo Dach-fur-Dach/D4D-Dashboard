@@ -1,11 +1,16 @@
 {
   "name": "d4d-portal",
   "private": true,
-  "workspaces": ["apps/*", "packages/*"],
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
     "dev:web": "npm run dev -w @d4d/web",
     "dev:api": "npm run dev -w @d4d/api",
     "build:web": "npm run build -w @d4d/web",
-    "typecheck": "npm run typecheck -w @d4d/shared && npm run typecheck -w @d4d/web && npm run typecheck -w @d4d/api"
+    "typecheck": "npm run typecheck -w @d4d/shared && npm run typecheck -w @d4d/web && npm run typecheck -w @d4d/api",
+    "prepare": "git config core.hooksPath .githooks",
+    "check:routes": "scripts/check-routes.sh"
   }
 }

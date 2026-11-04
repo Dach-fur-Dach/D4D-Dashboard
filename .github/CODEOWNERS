@@ -1,0 +1,14 @@
+# Backend lane (AGENTS.md Section 4). Requires "Require review from Code Owners" in branch protection.
+/apps/api/                      @P1a6
+/packages/shared/               @P1a6
+/apps/web/src/middleware.ts     @P1a6
+/apps/web/src/lib/session*.ts   @P1a6
+/.github/                       @P1a6
+/.claude/                       @P1a6
+/.githooks/                     @P1a6
+/scripts/                       @P1a6
+/AGENTS.md                      @P1a6
+/CLAUDE.md                      @P1a6
+/docs/ARCHITECTURE.md           @P1a6
+/docs/DECISIONS.md              @P1a6
+# TODO(owner): add Leo and Jasper GitHub handles for the frontend lane if they should review UI changes
