@@ -246,6 +246,45 @@ export function sectionData(p: Projekt | KundeProjekt, key: SectionKey): unknown
 }
 
 /* ------------------------------------------------------------------ */
+/* Completion progress                                                 */
+/* ------------------------------------------------------------------ */
+
+export type SectionState = "complete" | "incomplete" | "optional";
+
+/** Completeness is judged on the last saved data, not on unsaved edits. */
+export function sectionState(p: Projekt | KundeProjekt, key: SectionKey): SectionState {
+  if (key === "weitereZaehler" || key === "bemerkung") return "optional";
+  if (key === "mieter" && p.mieter.length === 0) return "incomplete";
+  return sectionSchemaFor("kunde", key).safeParse(sectionData(p, key)).success ? "complete" : "incomplete";
+}
+
+export interface ProjektProgress {
+  /** Sections that must be complete (optional sections are not counted). */
+  required: number;
+  complete: number;
+  open: SectionKey[];
+}
+
+export function projektProgress(p: Projekt | KundeProjekt): ProjektProgress {
+  const required = SECTION_KEYS.filter((k) => sectionState(p, k) !== "optional");
+  const open = required.filter((k) => sectionState(p, k) === "incomplete");
+  return { required: required.length, complete: required.length - open.length, open };
+}
+
+/** One entry of a landlord's project list (a landlord can own several buildings). */
+export interface ProjektSummary {
+  id: string;
+  objekt: string;
+  vertragsstatus: Vertragsstatus;
+  progress: ProjektProgress;
+}
+
+/** Dashboard, Immobilien, Wohneinheiten, Abrechnung, Zähler and Reststrom open with the portal access step. */
+export function isPortalUnlocked(status: Vertragsstatus): boolean {
+  return VERTRAGSSTATUS.indexOf(status) >= VERTRAGSSTATUS.indexOf("kundenportal");
+}
+
+/* ------------------------------------------------------------------ */
 /* Admin-only records                                                  */
 /* ------------------------------------------------------------------ */
 
@@ -267,15 +306,60 @@ export interface OutboxMail {
   projektId: string;
 }
 
+/** Whether the landlord of a projekt can already sign in. */
+export type KontoStatus = "aktiv" | "eingeladen" | "keine_einladung";
+
+export const KONTO_STATUS_LABEL: Record<KontoStatus, string> = {
+  aktiv: "Konto aktiv",
+  eingeladen: "Eingeladen",
+  keine_einladung: "Nicht eingeladen",
+};
+
 export interface ProjektListItem {
   id: string;
   objekt: string;
   vermieterName: string;
   vermieterEmail: string;
   vertragsstatus: Vertragsstatus;
+  progress: ProjektProgress;
+  konto: KontoStatus;
   mieterCount: number;
   updatedAt: string;
 }
+
+/* ------------------------------------------------------------------ */
+/* Invitations                                                         */
+/* ------------------------------------------------------------------ */
+
+export const invitationInputSchema = z.object({
+  projektId: z.string().min(1, "Projekt wählen"),
+  email: z.string().trim().email("Gültige E-Mail-Adresse angeben"),
+});
+export type InvitationInput = z.infer<typeof invitationInputSchema>;
+
+export interface Invitation {
+  id: string;
+  projektId: string;
+  objekt: string;
+  email: string;
+  /** Secret part of the registration link. Only admins ever receive it. */
+  token: string;
+  createdAt: string;
+  acceptedAt: string | null;
+}
+
+/** What the registration page may learn from a token before anyone is signed in. */
+export interface InvitationPreview {
+  email: string;
+  name: string;
+  objekt: string;
+}
+
+export const MIN_PASSWORD_LENGTH = 8;
+
+export const registrationSchema = z.object({
+  password: z.string().min(MIN_PASSWORD_LENGTH, `Mindestens ${MIN_PASSWORD_LENGTH} Zeichen`),
+});
 
 /* ------------------------------------------------------------------ */
 /* Termine (meeting booking)                                           */

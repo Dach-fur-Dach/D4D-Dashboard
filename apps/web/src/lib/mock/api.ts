@@ -1,12 +1,19 @@
 import {
+  invitationInputSchema,
+  projektProgress,
+  registrationSchema,
   sectionSchemaFor,
   terminInputSchema,
   toKundeView,
   type AuditEntry,
   type ChatMessage,
   type DayAvailability,
+  type Invitation,
+  type InvitationPreview,
+  type KontoStatus,
   type Termin,
   type Projekt,
+  type ProjektSummary,
   type SectionKey,
   type SessionUser,
   type Vertragsstatus,
@@ -16,7 +23,7 @@ import { SESSION_COOKIE, parseSession, type Session } from "@/lib/session";
 import { ApiError } from "@/lib/api/errors";
 import type { Api, LoginResult } from "@/lib/api";
 import { loadDb, resetDb, saveDb } from "./store";
-import { DEMO_TEAM, type MockUser } from "./seed";
+import { DEMO_GOOGLE_EMAIL, DEMO_TEAM, type MockDb, type MockUser } from "./seed";
 import { composeAnswer, retrieve } from "./rag";
 
 const wait = (ms = 180 + Math.random() * 160) => new Promise((r) => setTimeout(r, ms));
@@ -88,6 +95,80 @@ function diff(before: object, after: object): string[] {
   return out;
 }
 
+/** Opens the session for a user whose first factor (password or Google) is verified. */
+function startSession(u: MockUser): LoginResult {
+  if (u.role === "kunde") {
+    writeSession({ uid: u.id, email: u.email, name: u.name, role: "kunde", mfa: true });
+    return { status: "ok", user: toUser(u) };
+  }
+  if (u.mfaEnabled) {
+    sessionStorage.setItem(PENDING, u.id);
+    return { status: "totp_required" };
+  }
+  // Admin without 2FA: limited session, may only reach the enrollment page.
+  writeSession({ uid: u.id, email: u.email, name: u.name, role: "admin", mfa: false });
+  return { status: "totp_enrollment_required" };
+}
+
+function kontoStatus(db: MockDb, p: Projekt): KontoStatus {
+  if (db.users.some((u) => u.id === p.ownerUserId)) return "aktiv";
+  return db.invitations.some((i) => i.projektId === p.id && !i.acceptedAt) ? "eingeladen" : "keine_einladung";
+}
+
+const objektLabel = (p: Projekt) => {
+  const a = p.basisdaten.objektadresse;
+  return `${a.strasse} ${a.hausnummer}, ${a.plz} ${a.ort}`.trim();
+};
+
+/** Replaces any open invitation of the projekt, so "send again" always yields one valid link. */
+function issueInvitation(db: MockDb, p: Projekt, email: string): Invitation {
+  db.invitations = db.invitations.filter((i) => i.projektId !== p.id || i.acceptedAt);
+  const invitation: Invitation = {
+    id: uid("inv"),
+    projektId: p.id,
+    objekt: objektLabel(p),
+    email,
+    token: crypto.randomUUID(),
+    createdAt: new Date().toISOString(),
+    acceptedAt: null,
+  };
+  db.invitations.unshift(invitation);
+  db.outbox.unshift({
+    id: uid("mail"),
+    at: invitation.createdAt,
+    to: email,
+    subject: "Ihr Zugang zum Dach für Dach Kundenportal",
+    projektId: p.id,
+  });
+  return invitation;
+}
+
+function openInvitation(db: MockDb, token: string): Invitation {
+  const inv = db.invitations.find((i) => i.token === token && !i.acceptedAt);
+  if (!inv) throw new ApiError("notfound", "Dieser Einladungslink ist ungültig oder wurde bereits verwendet.");
+  return inv;
+}
+
+function acceptInvitation(token: string, password: string): SessionUser {
+  const db = loadDb();
+  const inv = openInvitation(db, token);
+  const p = db.projekte.find((x) => x.id === inv.projektId);
+  if (!p) throw new ApiError("notfound", "Projekt nicht gefunden.");
+  const user: MockUser = {
+    id: p.ownerUserId,
+    email: inv.email,
+    name: `${p.basisdaten.kontakt.vorname} ${p.basisdaten.kontakt.nachname}`.trim(),
+    role: "kunde",
+    password,
+    mfaEnabled: false,
+  };
+  db.users.push(user);
+  inv.acceptedAt = new Date().toISOString();
+  saveDb(db);
+  writeSession({ uid: user.id, email: user.email, name: user.name, role: "kunde", mfa: true });
+  return toUser(user);
+}
+
 const isSixDigits = (c: string) => /^\d{6}$/.test(c.trim());
 const PENDING = "d4d-mock-pending";
 const ENROLL = "d4d-mock-enroll";
@@ -131,17 +212,14 @@ export const mockApi: Api = {
       const db = loadDb();
       const u = db.users.find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
       if (!u || u.password !== password) throw new ApiError("invalid_credentials", "E-Mail oder Passwort stimmt nicht.");
-      if (u.role === "kunde") {
-        writeSession({ uid: u.id, email: u.email, name: u.name, role: "kunde", mfa: true });
-        return { status: "ok", user: toUser(u) };
-      }
-      if (u.mfaEnabled) {
-        sessionStorage.setItem(PENDING, u.id);
-        return { status: "totp_required" };
-      }
-      // Admin without 2FA: limited session, may only reach the enrollment page.
-      writeSession({ uid: u.id, email: u.email, name: u.name, role: "admin", mfa: false });
-      return { status: "totp_enrollment_required" };
+      return startSession(u);
+    },
+
+    async loginWithGoogle(): Promise<LoginResult> {
+      await wait(400);
+      const u = loadDb().users.find((x) => x.email === DEMO_GOOGLE_EMAIL);
+      if (!u) throw new ApiError("unauthorized", "Für dieses Google-Konto liegt keine Einladung vor.");
+      return startSession(u);
     },
 
     async verifyTotp(code) {
@@ -186,13 +264,45 @@ export const mockApi: Api = {
       sessionStorage.removeItem(PENDING);
       sessionStorage.removeItem(ENROLL);
     },
+
+    async invitation(token): Promise<InvitationPreview> {
+      await wait();
+      const db = loadDb();
+      const inv = openInvitation(db, token);
+      const p = db.projekte.find((x) => x.id === inv.projektId);
+      const k = p?.basisdaten.kontakt;
+      return { email: inv.email, name: k ? `${k.vorname} ${k.nachname}`.trim() : "", objekt: inv.objekt };
+    },
+
+    async register(token, password) {
+      await wait(300);
+      const parsed = registrationSchema.safeParse({ password });
+      if (!parsed.success) {
+        throw new ApiError("validation", "Bitte prüfen Sie Ihre Eingaben.", parsed.error.issues.map((i) => ({ path: i.path, message: i.message })));
+      }
+      return acceptInvitation(token, parsed.data.password);
+    },
+
+    async registerWithGoogle(token) {
+      await wait(400);
+      return acceptInvitation(token, crypto.randomUUID());
+    },
   },
 
   projekte: {
-    async mine() {
+    async listMine(): Promise<ProjektSummary[]> {
       await wait();
       const s = need();
-      const p = loadDb().projekte.find((x) => x.ownerUserId === s.uid);
+      return loadDb()
+        .projekte.filter((p) => p.ownerUserId === s.uid)
+        .map((p) => ({ id: p.id, objekt: objektLabel(p), vertragsstatus: p.vertragsstatus, progress: projektProgress(p) }));
+    },
+
+    async mine(id) {
+      await wait();
+      const s = need();
+      const own = loadDb().projekte.filter((x) => x.ownerUserId === s.uid);
+      const p = id ? own.find((x) => x.id === id) : own[0];
       if (!p) throw new ApiError("notfound", "Für Ihr Konto ist noch kein Projekt hinterlegt.");
       return toKundeView(p);
     },
@@ -200,12 +310,15 @@ export const mockApi: Api = {
     async list() {
       await wait();
       needAdmin();
-      return loadDb().projekte.map((p) => ({
+      const db = loadDb();
+      return db.projekte.map((p) => ({
         id: p.id,
-        objekt: `${p.basisdaten.objektadresse.strasse} ${p.basisdaten.objektadresse.hausnummer}, ${p.basisdaten.objektadresse.plz} ${p.basisdaten.objektadresse.ort}`.trim(),
+        objekt: objektLabel(p),
         vermieterName: `${p.basisdaten.kontakt.vorname} ${p.basisdaten.kontakt.nachname}`.trim(),
         vermieterEmail: p.basisdaten.kontakt.email,
         vertragsstatus: p.vertragsstatus,
+        progress: projektProgress(p),
+        konto: kontoStatus(db, p),
         mieterCount: p.mieter.length,
         updatedAt: p.updatedAt,
       }));
@@ -271,15 +384,9 @@ export const mockApi: Api = {
       p.vertragsstatus = status;
       p.updatedAt = new Date().toISOString();
       let inviteSentTo: string | undefined;
-      if (status === "kundenportal" && was !== "kundenportal") {
+      if (status === "kundenportal" && was !== "kundenportal" && kontoStatus(db, p) === "keine_einladung") {
         inviteSentTo = p.basisdaten.kontakt.email;
-        db.outbox.unshift({
-          id: uid("mail"),
-          at: new Date().toISOString(),
-          to: inviteSentTo,
-          subject: "Ihr Zugang zum Dach für Dach Kundenportal",
-          projektId: p.id,
-        });
+        issueInvitation(db, p, inviteSentTo);
       }
       saveDb(db);
       return { projekt: p, inviteSentTo };
@@ -424,6 +531,28 @@ export const mockApi: Api = {
       await wait(100);
       needAdmin();
       return loadDb().outbox;
+    },
+
+    async invitations() {
+      await wait(100);
+      needAdmin();
+      return loadDb().invitations;
+    },
+
+    async invite(input) {
+      await wait(300);
+      needAdmin();
+      const parsed = invitationInputSchema.safeParse(input);
+      if (!parsed.success) {
+        throw new ApiError("validation", "Bitte prüfen Sie Ihre Eingaben.", parsed.error.issues.map((i) => ({ path: i.path, message: i.message })));
+      }
+      const db = loadDb();
+      const p = db.projekte.find((x) => x.id === parsed.data.projektId);
+      if (!p) throw new ApiError("notfound", "Projekt nicht gefunden.");
+      if (kontoStatus(db, p) === "aktiv") throw new ApiError("validation", "Für dieses Projekt gibt es bereits ein aktives Konto.");
+      const invitation = issueInvitation(db, p, parsed.data.email);
+      saveDb(db);
+      return invitation;
     },
   },
 

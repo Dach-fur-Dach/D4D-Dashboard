@@ -40,3 +40,8 @@ export function formatBytes(n: number) {
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
+
+const date = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium" });
+export const formatDate = (iso: string) => date.format(new Date(iso));
+
+export const formatDecimal = (n: number) => n.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });

@@ -34,8 +34,8 @@ export const JOURNEY: JourneyStep[] = [
       "Preise: Der PV-Strom liegt typischerweise 3 bis 5 ct unter dem Reststrompreis, die Grundgebühr beträgt typischerweise rund 10 Euro pro Monat",
     ],
     actions: [
-      { label: "Basisdaten prüfen", href: "/meine-daten#section-basisdaten" },
-      { label: "Preise ansehen", href: "/meine-daten#section-preise" },
+      { label: "Basisdaten prüfen", href: "/meine-daten/basisdaten" },
+      { label: "Preise ansehen", href: "/meine-daten/preise" },
     ],
   },
   {
@@ -44,7 +44,7 @@ export const JOURNEY: JourneyStep[] = [
     title: "Abschluss der Mieterstromverträge",
     summary: "Die Daten Ihrer Mieter und Wohnungen bilden die Grundlage der Verträge.",
     points: ["Mieterdaten", "Wohnungsdaten", "Zählerdaten", "Abschläge"],
-    actions: [{ label: "Mieter & Zähler pflegen", href: "/meine-daten#section-mieter" }],
+    actions: [{ label: "Mieter & Zähler pflegen", href: "/meine-daten/mieter" }],
   },
   {
     status: "installation",
@@ -52,7 +52,7 @@ export const JOURNEY: JourneyStep[] = [
     title: "Installation von Messtechnik & Solaranlage",
     summary: "Messtechnik und Solaranlage werden bei Ihnen installiert.",
     points: ["Einbaudaten der Zähler tragen Sie in Meine Daten nach"],
-    actions: [{ label: "Zählerdaten ergänzen", href: "/meine-daten#section-mieter" }],
+    actions: [{ label: "Zählerdaten ergänzen", href: "/meine-daten/mieter" }],
   },
   {
     status: "kundenportal",

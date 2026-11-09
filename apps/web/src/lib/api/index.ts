@@ -3,6 +3,9 @@ import type {
   ChatEvent,
   ChatMessage,
   DayAvailability,
+  Invitation,
+  InvitationInput,
+  InvitationPreview,
   TeamMember,
   Termin,
   TerminInput,
@@ -10,6 +13,7 @@ import type {
   OutboxMail,
   Projekt,
   ProjektListItem,
+  ProjektSummary,
   SectionKey,
   SessionUser,
   Vertragsstatus,
@@ -28,13 +32,22 @@ export type LoginResult =
 export interface Api {
   session: {
     login(email: string, password: string): Promise<LoginResult>;
+    /** Starts the Google OAuth flow. Access stays invite-only: unknown Google accounts are rejected. */
+    loginWithGoogle(): Promise<LoginResult>;
     verifyTotp(code: string): Promise<SessionUser>;
     enrollTotp(): Promise<{ secret: string }>;
     confirmTotp(code: string): Promise<SessionUser>;
     logout(): Promise<void>;
+    /** Public: lets the registration page greet the invited landlord. */
+    invitation(token: string): Promise<InvitationPreview>;
+    register(token: string, password: string): Promise<SessionUser>;
+    registerWithGoogle(token: string): Promise<SessionUser>;
   };
   projekte: {
-    mine(): Promise<KundeProjekt>;
+    /** The signed-in landlord's projects, one per building. */
+    listMine(): Promise<ProjektSummary[]>;
+    /** One of the landlord's own projects; the first one when no id is given. */
+    mine(id?: string): Promise<KundeProjekt>;
     list(): Promise<ProjektListItem[]>;
     get(id: string): Promise<Projekt | KundeProjekt>;
     saveSection(id: string, key: SectionKey, data: unknown): Promise<Projekt | KundeProjekt>;
@@ -57,6 +70,9 @@ export interface Api {
   };
   admin: {
     outbox(): Promise<OutboxMail[]>;
+    invitations(): Promise<Invitation[]>;
+    /** Sends a new invitation, or a fresh link when one is already open for the projekt. */
+    invite(input: InvitationInput): Promise<Invitation>;
   };
   dev: {
     resetDemoData(): Promise<void>;
