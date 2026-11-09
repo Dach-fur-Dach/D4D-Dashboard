@@ -2,12 +2,15 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, History, Mail } from "lucide-react";
-import { VERTRAGSSTATUS, VERTRAGSSTATUS_LABEL, isAdminProjekt, type Projekt, type SectionKey, type Vertragsstatus } from "@d4d/shared";
+import { ArrowLeft, History, Mail, Send } from "lucide-react";
+import { SECTION_LABEL, VERTRAGSSTATUS, VERTRAGSSTATUS_LABEL, isAdminProjekt, projektProgress, type Projekt, type SectionKey, type Vertragsstatus } from "@d4d/shared";
 import { api } from "@/lib/api";
 import { useAsync } from "@/lib/hooks";
 import { formatDateTime } from "@/lib/utils";
 import { ErrorState, LoadingBlocks } from "@/components/page-state";
+import { KontoBadge } from "@/components/status-badge";
+import { ProgressMeter } from "@/components/progress-meter";
+import { buttonVariants } from "@/components/ui/button";
 import { ProjectHero } from "@/components/meine-daten/project-hero";
 import { AllSections } from "@/components/meine-daten/sections";
 import { SectionNav } from "@/components/meine-daten/section-nav";
@@ -19,6 +22,7 @@ export function ProjektDetail({ id }: { id: string }) {
   const { data, error, loading, reload } = useAsync(() => api.projekte.get(id), [id]);
   const audit = useAsync(() => api.projekte.audit(id), [id]);
   const outbox = useAsync(() => api.admin.outbox(), []);
+  const konto = useAsync(() => api.projekte.list(), [id]);
   const [projekt, setProjekt] = useState<Projekt>();
 
   useEffect(() => {
@@ -42,6 +46,8 @@ export function ProjektDetail({ id }: { id: string }) {
   }
 
   const mails = (outbox.data ?? []).filter((m) => m.projektId === id);
+  const progress = projekt ? projektProgress(projekt) : undefined;
+  const kontoStatus = konto.data?.find((p) => p.id === id)?.konto;
 
   return (
     <>
@@ -81,6 +87,29 @@ export function ProjektDetail({ id }: { id: string }) {
                   hint="Nur Dach für Dach kann den Status ändern. Bei „Kundenportal“ geht die Einladung an den Vermieter."
                 />
                 <p className="mt-3 text-[12px] text-ink-soft">Zuletzt geändert: {formatDateTime(projekt.updatedAt)}</p>
+              </section>
+
+              <section className="glass-inner space-y-4 rounded-lg p-4" aria-labelledby="fortschritt-h">
+                <h2 id="fortschritt-h" className="text-[15px] font-bold">
+                  Fortschritt
+                </h2>
+                <ProgressMeter done={Math.max(VERTRAGSSTATUS.indexOf(projekt.vertragsstatus), 1)} total={VERTRAGSSTATUS.length} label="Vertragsschritte" />
+                {progress && (
+                  <>
+                    <ProgressMeter done={progress.complete} total={progress.required} label="Pflichtbereiche ausgefüllt" />
+                    {progress.open.length > 0 && (
+                      <p className="text-[13px] leading-[18px] text-ink-soft">Noch offen: {progress.open.map((k) => SECTION_LABEL[k]).join(", ")}</p>
+                    )}
+                  </>
+                )}
+                <div className="flex flex-wrap items-center gap-2 border-t border-white/70 pt-3">
+                  {kontoStatus && <KontoBadge konto={kontoStatus} />}
+                  {kontoStatus !== "aktiv" && (
+                    <Link href={`/admin/einladungen?projekt=${projekt.id}`} className={buttonVariants({ variant: "glass", size: "sm" })}>
+                      <Send className="size-3.5" aria-hidden /> {kontoStatus === "eingeladen" ? "Erneut einladen" : "Einladen"}
+                    </Link>
+                  )}
+                </div>
               </section>
 
               <SectionNav projekt={projekt} />
