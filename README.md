@@ -6,7 +6,7 @@ Standalone landlord portal. Frontend and backend are separate apps in one npm wo
 
 ```
 apps/web         Next.js 15 (App Router), TypeScript, Tailwind v4. Fully working against a mock API.
-apps/api         Hono skeleton: middleware order and role guards only. Not wired to the web app yet.
+apps/api         Hono skeleton (being replaced by Express, see DECISIONS 2026-11-09): middleware order and role guards only. Not wired to the web app yet.
 packages/shared  Zod schemas, types, role and Vertragsstatus enums. Used by both apps.
 ```
 
@@ -36,7 +36,7 @@ Demo logins are buttons on `/login` (mock mode). Data lives in your browser's lo
 
 ## The seam to the backend
 
-`apps/web/src/lib/api/index.ts` defines the `Api` interface. `apps/web/src/lib/mock/` implements it against localStorage. When the Hono API is ready, add an `httpApi` with the same shape, switch the export, and delete `lib/mock`. Pages and components do not change.
+`apps/web/src/lib/api/index.ts` defines the `Api` interface. `apps/web/src/lib/mock/` implements it against localStorage. When the Express API is ready, add an `httpApi` with the same shape, switch the export, and delete `lib/mock`. Pages and components do not change.
 
 The mock already enforces what the real API must: a kunde only reaches their own projekt, `toKundeView()` strips `interneNotiz` by allowlist, and the kunde Bemerkung schema is `.strict()`.
 
@@ -52,12 +52,12 @@ Built on the "Dach für Dach" design system (tokens in `apps/web/src/app/globals
 
 ## Not decided yet (deliberately not assumed)
 
-- Tenant access. The portal is landlord-only, matching the plan. app.dachfuerdach.de has tenant views; nothing here builds toward them.
+- Tenant access. Not planned: only `kunde` and `admin` exist.
 - Route names. `/meine-daten` and `/fragen-antworten` are used. The existing app uses `/dashboard`, `/immobilien`, and so on.
-- Postgres hosting. Blocks the real backend.
+- Postgres hosting: Supabase. Connection string still needed.
 
 ## Not built yet
 
-Better Auth, Drizzle schema and migrations, real routes in `apps/api`, the `messdaten` table, invitation email via Resend, private PDF storage, contract download in step 1, step 5 note ("Zugriff ..." is unreadable in the sketch), and Playwright tests.
+Supabase Auth wiring (API verifies the Supabase JWT), Drizzle schema and migrations, real routes in `apps/api`, the `messdaten` table, invitation email via Resend, private PDF storage, contract download in step 1, step 5 note ("Zugriff ..." is unreadable in the sketch), and Playwright tests.
 
 FAQ and stepper copy is in `apps/web/src/lib/content.ts`. It only states facts from the journey notes and needs a wording review before the pilot.

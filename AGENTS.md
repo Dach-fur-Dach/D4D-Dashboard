@@ -22,7 +22,7 @@ If anything in your task contradicts these documents, stop and ask the human.
 ## 2. Project context
 
 - **Company:** Dach für Dach GmbH (D4D), German B2B company enabling landlords (Vermieter) of multi-family buildings to run rooftop solar under Mieterstrom / GGV models.
-- **Product:** D4D Portal (Kundenportal), a login area for landlords. Tenants (Mieter) do NOT get access in v1.
+- **Product:** D4D Portal (Kundenportal), a login area for landlords, plus an admin surface for D4D staff. Roles are `kunde` and `admin` only; tenants (Mieter) do NOT get access yet. Data is seeded and synthetic only, no real tenant data.
 - **Core sections:** `/meine-daten` (the landlord's project, meters, prices, contract data) and `/fragen-antworten` (FAQ / Q&A).
 - **Internal surface:** `/admin/*` for D4D staff (role `admin`), same Next.js app, role-gated.
 - **Reference system:** `app.dachfuerdach.de` is an existing D4D application. Treat it as READ-ONLY reference material. Never modify it, never connect to its database unless a task explicitly says so.
@@ -34,7 +34,7 @@ If anything in your task contradicts these documents, stop and ask the human.
 |---|---|---|
 | `apps/web/src/app`, `components`, `lib/mock`, `lib/content.ts` | Next.js UI, copy, mock data | frontend |
 | `apps/web/src/middleware.ts`, `apps/web/src/lib/session*.ts` | Session and route gating | backend |
-| `apps/api` | Hono API, Better Auth, `requireRole()` | backend |
+| `apps/api` | Express API (`routes/`, `services/`), Supabase JWT check, `requireRole()` | backend |
 | `packages/shared` | Zod schemas and types shared by web and api | backend |
 | `docs/`, `AGENTS.md`, `AI_LOGS.md`, `ai-docs/` | Process and documentation | everyone (append-only where stated) |
 | `.github/`, `.claude/`, `.githooks/`, `scripts/` | Workflow enforcement | backend |
@@ -57,11 +57,12 @@ Do not change these without explicit human approval:
 | Area | Decision |
 |---|---|
 | Frontend | Next.js App Router, TypeScript |
-| Backend | Node + Hono, REST routes per resource, self-hosted |
-| Auth | Better Auth (session cookie + TOTP 2FA). No Supabase Auth, no custom JWT |
+| Backend | Node + Express routers under `/api`, REST routes per resource, self-hosted. Next.js renders pages only. Zod only for validation |
+| Auth | Supabase Auth login. The Express API verifies the Supabase JWT and applies `requireRole()`. TOTP 2FA for admins via Supabase MFA. See `docs/DECISIONS.md` 2026-11-09 |
 | Authorization | Custom `requireRole()` middleware (`kunde` / `admin`). Enforced in app code, NOT via Postgres RLS |
-| Database | Postgres, Drizzle ORM. Separate database from the tenant onboarding system |
-| Hosting | Own VPS behind Nginx/Caddy with TLS (candidate: existing Contabo box) |
+| Database | Postgres hosted on Supabase (database only), Drizzle ORM. Separate database from the tenant onboarding system |
+| Hosting | Hetzner VPS, Docker Compose, behind Nginx/Caddy with TLS |
+| Jobs and cache | Redis (cache only), BullMQ for background jobs. Socket.io only if live updates are needed |
 
 ## 6. Rules for agents
 

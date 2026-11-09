@@ -18,6 +18,76 @@ Every entry here should trace back to a GitHub issue labeled `needs-decision` wh
 
 ---
 
+## Auth is Supabase login, the API verifies the Supabase JWT
+- **Date:** 2026-11-09
+- **Status:** Decided
+- **Issue:** None (decided directly with the human)
+- **Context:** The entry "Auth: email and password with JWT and Redis refresh tokens" below had the Express API issue its own tokens. The human clarified that login is provided by Supabase.
+- **Decision:** Supabase Auth handles login, sessions and refresh. The Express API does not issue tokens: it verifies the Supabase access token (JWT) on every request, maps the user to the role `kunde` or `admin`, and applies `requireRole()` in app code. Redis is no longer used for refresh tokens, only for caching and BullMQ. Supabase Auth also hosts the Postgres, so one Supabase project covers both. Admin TOTP 2FA uses Supabase MFA. Supersedes the JWT and Redis refresh part of the entry below; the invitation-only rule stays. The "no OAuth" line of that entry is open: Google sign-in was decided earlier today, and the later brief said no OAuth.
+- **Consequences:** `@supabase/supabase-js` or a JWT verification library is needed in `apps/api` (approval when added). The API needs the Supabase JWT secret or JWKS URL in `.env`, never committed. Role lives in a claim or a `profile` table and must not be taken from user-editable metadata. Everything under "Hard requirements" in the session log about invitation tokens still applies.
+
+## Two roles only, Postgres is hosted on Supabase
+- **Date:** 2026-11-09
+- **Status:** Decided
+- **Issue:** None (decided directly with the human)
+- **Context:** The entry "Prototype scope" below listed `tenant` and `installer` roles and assumed Postgres on the Hetzner VPS.
+- **Decision:** There are only two roles for now: `kunde` (landlord) and `admin`. `tenant` and `installer` are not built. The Postgres database is hosted on Supabase, accessed through Drizzle. Only the database is Supabase: authentication stays as decided in the JWT entry below. Supersedes the roles line in "Prototype scope" and the Postgres-in-Compose part of "Backend is an Express API".
+- **Consequences:** `requireRole()` stays `kunde` / `admin`. The Docker Compose setup has api, web, Redis and worker, no Postgres container. The backup question in `docs/ARCHITECTURE.md` moves to Supabase. The `.env` needs the Supabase connection string, which must never be committed.
+
+## Prototype scope: tenants join, synthetic data, metrics, jobs, performance target
+- **Date:** 2026-11-09
+- **Status:** Decided
+- **Issue:** None (decided directly with the human)
+- **Context:** The brief for the next phase widens the product from landlord-only to a Mieterstrom dashboard for tenants and D4D admins.
+- **Decision:**
+  - Goal: a customer dashboard for tenants and admins. Domain model mirrors the existing D4D schema: Kunde, Projekt, Wohnung, Stromvertrag.
+  - Roles: `tenant`, `installer` (optional), `admin`. The landlord role `kunde` stays for the existing portal until the human says otherwise. Tenants see their own consumption, solar share, contract and invoices. Admins see all projects with onboarding and payment status. Isolation is per Projekt and Wohnung.
+  - Data: seeded synthetic data only, no real tenant data in the prototype (GDPR). Consumption and PV-share time series are modeled on the 8,760-hour yield simulation. Metergrid ingestion is a documented adapter, not implemented.
+  - Background jobs with BullMQ: nightly aggregation, monthly statement PDFs, email notifications. Invoice PDFs live on a local Docker volume, no S3.
+  - Real-time with Socket.io only if the dashboard needs live updates.
+  - Performance target: 300 RPS on read-heavy dashboard endpoints at p95 below 200 ms with Redis caching, measured with k6, with a before and after comparison without cache.
+- **Consequences:** Supersedes "Tenants (Mieter) do NOT get access in v1" in `AGENTS.md` Section 2. Needs new dependencies (Redis client, BullMQ, optionally Socket.io), which each need approval when added. The `tenant` and `installer` roles need `requireRole()` and per-Wohnung scoping rules before any tenant route exists. Open: whether `kunde` is renamed or kept next to `tenant`.
+
+## Auth: email and password with JWT and Redis refresh tokens, no OAuth
+- **Date:** 2026-11-09
+- **Status:** Decided
+- **Issue:** None (decided directly with the human)
+- **Context:** The earlier entry today moved auth to Supabase Auth with Google OAuth. The human has now chosen to own the auth flow in the Express API.
+- **Decision:** Email and password login. JWT access token plus refresh token, refresh tokens stored in Redis. No OAuth. Supersedes "Auth moves from Better Auth to Supabase Auth, Google OAuth added" below. Admin 2FA (TOTP) is not mentioned in the new brief and stays required until the human says otherwise. Invitation-only registration stays.
+- **Consequences:** `AGENTS.md` Section 5 no longer says "No custom JWT". No `@supabase/*` packages are added. The mock Google login in `apps/web` is now throwaway and should be removed when the real login is wired. Hard requirements for the implementation: hashed passwords (argon2 or bcrypt), short access token lifetime, refresh token rotation with server-side revocation in Redis, login rate limiting, and the invitation token rules from the session log of 2026-11-09. This touches auth, so each change to it needs human review.
+
+## Backend is an Express API, Next.js only renders pages
+- **Date:** 2026-11-09
+- **Status:** Decided
+- **Issue:** None (decided directly with the human)
+- **Context:** The backend should stay independent of the frontend so the same API can later serve other clients.
+- **Decision:** The API is built from Express routers mounted under `/api` in a `server.ts`. Next.js is a thin consumer used only for page rendering, with no Next route handlers (there is no `app/api` directory today). Routers live in `routes/`, framework-agnostic logic in `services/`, inside `apps/api/src`. Validation is Zod only (class-validator dropped, it belongs to NestJS). Supersedes Node + Hono in `AGENTS.md` Section 5. Hosting changes to a Hetzner VPS with Docker Compose, not Vercel, which allows background jobs, WebSockets and full control of the HTTP lifecycle. Supersedes the Contabo candidate. Postgres and Drizzle are unchanged.
+- **Consequences:** The Hono skeleton in `apps/api/src/index.ts` and its `@hono/node-server` and `hono` dependencies are replaced by `express`. `scripts/check-routes.sh` matches `api.get(` style calls and must be adapted to router calls before CI can check Express routes. Adding Express, Redis, BullMQ and Socket.io each needs approval at the time the dependency is added. The Docker Compose setup (api, web, Postgres, Redis, worker) is still to be written.
+
+## Onboarding and Dashboard are one page
+- **Date:** 2026-11-09
+- **Status:** Decided
+- **Issue:** None (decided directly with the human)
+- **Context:** The entry below listed Onboarding and Dashboard as separate sections.
+- **Decision:** One page at `/uebersicht`, labelled Dashboard, always open. It shows the step card, the counts (Wohneinheiten, Zähler, Angaben) and open items. The counts link to Wohneinheiten and Zähler once the portal is unlocked. Supersedes the Onboarding and Dashboard split in the entry below; the other five sections still unlock at Kundenportal.
+- **Consequences:** Customer navigation has six sections plus Meine Daten and Fragen & Antworten. There is no `/dashboard` route.
+
+## A landlord can own several projects, customer portal gets seven sections
+- **Date:** 2026-11-09
+- **Status:** Decided
+- **Issue:** None (decided directly with the human)
+- **Context:** Landlords with several buildings are common. The product also needs the sections Onboarding, Dashboard, Immobilien, Wohneinheiten, Abrechnung, Zähler and Reststrom for customers.
+- **Decision:** One Projekt is one building. One user can own many projects. A switcher in the sidebar selects the active building and every page follows it. Onboarding is always open; Dashboard, Immobilien, Wohneinheiten, Abrechnung, Zähler and Reststrom unlock when the active project reaches the Vertragsstatus Kundenportal. Meine Daten and Fragen & Antworten stay.
+- **Consequences:** The API needs a list endpoint for the landlord's projects and a project id on every customer request, still checked against the session user. Abrechnung and Reststrom only show data that already exists (prices, Abschlag, Reststromtarif); invoices and consumption need a data model first. Termine and chat history are still per user, not per project. A second invitation for an existing landlord and an admin "Neues Projekt" flow are not built.
+
+## Auth moves from Better Auth to Supabase Auth, Google OAuth added
+- **Date:** 2026-11-09
+- **Status:** Decided
+- **Issue:** None (decided directly with the human)
+- **Context:** Customers should sign in either with Google or with an email address and password. Admins need a second factor. The 2026-11-04 entry kept Better Auth and rejected Supabase Auth; the human has now chosen Supabase Auth for OAuth and MFA.
+- **Decision:** Supabase Auth provides sessions, Google OAuth, email and password, and TOTP MFA for admins. Supersedes the Better Auth part of the 2026-11-04 entry and of `AGENTS.md` Section 5. Authorization stays in app code (`requireRole()`), not Postgres RLS. Access remains by invitation only: an admin invites a landlord, who registers via the invite link with a password or Google.
+- **Consequences:** The Supabase client packages must be added when the real wiring starts (needs a Supabase project URL and keys, not yet available). Until then the mock API implements the same flows in the browser. The database and hosting decisions are unchanged unless a later entry says otherwise.
+
 ## Agent workflow enforced by hooks, git hooks and CI
 - **Date:** 2026-11-04
 - **Status:** Decided

@@ -6,6 +6,7 @@ Earlier entries from the pre-monorepo Portal repository are not carried over. Th
 
 | Date | Entry | Human | Agent | Status | Review needed |
 |---|---|---|---|---|---|
+| 2026-11-09 | [google-login-invites-admin-progress](ai-docs/2026-11-09_1500_google-login-invites-admin-progress.md) | P1a6 | Claude Code (Sonnet 5.5) | Partially done | Yes: Supabase decision; real Supabase wiring not started |
 | 2026-11-04 | [coauthor-trailer-github-username](ai-docs/2026-11-04_1209_coauthor-trailer-github-username.md) | P1a6 | Claude Code (Sonnet 5.5) | Done | No |
 | 2026-11-04 | [stop-hook-false-positive](ai-docs/2026-11-04_1153_stop-hook-false-positive.md) | P1a6 | Claude Code (Sonnet 5.5) | Blocked | Yes: stop.sh fix needs your approval |
 | 2026-11-04 | [harden-agent-workflow-gates](ai-docs/2026-11-04_1800_harden-agent-workflow-gates.md) | P1a6 | Claude Code (Sonnet 5.5) | Partially done | Yes: shell write regex; CODEOWNERS handles and branch protection still open |
