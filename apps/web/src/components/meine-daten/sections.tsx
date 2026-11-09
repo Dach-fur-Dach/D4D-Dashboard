@@ -405,3 +405,17 @@ export function AllSections(props: Props) {
     </div>
   );
 }
+
+const SECTION_FORMS: Record<SectionKey, (props: Props) => React.JSX.Element> = {
+  basisdaten: BasisdatenSection,
+  mieter: MieterSectionForm,
+  weitereZaehler: WeitereZaehlerSectionForm,
+  preise: PreiseSectionForm,
+  steuer: SteuerSectionForm,
+  bemerkung: BemerkungSectionForm,
+};
+
+export function SingleSection({ sectionKey, ...props }: Props & { sectionKey: SectionKey }) {
+  const Form = SECTION_FORMS[sectionKey];
+  return <Form {...props} />;
+}

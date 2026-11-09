@@ -1,8 +1,6 @@
-import type { Metadata } from "next";
-import { MeineDatenView } from "./view";
-
-export const metadata: Metadata = { title: "Meine Daten" };
+import { redirect } from "next/navigation";
+import { sectionHref } from "@/lib/sections";
 
 export default function MeineDatenPage() {
-  return <MeineDatenView />;
+  redirect(sectionHref("basisdaten"));
 }

@@ -5,24 +5,12 @@ import { Check, Circle, Minus } from "lucide-react";
 import {
   SECTION_KEYS,
   SECTION_LABEL,
-  mieterSectionSchema,
-  sectionData,
-  sectionSchemaFor,
+  sectionState,
   type KundeProjekt,
   type Projekt,
   type SectionKey,
 } from "@d4d/shared";
 import { cn } from "@/lib/utils";
-
-type State = "complete" | "incomplete" | "optional";
-
-/** Completeness is judged on the last saved data, not on unsaved edits. */
-export function sectionState(p: Projekt | KundeProjekt, key: SectionKey): State {
-  if (key === "weitereZaehler" || key === "bemerkung") return "optional";
-  if (key === "mieter" && p.mieter.length === 0) return "incomplete";
-  const schema = key === "mieter" ? mieterSectionSchema : sectionSchemaFor("kunde", key);
-  return schema.safeParse(sectionData(p, key)).success ? "complete" : "incomplete";
-}
 
 export function SectionNav({ projekt }: { projekt: Projekt | KundeProjekt }) {
   const [active, setActive] = useState<SectionKey>("basisdaten");
