@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, FlaskConical } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
+import { GoogleButton } from "@/components/google-button";
 import { PasswordField, TextField } from "@/components/ui/fields";
-import { api, ApiError } from "@/lib/api";
-import { DEMO_ACCOUNTS } from "@/lib/mock/seed";
+import { api, ApiError, type LoginResult } from "@/lib/api";
+import { DEMO_ACCOUNTS, DEMO_INVITE_TOKEN } from "@/lib/mock/seed";
 
 
 type Phase = "credentials" | "totp";
@@ -29,21 +31,28 @@ export function LoginView() {
     router.refresh();
   }
 
-  async function onCredentials(e: React.FormEvent) {
-    e.preventDefault();
+  function afterFirstFactor(r: LoginResult) {
+    if (r.status === "totp_required") setPhase("totp");
+    else if (r.status === "totp_enrollment_required") go("/admin/2fa");
+    else go("/uebersicht");
+  }
+
+  async function signIn(run: () => Promise<LoginResult>) {
     setError(undefined);
-    if (!email.trim() || !password) return setError("Bitte E-Mail und Passwort eingeben.");
     setBusy(true);
     try {
-      const r = await api.session.login(email, password);
-      if (r.status === "totp_required") setPhase("totp");
-      else if (r.status === "totp_enrollment_required") go("/admin/2fa");
-      else go("/uebersicht");
+      afterFirstFactor(await run());
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Anmeldung fehlgeschlagen. Bitte versuchen Sie es erneut.");
     } finally {
       setBusy(false);
     }
+  }
+
+  function onCredentials(e: React.FormEvent) {
+    e.preventDefault();
+    if (!email.trim() || !password) return setError("Bitte E-Mail und Passwort eingeben.");
+    void signIn(() => api.session.login(email, password));
   }
 
   async function onTotp(e: React.FormEvent) {
@@ -83,7 +92,13 @@ export function LoginView() {
             <form onSubmit={onCredentials} noValidate className="mx-auto flex w-full max-w-sm flex-col gap-5">
               <div className="text-center">
                 <h2 className="text-[27px] font-bold leading-10">Anmelden</h2>
-                <p className="text-[15px] leading-[22px] text-ink-soft">Melden Sie sich mit Ihrer E-Mail-Adresse an.</p>
+                <p className="text-[15px] leading-[22px] text-ink-soft">Wählen Sie, wie Sie sich anmelden möchten.</p>
+              </div>
+              <GoogleButton onClick={() => void signIn(() => api.session.loginWithGoogle())} loading={busy}>
+                Mit Google anmelden
+              </GoogleButton>
+              <div className="flex items-center gap-3 text-[13px] text-ink-soft" aria-hidden>
+                <span className="h-px flex-1 bg-ink-soft/30" /> oder mit E-Mail <span className="h-px flex-1 bg-ink-soft/30" />
               </div>
               <TextField label="E-Mail" type="email" autoComplete="username" value={email} onChange={setEmail} placeholder="name@beispiel.de" />
               <PasswordField label="Passwort" value={password} onChange={setPassword} />
@@ -120,7 +135,15 @@ export function LoginView() {
                         <span className="block text-ink-soft">{a.email}</span>
                       </button>
                     ))}
+                    <Link
+                      href={`/registrieren?token=${DEMO_INVITE_TOKEN}`}
+                      className="rounded-sm bg-white/80 px-3 py-1.5 text-left text-[13px] leading-[18px] transition-colors hover:bg-white"
+                    >
+                      <span className="font-semibold">Einladungslink öffnen</span>
+                      <span className="block text-ink-soft">Registrierung einer neuen Vermieterin</span>
+                    </Link>
                   </div>
+                  <p className="mt-2 text-[12px] leading-[18px] text-ink-soft">Demo: „Mit Google anmelden“ meldet Bernd Beispiel an.</p>
                 </div>
               )}
             </form>
