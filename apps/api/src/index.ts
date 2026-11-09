@@ -7,8 +7,8 @@ import { toKundeView, type Projekt, type Role } from "@d4d/shared";
 
 /**
  * SKELETON. Fixes the middleware order and the authorization shape from the architecture plan.
- * Not wired to the frontend yet, and NOT secure: there is no real session, no database and no
- * Better Auth. `devSession` below exists only so the guards can be exercised, and it refuses to run in production.
+ * Not wired to the frontend yet, and NOT secure: there is no real session and no database. The target is Express verifying Supabase JWTs (docs/DECISIONS.md 2026-11-09).
+ * `devSession` below exists only so the guards can be exercised, and it refuses to run in production.
  *
  * Planned order, identical on every route:
  *   1 CORS  2 logging  3 session  4 requireRole  5 ownership  6 validation (Zod)  7 handler
@@ -35,7 +35,7 @@ app.get("/health", (c) => c.json({ ok: true }));
 
 /* ---------- 3. session ---------- */
 
-// TODO(Better Auth): replace with auth.api.getSession({ headers }) from the Hono adapter.
+// TODO(Supabase Auth): replace with verification of the Supabase JWT.
 const devSession = createMiddleware<Env>(async (c, next) => {
   if (process.env.NODE_ENV === "production") return c.json({ error: "unauthorized" }, 401);
   const userId = c.req.header("x-dev-user");

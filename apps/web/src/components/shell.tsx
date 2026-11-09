@@ -1,73 +1,58 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ClipboardList, CircleHelp, LayoutDashboard, FolderKanban, LogOut, ShieldCheck, FlaskConical } from "lucide-react";
-import { SECTION_KEYS, SECTION_LABEL, type SectionKey } from "@d4d/shared";
+import { Activity, Building2, ClipboardList, CircleHelp, DoorOpen, FileText, FolderKanban, House, LogOut, Lock, Send, ShieldCheck, FlaskConical, Zap } from "lucide-react";
+import { SECTION_KEYS, SECTION_LABEL, isPortalUnlocked } from "@d4d/shared";
 import { Logo } from "@/components/logo";
 import { cn, initials } from "@/lib/utils";
+import { sectionHref } from "@/lib/sections";
 import { api } from "@/lib/api";
+import { ActiveProjektProvider, useActiveProjekt } from "@/components/active-projekt";
+import { ProjektSwitcher } from "@/components/projekt-switcher";
 import type { Session } from "@/lib/session";
 
-const kundeNav = [
-  { href: "/uebersicht", label: "Übersicht", icon: LayoutDashboard },
+interface NavItem {
+  href: string;
+  label: string;
+  icon: typeof House;
+  /** Opens once the landlord has portal access (Vertragsstatus Kundenportal). */
+  gated?: boolean;
+}
+
+const kundeNav: NavItem[] = [
+  { href: "/uebersicht", label: "Dashboard", icon: House },
+  { href: "/immobilien", label: "Immobilien", icon: Building2, gated: true },
+  { href: "/wohneinheiten", label: "Wohneinheiten", icon: DoorOpen, gated: true },
+  { href: "/abrechnung", label: "Abrechnung", icon: FileText, gated: true },
+  { href: "/zaehler", label: "Zähler", icon: Activity, gated: true },
+  { href: "/reststrom", label: "Reststrom", icon: Zap, gated: true },
   { href: "/meine-daten", label: "Meine Daten", icon: ClipboardList },
   { href: "/fragen-antworten", label: "Fragen & Antworten", icon: CircleHelp },
 ];
-const adminNav = [
+const adminNav: NavItem[] = [
   { href: "/admin", label: "Projekte", icon: FolderKanban },
+  { href: "/admin/einladungen", label: "Einladungen", icon: Send },
   { href: "/admin/2fa", label: "Sicherheit (2FA)", icon: ShieldCheck },
 ];
 
-/** Section links under "Meine Daten", highlighting whichever section is in view. */
+/** Section links under "Meine Daten": one page per section. */
 function DatenSubNav() {
-  const [active, setActive] = useState<SectionKey>("basisdaten");
-  useEffect(() => {
-    let io: IntersectionObserver | undefined;
-    // sections mount after the async load, so wait for them
-    const t = setInterval(() => {
-      const els = SECTION_KEYS.map((k) => document.getElementById(`section-${k}`)).filter((e): e is HTMLElement => !!e);
-      if (els.length < SECTION_KEYS.length) return;
-      clearInterval(t);
-      io = new IntersectionObserver(
-        (entries) => {
-          const v = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-          if (v) setActive(v.target.id.replace("section-", "") as SectionKey);
-        },
-        { rootMargin: "-10% 0px -70% 0px" },
-      );
-      els.forEach((el) => io!.observe(el));
-    }, 300);
-    return () => {
-      clearInterval(t);
-      io?.disconnect();
-    };
-  }, []);
-
+  const pathname = usePathname();
   return (
     <ul className="ml-[21px] mt-0.5 flex flex-col gap-0.5 border-l border-black/10 pl-3">
       {SECTION_KEYS.map((k) => (
         <li key={k}>
-          <a
-            href={`/meine-daten#section-${k}`}
-            onClick={(e) => {
-              const el = document.getElementById(`section-${k}`);
-              if (el) {
-                e.preventDefault();
-                el.scrollIntoView({ behavior: "smooth" });
-                history.replaceState(null, "", `#section-${k}`);
-                setActive(k);
-              }
-            }}
-            aria-current={active === k ? "location" : undefined}
+          <Link
+            href={sectionHref(k)}
+            aria-current={pathname === sectionHref(k) ? "page" : undefined}
             className={cn(
               "block rounded-md px-3 py-1.5 text-[13px] font-medium leading-[18px] transition-colors",
-              active === k ? "bg-black/5 text-ink" : "text-ink-soft hover:bg-black/5 hover:text-ink",
+              pathname === sectionHref(k) ? "bg-black/5 text-ink" : "text-ink-soft hover:bg-black/5 hover:text-ink",
             )}
           >
             {SECTION_LABEL[k]}
-          </a>
+          </Link>
         </li>
       ))}
     </ul>
@@ -75,9 +60,20 @@ function DatenSubNav() {
 }
 
 export function AppShell({ session, children }: { session: Session; children: React.ReactNode }) {
+  return (
+    <ActiveProjektProvider enabled={session.role === "kunde"}>
+      <ShellFrame session={session}>{children}</ShellFrame>
+    </ActiveProjektProvider>
+  );
+}
+
+function ShellFrame({ session, children }: { session: Session; children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const nav = session.role === "admin" ? (session.mfa ? adminNav : adminNav.slice(1)) : kundeNav;
+  const active = useActiveProjekt().active;
+  const progress = active?.progress;
+  const isLocked = (item: NavItem) => !!item.gated && !!active && !isPortalUnlocked(active.vertragsstatus);
+  const nav = session.role === "admin" ? (session.mfa ? adminNav : adminNav.filter((n) => n.href === "/admin/2fa")) : kundeNav;
 
   const isActive = (href: string) => (href === "/admin" ? pathname === "/admin" || pathname.startsWith("/admin/projekte") : pathname.startsWith(href));
 
@@ -95,11 +91,25 @@ export function AppShell({ session, children }: { session: Session; children: Re
           <Logo />
           <div className="mt-5 h-px bg-gradient-to-r from-brand-secondary via-brand to-transparent opacity-70" aria-hidden />
         </div>
+        {session.role === "kunde" && <ProjektSwitcher className="pb-4" />}
         <p className="px-3 pb-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-soft">
           {session.role === "admin" ? "Verwaltung" : "Ihr Projekt"}
         </p>
-        <nav aria-label="Hauptnavigation" className="flex flex-col gap-0.5">
-          {nav.map(({ href, label, icon: Icon }) => (
+        <nav aria-label="Hauptnavigation" className="flex min-h-0 flex-col gap-0.5 overflow-y-auto">
+          {nav.map((item) => {
+            const { href, label, icon: Icon } = item;
+            return isLocked(item) ? (
+              <div
+                key={href}
+                aria-disabled="true"
+                title="Verfügbar ab Schritt 5: Zugang zum Kundenportal"
+                className="flex cursor-not-allowed items-center gap-3 rounded-md px-3 py-2.5 text-[14px] font-medium leading-5 text-ink-soft/45"
+              >
+                <Icon className="size-[18px]" strokeWidth={1.75} aria-hidden />
+                {label}
+                <Lock className="ml-auto size-3.5" aria-hidden />
+              </div>
+            ) : (
             <div key={href}>
             <Link
               href={href}
@@ -112,10 +122,19 @@ export function AppShell({ session, children }: { session: Session; children: Re
               {isActive(href) && <span className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-brand" aria-hidden />}
               <Icon className={cn("size-[18px]", isActive(href) && "text-brand")} strokeWidth={1.75} aria-hidden />
               {label}
+              {href === "/meine-daten" && progress && (
+                <span
+                  aria-label={`${progress.complete} von ${progress.required} Bereichen vollständig`}
+                  className="ml-auto text-[12px] font-medium tabular-nums text-ink-soft"
+                >
+                  {Math.round((progress.complete / progress.required) * 100)} %
+                </span>
+              )}
             </Link>
             {href === "/meine-daten" && pathname.startsWith("/meine-daten") && <DatenSubNav />}
             </div>
-          ))}
+            );
+          })}
         </nav>
 
         <div className="mt-auto space-y-3">
@@ -147,8 +166,8 @@ export function AppShell({ session, children }: { session: Session; children: Re
         {/* Top bar (mobile / tablet) */}
         <header className="glass-strong flex items-center gap-3 rounded-lg px-4 py-3 lg:hidden">
           <Logo suffix={null} className="text-[18px]" />
-          <nav aria-label="Hauptnavigation" className="ml-auto flex items-center gap-1">
-            {nav.map(({ href, label, icon: Icon }) => (
+          <nav aria-label="Hauptnavigation" className="ml-auto flex min-w-0 items-center gap-1 overflow-x-auto">
+            {nav.filter((item) => !isLocked(item)).map(({ href, label, icon: Icon }) => (
               <Link
                 key={href}
                 href={href}
@@ -166,8 +185,20 @@ export function AppShell({ session, children }: { session: Session; children: Re
           </nav>
         </header>
 
+        {session.role === "kunde" && <ProjektSwitcher className="glass-strong rounded-lg p-3 lg:hidden" />}
+
         <main className="glass-panel min-w-0 flex-1 rounded-xl lg:overflow-y-auto p-4 sm:p-6 lg:p-8">{children}</main>
       </div>
+      {session.role === "kunde" && pathname !== "/fragen-antworten" && (
+        <Link
+          href="/fragen-antworten"
+          aria-label="Fragen & Antworten"
+          title="Fragen & Antworten"
+          className="fixed bottom-6 right-6 z-30 flex size-14 items-center justify-center rounded-full bg-brand text-on-brand shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_24px_rgba(61,184,235,0.45)] transition-[filter] hover:brightness-95 focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ink"
+        >
+          <CircleHelp className="size-6" aria-hidden />
+        </Link>
+      )}
     </div>
   );
 }

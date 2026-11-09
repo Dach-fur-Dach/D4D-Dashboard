@@ -10,13 +10,15 @@ import { ChatPanel } from "@/components/chat/chat-panel";
 import { BookingDialog } from "@/components/termin/booking-dialog";
 import { useToast } from "@/components/ui/toast";
 import { useAsync } from "@/lib/hooks";
+import { useActiveProjekt } from "@/components/active-projekt";
 
 export function FragenView() {
   const router = useRouter();
   const toast = useToast();
   const [question, setQuestion] = useState<string>();
   const [booking, setBooking] = useState(false);
-  const { data: projekt } = useAsync(() => api.projekte.mine(), []);
+  const { activeId } = useActiveProjekt();
+  const { data: projekt } = useAsync(() => api.projekte.mine(activeId), [activeId]);
 
   // A question handed over from the Übersicht arrives as ?q=. Read it once, then drop it from the URL.
   useEffect(() => {
