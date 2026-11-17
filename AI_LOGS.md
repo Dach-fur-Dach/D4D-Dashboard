@@ -6,6 +6,7 @@ Earlier entries from the pre-monorepo Portal repository are not carried over. Th
 
 | Date | Entry | Human | Agent | Status | Review needed |
 |---|---|---|---|---|---|
+| 2026-11-17 | [dev-branch-workflow](ai-docs/2026-11-17_1200_dev-branch-workflow.md) | P1a6 | Claude Code (Sonnet 5.5) | Done | Yes: work branches into dev vs direct commits on dev; dev needs these commits |
 | 2026-11-17 | [collaborator-branch-rules](ai-docs/2026-11-17_1100_collaborator-branch-rules.md) | P1a6 | Claude Code (Sonnet 5.5) | Partially done | Yes: no branch protection possible; Leo and Jasper handles missing; main lacks backend work |
 | 2026-11-09 | [google-login-invites-admin-progress](ai-docs/2026-11-09_1500_google-login-invites-admin-progress.md) | P1a6 | Claude Code (Sonnet 5.5) | Partially done | Yes: Supabase decision; real Supabase wiring not started |
 | 2026-11-04 | [coauthor-trailer-github-username](ai-docs/2026-11-04_1209_coauthor-trailer-github-username.md) | P1a6 | Claude Code (Sonnet 5.5) | Done | No |

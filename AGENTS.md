@@ -189,12 +189,17 @@ Co-Authored-By: P1a6
 
 ## 11. Branches and pull requests
 
-Nobody pushes to `main`. All work goes through a branch and a pull request.
+Two long-lived branches:
 
-**Start from current main:**
+- `dev` is the default and integration branch. Everyone's work lands here.
+- `main` is the release branch. Only `@P1a6` merges `dev` into `main`. Nobody else pushes or merges to `main`.
+
+All work goes through a short-lived branch and a pull request into `dev`.
+
+**Start from current dev:**
 
 ```
-git switch main && git pull
+git switch dev && git pull
 git switch -c frontend/<short-kebab-slug>
 ```
 
@@ -210,9 +215,10 @@ git switch -c frontend/<short-kebab-slug>
 Examples: `frontend/meine-daten-price-cards`, `frontend/12-faq-accordion`, `backend/express-api-schema-v1`.
 
 - Tools that create their own branch names (Claude Code worktrees, Cursor, Lovable) must be renamed to this form before the first push: `git branch -m <new-name>`.
-- One branch per task, branched from the latest `main`. Rebase or merge `main` before opening the PR.
+- One branch per task, branched from the latest `dev`. Rebase or merge `dev` before opening the PR.
 - Each commit follows Section 10, with the trailer `Co-Authored-By: <your GitHub username>` and no Claude co-author line.
-- Open a PR into `main` with the PR template filled in. A frontend-lane PR must not touch backend-lane paths (Section 4).
-- Never force-push a shared branch, never rewrite `main`.
+- Open a PR into `dev` with the PR template filled in. A frontend-lane PR must not touch backend-lane paths (Section 4).
+- Releases: `@P1a6` opens a PR from `dev` into `main` and merges it. `dev` is the only allowed head branch for a PR into `main`.
+- Never force-push `dev` or `main`.
 
-**[enforced]** CI fails a PR whose head branch does not match the name rule. Whether direct pushes to `main` are blocked depends on branch protection (Section 9), which this repository cannot enable on its current GitHub plan, so this rule is by agreement until that changes.
+**[enforced]** CI fails a PR whose head branch does not match the name rule (or is not `dev`). Whether direct pushes to `dev` and `main` are blocked depends on branch protection (Section 9), which needs GitHub Team on a private repository, so these rules are by agreement until that changes.
