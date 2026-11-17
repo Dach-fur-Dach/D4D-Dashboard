@@ -8,6 +8,8 @@ Earlier entries from the pre-monorepo Portal repository are not carried over. Th
 |---|---|---|---|---|---|
 | 2026-11-17 | [final-schema-8-tables](ai-docs/2026-11-17_1400_final-schema-8-tables.md) | P1a6 | Claude Code (Sonnet 5.5) | Partially done | Yes: email-based account linking (auth); hardening migration; mock UI still shows invitations |
 | 2026-11-17 | [web-http-api-client](ai-docs/2026-11-17_1130_web-http-api-client.md) | P1a6 | Claude Code (Opus 5.5) | Partially done | Yes: saveMieter, token cookie; not checked in a browser |
+| 2026-11-17 | [dev-branch-workflow](ai-docs/2026-11-17_1200_dev-branch-workflow.md) | P1a6 | Claude Code (Sonnet 5.5) | Done | Yes: work branches into dev vs direct commits on dev; dev needs these commits |
+| 2026-11-17 | [collaborator-branch-rules](ai-docs/2026-11-17_1100_collaborator-branch-rules.md) | P1a6 | Claude Code (Sonnet 5.5) | Partially done | Yes: no branch protection possible; Leo and Jasper handles missing; main lacks backend work |
 | 2026-11-16 | [express-api-schema-v1-1](ai-docs/2026-11-16_2323_express-api-schema-v1-1.md) | P1a6 | Claude Code (Sonnet 5.5, Opus 5.5) | Partially done | Yes: auth guards, invitation flow, regenerated 0000; not run on real Supabase |
 | 2026-11-10 | [database-schema-v1](ai-docs/2026-11-10_1128_database-schema-v1.md) | P1a6 | Claude Code (Sonnet 5.5) | Done | Yes: hardening migration; Kunde-level tax breaks current UI contract; not run on real Supabase |
 | 2026-11-10 | [setup-mattpocock-skills](ai-docs/2026-11-10_1000_setup-mattpocock-skills.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: adapted domain.md; needs-clarification label missing |

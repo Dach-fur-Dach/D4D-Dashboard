@@ -20,3 +20,7 @@ if [ "$mode" != "--ci" ] && [ "${CLAUDECODE:-}" = "1" ]; then
   grep -qE '^Co-Authored-By: [A-Za-z0-9-]+$' <<<"$msg" \
     || fail "AI-driven commit needs 'Co-Authored-By: <GitHub username>' (no tool name, no email)"
 fi
+
+if grep -qiE '^Co-Authored-By:.*(claude|anthropic)|noreply@anthropic\.com|Generated with .*Claude' <<<"$msg"; then
+  fail "AI tool attribution found: remove the Claude/Anthropic co-author line (AGENTS.md Section 10)"
+fi
