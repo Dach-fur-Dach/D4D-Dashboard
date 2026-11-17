@@ -1,0 +1,1727 @@
+{
+  "id": "e3127559-e998-4f73-a0f3-d4eb6bcac2fe",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.kunde": {
+      "name": "kunde",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "vorname": {
+          "name": "vorname",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nachname": {
+          "name": "nachname",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "firma": {
+          "name": "firma",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "telefon": {
+          "name": "telefon",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rechnungs_strasse": {
+          "name": "rechnungs_strasse",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rechnungs_hausnummer": {
+          "name": "rechnungs_hausnummer",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rechnungs_plz": {
+          "name": "rechnungs_plz",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rechnungs_ort": {
+          "name": "rechnungs_ort",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "umsatzsteuerpflichtig": {
+          "name": "umsatzsteuerpflichtig",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ust_id": {
+          "name": "ust_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "kunde_email_lower_key": {
+          "name": "kunde_email_lower_key",
+          "columns": [
+            {
+              "expression": "lower(\"email\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "kunde_user_id_profile_user_id_fk": {
+          "name": "kunde_user_id_profile_user_id_fk",
+          "tableFrom": "kunde",
+          "tableTo": "profile",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "user_id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "kunde_user_id_unique": {
+          "name": "kunde_user_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "user_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "kunde_name_not_blank": {
+          "name": "kunde_name_not_blank",
+          "value": "btrim(\"kunde\".\"vorname\") <> '' AND btrim(\"kunde\".\"nachname\") <> ''"
+        },
+        "kunde_email_shape": {
+          "name": "kunde_email_shape",
+          "value": "\"kunde\".\"email\" ~ '^[^@\\s]+@[^@\\s]+$'"
+        },
+        "kunde_rechnungsadresse_complete": {
+          "name": "kunde_rechnungsadresse_complete",
+          "value": "(rechnungs_strasse IS NULL AND rechnungs_hausnummer IS NULL AND rechnungs_plz IS NULL AND rechnungs_ort IS NULL) OR (rechnungs_strasse IS NOT NULL AND rechnungs_hausnummer IS NOT NULL AND rechnungs_ort IS NOT NULL AND coalesce(rechnungs_plz ~ '^[0-9]{5}$', false) AND btrim(rechnungs_strasse) <> '' AND btrim(rechnungs_hausnummer) <> '' AND btrim(rechnungs_ort) <> '')"
+        },
+        "kunde_ust_id_when_pflichtig": {
+          "name": "kunde_ust_id_when_pflichtig",
+          "value": "\"kunde\".\"umsatzsteuerpflichtig\" IS NOT TRUE OR coalesce(replace(\"kunde\".\"ust_id\", ' ', '') ~ '^DE[0-9]{9}$', false)"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.profile": {
+      "name": "profile",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "role": {
+          "name": "role",
+          "type": "user_role",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "profile_user_id_users_id_fk": {
+          "name": "profile_user_id_users_id_fk",
+          "tableFrom": "profile",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.abrechnung": {
+      "name": "abrechnung",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "stromvertrag_id": {
+          "name": "stromvertrag_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "abrechnungsnummer": {
+          "name": "abrechnungsnummer",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "zeitraum_von": {
+          "name": "zeitraum_von",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "zeitraum_bis": {
+          "name": "zeitraum_bis",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "anfangszaehlerstand": {
+          "name": "anfangszaehlerstand",
+          "type": "numeric(12, 3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "endzaehlerstand": {
+          "name": "endzaehlerstand",
+          "type": "numeric(12, 3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "verbrauch_gesamt_kwh": {
+          "name": "verbrauch_gesamt_kwh",
+          "type": "numeric(12, 3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "verbrauch_hochgerechnet_kwh": {
+          "name": "verbrauch_hochgerechnet_kwh",
+          "type": "numeric(12, 3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "pv_anteil_kwh": {
+          "name": "pv_anteil_kwh",
+          "type": "numeric(12, 3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "netzanteil_kwh": {
+          "name": "netzanteil_kwh",
+          "type": "numeric(12, 3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "autarkie_quote": {
+          "name": "autarkie_quote",
+          "type": "numeric(5, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "gutschrift_nachzahlung": {
+          "name": "gutschrift_nachzahlung",
+          "type": "numeric(10, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "neuer_abschlag": {
+          "name": "neuer_abschlag",
+          "type": "numeric(8, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "abrechnung_stromvertrag_id_idx": {
+          "name": "abrechnung_stromvertrag_id_idx",
+          "columns": [
+            {
+              "expression": "stromvertrag_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "abrechnung_stromvertrag_id_stromvertrag_id_fk": {
+          "name": "abrechnung_stromvertrag_id_stromvertrag_id_fk",
+          "tableFrom": "abrechnung",
+          "tableTo": "stromvertrag",
+          "columnsFrom": [
+            "stromvertrag_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "abrechnung_abrechnungsnummer_unique": {
+          "name": "abrechnung_abrechnungsnummer_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "abrechnungsnummer"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "abrechnung_nummer_format": {
+          "name": "abrechnung_nummer_format",
+          "value": "\"abrechnung\".\"abrechnungsnummer\" ~ '^AR-[0-9]{4}-[A-Za-z]{3}-[0-9]{4}-[0-9]{3}$'"
+        },
+        "abrechnung_zeitraum": {
+          "name": "abrechnung_zeitraum",
+          "value": "\"abrechnung\".\"zeitraum_bis\" > \"abrechnung\".\"zeitraum_von\""
+        },
+        "abrechnung_zaehlerstaende": {
+          "name": "abrechnung_zaehlerstaende",
+          "value": "\"abrechnung\".\"anfangszaehlerstand\" >= 0 AND \"abrechnung\".\"endzaehlerstand\" >= \"abrechnung\".\"anfangszaehlerstand\""
+        },
+        "abrechnung_verbrauch_gesamt": {
+          "name": "abrechnung_verbrauch_gesamt",
+          "value": "\"abrechnung\".\"verbrauch_gesamt_kwh\" = \"abrechnung\".\"endzaehlerstand\" - \"abrechnung\".\"anfangszaehlerstand\""
+        },
+        "abrechnung_anteile": {
+          "name": "abrechnung_anteile",
+          "value": "\"abrechnung\".\"pv_anteil_kwh\" >= 0 AND \"abrechnung\".\"netzanteil_kwh\" >= 0 AND \"abrechnung\".\"pv_anteil_kwh\" + \"abrechnung\".\"netzanteil_kwh\" = \"abrechnung\".\"verbrauch_gesamt_kwh\""
+        },
+        "abrechnung_hochgerechnet_nonneg": {
+          "name": "abrechnung_hochgerechnet_nonneg",
+          "value": "\"abrechnung\".\"verbrauch_hochgerechnet_kwh\" >= 0"
+        },
+        "abrechnung_autarkie_prozent": {
+          "name": "abrechnung_autarkie_prozent",
+          "value": "\"abrechnung\".\"autarkie_quote\" BETWEEN 0 AND 100"
+        },
+        "abrechnung_neuer_abschlag_nonneg": {
+          "name": "abrechnung_neuer_abschlag_nonneg",
+          "value": "\"abrechnung\".\"neuer_abschlag\" >= 0"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.stromvertrag": {
+      "name": "stromvertrag",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "wohnung_id": {
+          "name": "wohnung_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "vorname": {
+          "name": "vorname",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nachname": {
+          "name": "nachname",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rechnungsadresse": {
+          "name": "rechnungsadresse",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "service_modell": {
+          "name": "service_modell",
+          "type": "service_modell",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'standard'"
+        },
+        "startdatum": {
+          "name": "startdatum",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "enddatum": {
+          "name": "enddatum",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "grundgebuehr": {
+          "name": "grundgebuehr",
+          "type": "numeric(8, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pv_arbeitspreis": {
+          "name": "pv_arbeitspreis",
+          "type": "numeric(8, 5)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reststrompreis": {
+          "name": "reststrompreis",
+          "type": "numeric(8, 5)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "monatlicher_abschlag": {
+          "name": "monatlicher_abschlag",
+          "type": "numeric(8, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "anonymisiert_at": {
+          "name": "anonymisiert_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "stromvertrag_wohnung_id_idx": {
+          "name": "stromvertrag_wohnung_id_idx",
+          "columns": [
+            {
+              "expression": "wohnung_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "stromvertrag_one_open_per_wohnung": {
+          "name": "stromvertrag_one_open_per_wohnung",
+          "columns": [
+            {
+              "expression": "wohnung_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"stromvertrag\".\"enddatum\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "stromvertrag_wohnung_id_wohnung_id_fk": {
+          "name": "stromvertrag_wohnung_id_wohnung_id_fk",
+          "tableFrom": "stromvertrag",
+          "tableTo": "wohnung",
+          "columnsFrom": [
+            "wohnung_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "stromvertrag_name_not_blank": {
+          "name": "stromvertrag_name_not_blank",
+          "value": "btrim(\"stromvertrag\".\"vorname\") <> '' AND btrim(\"stromvertrag\".\"nachname\") <> ''"
+        },
+        "stromvertrag_period": {
+          "name": "stromvertrag_period",
+          "value": "\"stromvertrag\".\"enddatum\" IS NULL OR (\"stromvertrag\".\"startdatum\" IS NOT NULL AND \"stromvertrag\".\"enddatum\" >= \"stromvertrag\".\"startdatum\")"
+        },
+        "stromvertrag_grundgebuehr_nonneg": {
+          "name": "stromvertrag_grundgebuehr_nonneg",
+          "value": "\"stromvertrag\".\"grundgebuehr\" >= 0"
+        },
+        "stromvertrag_abschlag_nonneg": {
+          "name": "stromvertrag_abschlag_nonneg",
+          "value": "\"stromvertrag\".\"monatlicher_abschlag\" >= 0"
+        },
+        "stromvertrag_arbeitspreise_eur_per_kwh": {
+          "name": "stromvertrag_arbeitspreise_eur_per_kwh",
+          "value": "\"stromvertrag\".\"pv_arbeitspreis\" BETWEEN 0 AND 2 AND \"stromvertrag\".\"reststrompreis\" BETWEEN 0 AND 2"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.wohnung": {
+      "name": "wohnung",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "projekt_id": {
+          "name": "projekt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bezeichnung": {
+          "name": "bezeichnung",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "wohnung_projekt_id_projekt_id_fk": {
+          "name": "wohnung_projekt_id_projekt_id_fk",
+          "tableFrom": "wohnung",
+          "tableTo": "projekt",
+          "columnsFrom": [
+            "projekt_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "wohnung_projekt_bezeichnung_key": {
+          "name": "wohnung_projekt_bezeichnung_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "projekt_id",
+            "bezeichnung"
+          ]
+        },
+        "wohnung_id_projekt_id_key": {
+          "name": "wohnung_id_projekt_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "projekt_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "wohnung_bezeichnung_not_blank": {
+          "name": "wohnung_bezeichnung_not_blank",
+          "value": "btrim(\"wohnung\".\"bezeichnung\") <> ''"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.zaehler": {
+      "name": "zaehler",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "projekt_id": {
+          "name": "projekt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "wohnung_id": {
+          "name": "wohnung_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "art": {
+          "name": "art",
+          "type": "zaehler_art",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bauart": {
+          "name": "bauart",
+          "type": "zaehler_bauart",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "zaehlernummer_alt": {
+          "name": "zaehlernummer_alt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "zaehlernummer_d4d": {
+          "name": "zaehlernummer_d4d",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "einbaudatum": {
+          "name": "einbaudatum",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lage_zaehlerschrank": {
+          "name": "lage_zaehlerschrank",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "melo": {
+          "name": "melo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "malo": {
+          "name": "malo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "zaehler_projekt_id_idx": {
+          "name": "zaehler_projekt_id_idx",
+          "columns": [
+            {
+              "expression": "projekt_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "zaehler_wohnung_projekt_idx": {
+          "name": "zaehler_wohnung_projekt_idx",
+          "columns": [
+            {
+              "expression": "wohnung_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "projekt_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "zaehler_one_unterzaehler_per_wohnung": {
+          "name": "zaehler_one_unterzaehler_per_wohnung",
+          "columns": [
+            {
+              "expression": "wohnung_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"zaehler\".\"art\" = 'unterzaehler'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "zaehler_projekt_id_projekt_id_fk": {
+          "name": "zaehler_projekt_id_projekt_id_fk",
+          "tableFrom": "zaehler",
+          "tableTo": "projekt",
+          "columnsFrom": [
+            "projekt_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "zaehler_wohnung_same_projekt_fk": {
+          "name": "zaehler_wohnung_same_projekt_fk",
+          "tableFrom": "zaehler",
+          "tableTo": "wohnung",
+          "columnsFrom": [
+            "wohnung_id",
+            "projekt_id"
+          ],
+          "columnsTo": [
+            "id",
+            "projekt_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "zaehler_d4d_nummer_key": {
+          "name": "zaehler_d4d_nummer_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "zaehlernummer_d4d"
+          ]
+        },
+        "zaehler_projekt_alt_nummer_key": {
+          "name": "zaehler_projekt_alt_nummer_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "projekt_id",
+            "zaehlernummer_alt"
+          ]
+        },
+        "zaehler_melo_key": {
+          "name": "zaehler_melo_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "melo"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "zaehler_art_matches_wohnung": {
+          "name": "zaehler_art_matches_wohnung",
+          "value": "(\"zaehler\".\"art\" = 'unterzaehler') = (\"zaehler\".\"wohnung_id\" IS NOT NULL)"
+        },
+        "zaehler_melo_format": {
+          "name": "zaehler_melo_format",
+          "value": "\"zaehler\".\"melo\" ~ '^[A-Z]{2}[A-Z0-9]{31}$'"
+        },
+        "zaehler_malo_format": {
+          "name": "zaehler_malo_format",
+          "value": "\"zaehler\".\"malo\" ~ '^[0-9]{11}$'"
+        },
+        "zaehler_nummern_not_blank": {
+          "name": "zaehler_nummern_not_blank",
+          "value": "btrim(\"zaehler\".\"zaehlernummer_alt\") <> '' AND btrim(\"zaehler\".\"zaehlernummer_d4d\") <> ''"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.projekt": {
+      "name": "projekt",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "kunde_id": {
+          "name": "kunde_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "projektname": {
+          "name": "projektname",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "objekt_strasse": {
+          "name": "objekt_strasse",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "objekt_hausnummer": {
+          "name": "objekt_hausnummer",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "objekt_plz": {
+          "name": "objekt_plz",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "objekt_ort": {
+          "name": "objekt_ort",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "vertragsstatus": {
+          "name": "vertragsstatus",
+          "type": "vertragsstatus",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'beauftragung'"
+        },
+        "strompreismodell": {
+          "name": "strompreismodell",
+          "type": "strompreismodell",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "service_modell": {
+          "name": "service_modell",
+          "type": "service_modell",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'standard'"
+        },
+        "grundgebuehr_default": {
+          "name": "grundgebuehr_default",
+          "type": "numeric(8, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pv_arbeitspreis_default": {
+          "name": "pv_arbeitspreis_default",
+          "type": "numeric(8, 5)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reststrompreis_default": {
+          "name": "reststrompreis_default",
+          "type": "numeric(8, 5)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "abschlag_default": {
+          "name": "abschlag_default",
+          "type": "numeric(8, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "oekostrom": {
+          "name": "oekostrom",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reststrom_anbieter": {
+          "name": "reststrom_anbieter",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reststrom_tarif": {
+          "name": "reststrom_tarif",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "startdatum": {
+          "name": "startdatum",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "unterschrift_auftrag": {
+          "name": "unterschrift_auftrag",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "netzbetreiber": {
+          "name": "netzbetreiber",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "messstellenbetreiber": {
+          "name": "messstellenbetreiber",
+          "type": "messstellenbetreiber_art",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gateway_typ": {
+          "name": "gateway_typ",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gateway_seriennummer": {
+          "name": "gateway_seriennummer",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "kunde_notiz": {
+          "name": "kunde_notiz",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "projekt_kunde_id_idx": {
+          "name": "projekt_kunde_id_idx",
+          "columns": [
+            {
+              "expression": "kunde_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "projekt_kunde_id_kunde_id_fk": {
+          "name": "projekt_kunde_id_kunde_id_fk",
+          "tableFrom": "projekt",
+          "tableTo": "kunde",
+          "columnsFrom": [
+            "kunde_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "projekt_id_kunde_id_key": {
+          "name": "projekt_id_kunde_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id",
+            "kunde_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "projekt_objektadresse_complete": {
+          "name": "projekt_objektadresse_complete",
+          "value": "(objekt_strasse IS NULL AND objekt_hausnummer IS NULL AND objekt_plz IS NULL AND objekt_ort IS NULL) OR (objekt_strasse IS NOT NULL AND objekt_hausnummer IS NOT NULL AND objekt_ort IS NOT NULL AND coalesce(objekt_plz ~ '^[0-9]{5}$', false) AND btrim(objekt_strasse) <> '' AND btrim(objekt_hausnummer) <> '' AND btrim(objekt_ort) <> '')"
+        },
+        "projekt_grundgebuehr_nonneg": {
+          "name": "projekt_grundgebuehr_nonneg",
+          "value": "\"projekt\".\"grundgebuehr_default\" >= 0"
+        },
+        "projekt_abschlag_nonneg": {
+          "name": "projekt_abschlag_nonneg",
+          "value": "\"projekt\".\"abschlag_default\" >= 0"
+        },
+        "projekt_arbeitspreise_eur_per_kwh": {
+          "name": "projekt_arbeitspreise_eur_per_kwh",
+          "value": "\"projekt\".\"pv_arbeitspreis_default\" BETWEEN 0 AND 2 AND \"projekt\".\"reststrompreis_default\" BETWEEN 0 AND 2"
+        },
+        "projekt_kunde_notiz_length": {
+          "name": "projekt_kunde_notiz_length",
+          "value": "char_length(\"projekt\".\"kunde_notiz\") <= 2000"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.projekt_dokument": {
+      "name": "projekt_dokument",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "projekt_id": {
+          "name": "projekt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "art": {
+          "name": "art",
+          "type": "dokument_art",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "dateiname": {
+          "name": "dateiname",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "storage_pfad": {
+          "name": "storage_pfad",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "groesse_bytes": {
+          "name": "groesse_bytes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hochgeladen_von": {
+          "name": "hochgeladen_von",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "hochgeladen_am": {
+          "name": "hochgeladen_am",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "projekt_dokument_projekt_id_projekt_id_fk": {
+          "name": "projekt_dokument_projekt_id_projekt_id_fk",
+          "tableFrom": "projekt_dokument",
+          "tableTo": "projekt",
+          "columnsFrom": [
+            "projekt_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "projekt_dokument_hochgeladen_von_users_id_fk": {
+          "name": "projekt_dokument_hochgeladen_von_users_id_fk",
+          "tableFrom": "projekt_dokument",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "hochgeladen_von"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "projekt_dokument_projekt_art_key": {
+          "name": "projekt_dokument_projekt_art_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "projekt_id",
+            "art"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "projekt_dokument_groesse": {
+          "name": "projekt_dokument_groesse",
+          "value": "\"projekt_dokument\".\"groesse_bytes\" BETWEEN 0 AND 5242880"
+        },
+        "projekt_dokument_dateiname": {
+          "name": "projekt_dokument_dateiname",
+          "value": "btrim(\"projekt_dokument\".\"dateiname\") <> '' AND \"projekt_dokument\".\"dateiname\" !~ '[/\\\\]'"
+        },
+        "projekt_dokument_pfad_relativ": {
+          "name": "projekt_dokument_pfad_relativ",
+          "value": "\"projekt_dokument\".\"storage_pfad\" !~ '(^/|\\.\\.)' AND btrim(\"projekt_dokument\".\"storage_pfad\") <> ''"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.projekt_intern": {
+      "name": "projekt_intern",
+      "schema": "",
+      "columns": {
+        "projekt_id": {
+          "name": "projekt_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "interne_notiz": {
+          "name": "interne_notiz",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "anzahl_zaehler": {
+          "name": "anzahl_zaehler",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "jaehrliche_gebuehr": {
+          "name": "jaehrliche_gebuehr",
+          "type": "numeric(10, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "einmalige_gebuehr": {
+          "name": "einmalige_gebuehr",
+          "type": "numeric(10, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "projekt_intern_projekt_id_projekt_id_fk": {
+          "name": "projekt_intern_projekt_id_projekt_id_fk",
+          "tableFrom": "projekt_intern",
+          "tableTo": "projekt",
+          "columnsFrom": [
+            "projekt_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "projekt_intern_notiz_length": {
+          "name": "projekt_intern_notiz_length",
+          "value": "char_length(\"projekt_intern\".\"interne_notiz\") <= 4000"
+        },
+        "projekt_intern_anzahl_zaehler_nonneg": {
+          "name": "projekt_intern_anzahl_zaehler_nonneg",
+          "value": "\"projekt_intern\".\"anzahl_zaehler\" >= 0"
+        },
+        "projekt_intern_gebuehren_nonneg": {
+          "name": "projekt_intern_gebuehren_nonneg",
+          "value": "\"projekt_intern\".\"jaehrliche_gebuehr\" >= 0 AND \"projekt_intern\".\"einmalige_gebuehr\" >= 0"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.audit_log": {
+      "name": "audit_log",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "at": {
+          "name": "at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "entitaet": {
+          "name": "entitaet",
+          "type": "audit_entitaet",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entitaet_id": {
+          "name": "entitaet_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "projekt_id": {
+          "name": "projekt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "aktion": {
+          "name": "aktion",
+          "type": "audit_aktion",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_user_id": {
+          "name": "actor_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "actor_email": {
+          "name": "actor_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_role": {
+          "name": "actor_role",
+          "type": "user_role",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "changes": {
+          "name": "changes",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        }
+      },
+      "indexes": {
+        "audit_log_entitaet_idx": {
+          "name": "audit_log_entitaet_idx",
+          "columns": [
+            {
+              "expression": "entitaet",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "entitaet_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "audit_log_projekt_idx": {
+          "name": "audit_log_projekt_idx",
+          "columns": [
+            {
+              "expression": "projekt_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.einladung": {
+      "name": "einladung",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "kunde_id": {
+          "name": "kunde_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "projekt_id": {
+          "name": "projekt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "accepted_at": {
+          "name": "accepted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "einladung_kunde_id_idx": {
+          "name": "einladung_kunde_id_idx",
+          "columns": [
+            {
+              "expression": "kunde_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "einladung_projekt_kunde_idx": {
+          "name": "einladung_projekt_kunde_idx",
+          "columns": [
+            {
+              "expression": "projekt_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "kunde_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "einladung_one_open_per_kunde": {
+          "name": "einladung_one_open_per_kunde",
+          "columns": [
+            {
+              "expression": "kunde_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"einladung\".\"accepted_at\" IS NULL AND \"einladung\".\"revoked_at\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "einladung_kunde_id_kunde_id_fk": {
+          "name": "einladung_kunde_id_kunde_id_fk",
+          "tableFrom": "einladung",
+          "tableTo": "kunde",
+          "columnsFrom": [
+            "kunde_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "einladung_created_by_users_id_fk": {
+          "name": "einladung_created_by_users_id_fk",
+          "tableFrom": "einladung",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "einladung_projekt_same_kunde_fk": {
+          "name": "einladung_projekt_same_kunde_fk",
+          "tableFrom": "einladung",
+          "tableTo": "projekt",
+          "columnsFrom": [
+            "projekt_id",
+            "kunde_id"
+          ],
+          "columnsTo": [
+            "id",
+            "kunde_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "einladung_token_hash_unique": {
+          "name": "einladung_token_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "token_hash"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "einladung_token_hash_sha256": {
+          "name": "einladung_token_hash_sha256",
+          "value": "\"einladung\".\"token_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "einladung_email_lowercase": {
+          "name": "einladung_email_lowercase",
+          "value": "\"einladung\".\"email\" = lower(\"einladung\".\"email\") AND \"einladung\".\"email\" ~ '^[^@\\s]+@[^@\\s]+$'"
+        },
+        "einladung_expiry_after_creation": {
+          "name": "einladung_expiry_after_creation",
+          "value": "\"einladung\".\"expires_at\" > \"einladung\".\"created_at\""
+        },
+        "einladung_not_accepted_and_revoked": {
+          "name": "einladung_not_accepted_and_revoked",
+          "value": "\"einladung\".\"accepted_at\" IS NULL OR \"einladung\".\"revoked_at\" IS NULL"
+        }
+      },
+      "isRLSEnabled": true
+    }
+  },
+  "enums": {
+    "public.audit_aktion": {
+      "name": "audit_aktion",
+      "schema": "public",
+      "values": [
+        "anlegen",
+        "aendern",
+        "loeschen"
+      ]
+    },
+    "public.audit_entitaet": {
+      "name": "audit_entitaet",
+      "schema": "public",
+      "values": [
+        "kunde",
+        "projekt",
+        "projekt_intern",
+        "wohnung",
+        "zaehler",
+        "stromvertrag",
+        "einladung"
+      ]
+    },
+    "public.dokument_art": {
+      "name": "dokument_art",
+      "schema": "public",
+      "values": [
+        "reststromtarif"
+      ]
+    },
+    "public.messstellenbetreiber_art": {
+      "name": "messstellenbetreiber_art",
+      "schema": "public",
+      "values": [
+        "gmsb",
+        "wmsb"
+      ]
+    },
+    "public.service_modell": {
+      "name": "service_modell",
+      "schema": "public",
+      "values": [
+        "standard",
+        "premium"
+      ]
+    },
+    "public.strompreismodell": {
+      "name": "strompreismodell",
+      "schema": "public",
+      "values": [
+        "mischpreis",
+        "pv_reststrom",
+        "ggv"
+      ]
+    },
+    "public.user_role": {
+      "name": "user_role",
+      "schema": "public",
+      "values": [
+        "kunde",
+        "admin"
+      ]
+    },
+    "public.vertragsstatus": {
+      "name": "vertragsstatus",
+      "schema": "public",
+      "values": [
+        "beauftragung",
+        "kickoff",
+        "mieterstromvertraege",
+        "installation",
+        "kundenportal",
+        "jahresabrechnung"
+      ]
+    },
+    "public.zaehler_art": {
+      "name": "zaehler_art",
+      "schema": "public",
+      "values": [
+        "unterzaehler",
+        "allgemeinstrom",
+        "waermepumpe",
+        "pv_erzeugung",
+        "summenzaehler"
+      ]
+    },
+    "public.zaehler_bauart": {
+      "name": "zaehler_bauart",
+      "schema": "public",
+      "values": [
+        "ehz",
+        "drei_punkt"
+      ]
+    }
+  },
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}
