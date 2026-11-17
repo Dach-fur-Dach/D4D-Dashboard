@@ -1,0 +1,553 @@
+import {
+  projektProgress,
+  ZAEHLER_ARTEN,
+  type AuditEntry,
+  type ChatMessage,
+  type Invitation,
+  type KundeProjekt,
+  type Mieter,
+  type Projekt,
+  type SectionKey,
+  type SessionUser,
+  type WeitererZaehler,
+  type ZaehlerArt,
+} from "@d4d/shared";
+import { SESSION_COOKIE, type Session } from "@/lib/session";
+import { ApiError } from "./errors";
+import type { Api, LoginResult } from "./index";
+import { HTTP_DEMO_ACCOUNTS } from "./http-demo-accounts";
+
+/**
+ * The Api contract against the Express API (apps/api). Pages stay unchanged: this file maps the API's resources
+ * (Kunde, Projekt, Wohnung, Zähler, Stromvertrag) to the UI's section model and back.
+ * LOCAL PHASE: sign-in uses the API's demo logins; Supabase sign-in replaces it later.
+ */
+
+const BASE = `${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000"}/api`;
+const TOKEN_COOKIE = "d4d_access_token";
+
+/* ---------------- API response shapes ---------------- */
+
+interface ApiKunde {
+  id: string;
+  vorname: string;
+  nachname: string;
+  firma: string | null;
+  email: string;
+  telefon: string | null;
+  rechnungsStrasse: string | null;
+  rechnungsHausnummer: string | null;
+  rechnungsPlz: string | null;
+  rechnungsOrt: string | null;
+  umsatzsteuerpflichtig: boolean | null;
+  ustId: string | null;
+}
+
+interface ApiProjekt {
+  id: string;
+  kundeId: string;
+  projektname: string | null;
+  objektStrasse: string | null;
+  objektHausnummer: string | null;
+  objektPlz: string | null;
+  objektOrt: string | null;
+  vertragsstatus: Projekt["vertragsstatus"];
+  grundgebuehrDefault: number | null;
+  pvArbeitspreisDefault: number | null;
+  reststrompreisDefault: number | null;
+  abschlagDefault: number | null;
+  startdatum: string | null;
+  kundeNotiz: string | null;
+  updatedAt: string;
+}
+
+interface ApiWohnung {
+  id: string;
+  bezeichnung: string;
+}
+
+interface ApiZaehler {
+  id: string;
+  wohnungId: string | null;
+  art: "unterzaehler" | "allgemeinstrom" | "waermepumpe" | "pv_erzeugung" | "summenzaehler";
+  zaehlernummerAlt: string | null;
+  zaehlernummerD4d: string | null;
+  einbaudatum: string | null;
+}
+
+interface ApiVertrag {
+  id: string;
+  wohnungId: string;
+  vorname: string;
+  nachname: string;
+  rechnungsadresse: string | null;
+  startdatum: string | null;
+  enddatum: string | null;
+}
+
+interface ApiMe {
+  userId: string;
+  email: string | null;
+  role: Session["role"];
+  mfa: boolean;
+  kunde: ApiKunde | null;
+}
+
+/* ---------------- transport ---------------- */
+
+function readCookie(name: string): string | undefined {
+  return document.cookie
+    .split("; ")
+    .find((c) => c.startsWith(`${name}=`))
+    ?.slice(name.length + 1);
+}
+
+function writeCookie(name: string, value: string | null) {
+  document.cookie = value ? `${name}=${encodeURIComponent(value)}; path=/; SameSite=Lax` : `${name}=; path=/; max-age=0; SameSite=Lax`;
+}
+
+const MESSAGES: Record<number, [ApiError["code"], string]> = {
+  401: ["unauthorized", "Bitte melden Sie sich an."],
+  403: ["forbidden", "Kein Zugriff."],
+  404: ["notfound", "Nicht gefunden."],
+  409: ["validation", "Das ist so nicht möglich. Bitte prüfen Sie Ihre Eingaben."],
+  429: ["validation", "Zu viele Versuche. Bitte warten Sie einen Moment."],
+};
+
+async function request<T>(method: string, path: string, body?: unknown, token = readCookie(TOKEN_COOKIE)): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    method,
+    headers: {
+      ...(token ? { authorization: `Bearer ${decodeURIComponent(token)}` } : {}),
+      ...(body !== undefined ? { "content-type": "application/json" } : {}),
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 204) return undefined as T;
+  const data = (await res.json().catch(() => ({}))) as { error?: string; issues?: { path: string; message: string }[] };
+  if (res.ok) return data as T;
+  if (res.status === 400) {
+    const issues = data.issues?.map((i) => ({ path: i.path.split("."), message: i.message }));
+    throw new ApiError("validation", issues?.[0]?.message ?? "Bitte prüfen Sie Ihre Eingaben.", issues);
+  }
+  const [code, message] = MESSAGES[res.status] ?? (["validation", "Unbekannter Fehler. Bitte versuchen Sie es erneut."] as const);
+  throw new ApiError(code, message);
+}
+
+const get = <T>(path: string) => request<T>("GET", path);
+const patch = <T>(path: string, body: unknown) => request<T>("PATCH", path, body);
+const post = <T>(path: string, body: unknown) => request<T>("POST", path, body);
+
+/* ---------------- mapping: API to UI ---------------- */
+
+const ART_TO_LABEL: Record<Exclude<ApiZaehler["art"], "unterzaehler">, ZaehlerArt> = {
+  allgemeinstrom: "Allgemeinstrom",
+  waermepumpe: "Wärmepumpe",
+  pv_erzeugung: "PV-Erzeugung",
+  summenzaehler: "Summenzähler",
+};
+const LABEL_TO_ART = Object.fromEntries(Object.entries(ART_TO_LABEL).map(([k, v]) => [v, k])) as Record<ZaehlerArt, ApiZaehler["art"]>;
+
+/** The UI shows ct/kWh, the API stores EUR/kWh. */
+const toCent = (eur: number | null) => (eur === null ? null : Math.round(eur * 100_000) / 1000);
+const toEuro = (ct: number | null) => (ct === null ? null : Math.round(ct * 1000) / 100_000);
+
+const text = (v: string | null) => v ?? "";
+const nullIfEmpty = (v: string) => (v.trim() === "" ? null : v);
+
+interface ProjektParts {
+  projekt: ApiProjekt;
+  kunde: ApiKunde;
+  wohnungen: ApiWohnung[];
+  zaehler: ApiZaehler[];
+  vertraege: ApiVertrag[];
+  interneNotiz?: string | null;
+}
+
+async function loadParts(id: string, admin: boolean): Promise<ProjektParts> {
+  const projekt = await get<ApiProjekt>(`/projekte/${id}`);
+  const [kunde, wohnungen, zaehler, vertraege, intern] = await Promise.all([
+    admin ? get<ApiKunde>(`/admin/kunden/${projekt.kundeId}`) : get<ApiKunde>("/kunde"),
+    get<ApiWohnung[]>(`/projekte/${id}/wohnungen`),
+    get<ApiZaehler[]>(`/projekte/${id}/zaehler`),
+    get<ApiVertrag[]>(`/projekte/${id}/stromvertraege`),
+    admin ? get<{ interneNotiz: string | null }>(`/admin/projekte/${id}/intern`) : Promise.resolve(undefined),
+  ]);
+  return { projekt, kunde, wohnungen, zaehler, vertraege, interneNotiz: intern?.interneNotiz };
+}
+
+/** One Mieter per Wohnung with a running contract. Ended and anonymised contracts are history, not shown here. */
+function toMieter({ wohnungen, zaehler, vertraege }: ProjektParts): Mieter[] {
+  return vertraege
+    .filter((v) => v.enddatum === null)
+    .map((v) => {
+      const meter = zaehler.find((z) => z.art === "unterzaehler" && z.wohnungId === v.wohnungId);
+      return {
+        id: v.id,
+        vorname: v.vorname,
+        name: v.nachname,
+        wohnung: wohnungen.find((w) => w.id === v.wohnungId)?.bezeichnung ?? "",
+        rechnungsadresse: text(v.rechnungsadresse),
+        zaehler: {
+          zaehlertyp: meter ? "Unterzähler" : "",
+          nummerAlt: text(meter?.zaehlernummerAlt ?? null),
+          nummerNeu: text(meter?.zaehlernummerD4d ?? null),
+          einbaudatum: text(meter?.einbaudatum ?? null),
+        },
+      };
+    });
+}
+
+function toWeitereZaehler(zaehler: ApiZaehler[]): WeitererZaehler[] {
+  return zaehler
+    .filter((z): z is ApiZaehler & { art: keyof typeof ART_TO_LABEL } => z.art !== "unterzaehler")
+    .map((z) => ({ id: z.id, art: ART_TO_LABEL[z.art], nummer: text(z.zaehlernummerD4d ?? z.zaehlernummerAlt), einbaudatum: text(z.einbaudatum) }));
+}
+
+function toProjekt(parts: ProjektParts): Projekt {
+  const { projekt: p, kunde: k } = parts;
+  return {
+    id: p.id,
+    ownerUserId: p.kundeId,
+    vertragsstatus: p.vertragsstatus,
+    basisdaten: {
+      objektadresse: { strasse: text(p.objektStrasse), hausnummer: text(p.objektHausnummer), plz: text(p.objektPlz), ort: text(p.objektOrt) },
+      kontakt: { vorname: k.vorname, nachname: k.nachname, email: k.email, telefon: text(k.telefon) },
+      rechnungsadresse: {
+        strasse: text(k.rechnungsStrasse),
+        hausnummer: text(k.rechnungsHausnummer),
+        plz: text(k.rechnungsPlz),
+        ort: text(k.rechnungsOrt),
+      },
+    },
+    mieter: toMieter(parts),
+    weitereZaehler: toWeitereZaehler(parts.zaehler),
+    preise: {
+      arbeitspreisPv: toCent(p.pvArbeitspreisDefault),
+      arbeitspreisReststrom: toCent(p.reststrompreisDefault),
+      grundgebuehr: p.grundgebuehrDefault,
+      abschlag: p.abschlagDefault,
+      startdatum: text(p.startdatum),
+    },
+    steuer: { umsatzsteuerpflichtig: k.umsatzsteuerpflichtig ?? false, ustId: text(k.ustId), reststromtarif: null },
+    bemerkung: { kundeNotiz: text(p.kundeNotiz), interneNotiz: text(parts.interneNotiz ?? null) },
+    updatedAt: p.updatedAt,
+  };
+}
+
+function toKundeProjekt(p: Projekt): KundeProjekt {
+  return { ...p, bemerkung: { kundeNotiz: p.bemerkung.kundeNotiz } };
+}
+
+const objektLabel = (p: ApiProjekt) =>
+  [p.objektStrasse, p.objektHausnummer].filter(Boolean).join(" ") + (p.objektOrt ? `, ${[p.objektPlz, p.objektOrt].filter(Boolean).join(" ")}` : "") ||
+  (p.projektname ?? "Projekt");
+
+/* ---------------- mapping: UI sections to API calls ---------------- */
+
+type Saver = (parts: ProjektParts, data: never, admin: boolean) => Promise<void>;
+
+async function saveKunde(parts: ProjektParts, body: Record<string, unknown>, admin: boolean) {
+  if (admin) await patch(`/admin/kunden/${parts.kunde.id}`, body);
+  else await patch("/kunde", body);
+}
+
+async function saveBasisdaten(parts: ProjektParts, d: Projekt["basisdaten"], admin: boolean) {
+  const emailChanged = d.kontakt.email.trim().toLowerCase() !== parts.kunde.email.toLowerCase();
+  if (emailChanged && !admin) {
+    throw new ApiError("validation", "Die E-Mail-Adresse ändert D4D für Sie.", [
+      { path: ["kontakt", "email"], message: "Bitte wenden Sie sich an D4D, um die E-Mail-Adresse zu ändern." },
+    ]);
+  }
+  await patch(`/projekte/${parts.projekt.id}`, {
+    objektStrasse: d.objektadresse.strasse,
+    objektHausnummer: d.objektadresse.hausnummer,
+    objektPlz: nullIfEmpty(d.objektadresse.plz),
+    objektOrt: d.objektadresse.ort,
+  });
+  await saveKunde(
+    parts,
+    {
+      vorname: d.kontakt.vorname,
+      nachname: d.kontakt.nachname,
+      telefon: d.kontakt.telefon,
+      rechnungsStrasse: d.rechnungsadresse.strasse,
+      rechnungsHausnummer: d.rechnungsadresse.hausnummer,
+      rechnungsPlz: nullIfEmpty(d.rechnungsadresse.plz),
+      rechnungsOrt: d.rechnungsadresse.ort,
+      ...(emailChanged ? { email: d.kontakt.email } : {}),
+    },
+    admin,
+  );
+}
+
+async function saveUnterzaehler(projektId: string, wohnungId: string, m: Mieter, existing: ApiZaehler | undefined) {
+  const fields = {
+    zaehlernummerAlt: m.zaehler.nummerAlt,
+    zaehlernummerD4d: m.zaehler.nummerNeu,
+    einbaudatum: nullIfEmpty(m.zaehler.einbaudatum),
+  };
+  if (existing) await patch(`/projekte/${projektId}/zaehler/${existing.id}`, fields);
+  else if (m.zaehler.nummerAlt || m.zaehler.nummerNeu || m.zaehler.einbaudatum) {
+    await post(`/projekte/${projektId}/zaehler`, { art: "unterzaehler", wohnungId, ...fields });
+  }
+}
+
+/**
+ * A removed tenant ends their contract today; tenant history is never deleted.
+ * A new tenant reuses a Wohnung with the same label when it has no running contract.
+ */
+async function saveMieter(parts: ProjektParts, d: { mieter: Mieter[] }) {
+  const pid = parts.projekt.id;
+  const running = new Map(parts.vertraege.filter((v) => v.enddatum === null).map((v) => [v.id, v]));
+  const today = new Date().toISOString().slice(0, 10);
+
+  for (const m of d.mieter) {
+    const vertrag = running.get(m.id);
+    if (vertrag) {
+      running.delete(m.id);
+      await patch(`/projekte/${pid}/stromvertraege/${vertrag.id}`, { vorname: m.vorname, nachname: m.name, rechnungsadresse: m.rechnungsadresse });
+      const wohnung = parts.wohnungen.find((w) => w.id === vertrag.wohnungId);
+      if (wohnung && wohnung.bezeichnung !== m.wohnung) await patch(`/projekte/${pid}/wohnungen/${wohnung.id}`, { bezeichnung: m.wohnung });
+      const meter = parts.zaehler.find((z) => z.art === "unterzaehler" && z.wohnungId === vertrag.wohnungId);
+      await saveUnterzaehler(pid, vertrag.wohnungId, m, meter);
+      continue;
+    }
+    const occupied = new Set(parts.vertraege.filter((v) => v.enddatum === null).map((v) => v.wohnungId));
+    const free = parts.wohnungen.find((w) => w.bezeichnung === m.wohnung && !occupied.has(w.id));
+    const wohnungId = free?.id ?? (await post<ApiWohnung>(`/projekte/${pid}/wohnungen`, { bezeichnung: m.wohnung })).id;
+    await post(`/projekte/${pid}/stromvertraege`, { wohnungId, vorname: m.vorname, nachname: m.name, rechnungsadresse: m.rechnungsadresse });
+    const meter = parts.zaehler.find((z) => z.art === "unterzaehler" && z.wohnungId === wohnungId);
+    await saveUnterzaehler(pid, wohnungId, m, meter);
+  }
+
+  for (const ended of running.values()) {
+    await patch(`/projekte/${pid}/stromvertraege/${ended.id}`, { startdatum: ended.startdatum ?? today, enddatum: today });
+  }
+}
+
+async function saveWeitereZaehler(parts: ProjektParts, d: { zaehler: WeitererZaehler[] }) {
+  const pid = parts.projekt.id;
+  const existing = new Map(parts.zaehler.filter((z) => z.art !== "unterzaehler").map((z) => [z.id, z]));
+  for (const z of d.zaehler) {
+    const fields = { art: LABEL_TO_ART[z.art], einbaudatum: nullIfEmpty(z.einbaudatum) };
+    const current = existing.get(z.id);
+    if (current) {
+      existing.delete(z.id);
+      const numberField = current.zaehlernummerD4d || !current.zaehlernummerAlt ? "zaehlernummerD4d" : "zaehlernummerAlt";
+      await patch(`/projekte/${pid}/zaehler/${z.id}`, { ...fields, [numberField]: z.nummer });
+    } else {
+      await post(`/projekte/${pid}/zaehler`, { ...fields, zaehlernummerD4d: z.nummer });
+    }
+  }
+  for (const removed of existing.values()) await request("DELETE", `/projekte/${pid}/zaehler/${removed.id}`);
+}
+
+async function savePreise(parts: ProjektParts, d: Projekt["preise"]) {
+  await patch(`/projekte/${parts.projekt.id}`, {
+    pvArbeitspreisDefault: toEuro(d.arbeitspreisPv),
+    reststrompreisDefault: toEuro(d.arbeitspreisReststrom),
+    grundgebuehrDefault: d.grundgebuehr,
+    abschlagDefault: d.abschlag,
+    startdatum: nullIfEmpty(d.startdatum),
+  });
+}
+
+/** The Reststromtarif file is not sent: uploads come in a later iteration. */
+async function saveSteuer(parts: ProjektParts, d: Projekt["steuer"], admin: boolean) {
+  await saveKunde(parts, { umsatzsteuerpflichtig: d.umsatzsteuerpflichtig, ustId: d.ustId }, admin);
+}
+
+async function saveBemerkung(parts: ProjektParts, d: { kundeNotiz: string; interneNotiz?: string }, admin: boolean) {
+  await patch(`/projekte/${parts.projekt.id}`, { kundeNotiz: d.kundeNotiz });
+  if (admin && d.interneNotiz !== undefined) await request("PUT", `/admin/projekte/${parts.projekt.id}/intern`, { interneNotiz: d.interneNotiz });
+}
+
+const SAVERS: Record<SectionKey, Saver> = {
+  basisdaten: saveBasisdaten as Saver,
+  mieter: saveMieter as Saver,
+  weitereZaehler: saveWeitereZaehler as Saver,
+  preise: savePreise as Saver,
+  steuer: saveSteuer as Saver,
+  bemerkung: saveBemerkung as Saver,
+};
+
+/* ---------------- session ---------------- */
+
+function currentSession(): Session | null {
+  const raw = readCookie(SESSION_COOKIE);
+  if (!raw) return null;
+  try {
+    return JSON.parse(decodeURIComponent(raw)) as Session;
+  } catch {
+    return null;
+  }
+}
+
+const isAdmin = () => currentSession()?.role === "admin";
+
+function displayName(me: ApiMe): string {
+  if (!me.kunde) return "D4D Admin";
+  return me.kunde.firma ?? `${me.kunde.vorname} ${me.kunde.nachname}`;
+}
+
+const notLocally = (what: string) => new ApiError("forbidden", `${what} ist lokal noch nicht verfügbar. Sie kommt mit der Supabase-Anmeldung.`);
+
+async function loadFull(id: string): Promise<Projekt> {
+  return toProjekt(await loadParts(id, isAdmin()));
+}
+
+/* ---------------- implementation ---------------- */
+
+export const httpApi: Api = {
+  session: {
+    async login(email): Promise<LoginResult> {
+      const account = HTTP_DEMO_ACCOUNTS.find((a) => a.email === email.trim().toLowerCase());
+      if (!account) throw new ApiError("invalid_credentials", "Lokal funktionieren nur die Demo-Zugänge.");
+      const { accessToken } = await post<{ accessToken: string }>("/demo/login", { persona: account.persona });
+      const me = await request<ApiMe>("GET", "/me", undefined, accessToken);
+      writeCookie(TOKEN_COOKIE, accessToken);
+      writeCookie(
+        SESSION_COOKIE,
+        JSON.stringify({ uid: me.userId, email: me.email ?? email, name: displayName(me), role: me.role, mfa: me.mfa } satisfies Session),
+      );
+      const user: SessionUser = { id: me.userId, email: me.email ?? email, name: displayName(me), role: me.role, mfaEnabled: me.mfa };
+      return { status: "ok", user };
+    },
+    async loginWithGoogle() {
+      throw notLocally("Die Google-Anmeldung");
+    },
+    async verifyTotp() {
+      throw notLocally("Die Zwei-Faktor-Prüfung");
+    },
+    async enrollTotp() {
+      throw notLocally("Die Zwei-Faktor-Einrichtung");
+    },
+    async confirmTotp() {
+      throw notLocally("Die Zwei-Faktor-Einrichtung");
+    },
+    async logout() {
+      writeCookie(TOKEN_COOKIE, null);
+      writeCookie(SESSION_COOKIE, null);
+    },
+    async invitation(token) {
+      const r = await get<{ email: string; vorname: string; nachname: string; projektname: string | null }>(`/einladungen/${token}`);
+      return { email: r.email, name: `${r.vorname} ${r.nachname}`, objekt: r.projektname ?? "" };
+    },
+    async register() {
+      throw notLocally("Die Registrierung");
+    },
+    async registerWithGoogle() {
+      throw notLocally("Die Registrierung");
+    },
+  },
+
+  projekte: {
+    async listMine() {
+      const list = await get<ApiProjekt[]>("/projekte");
+      return Promise.all(
+        list.map(async (p) => ({ id: p.id, objekt: objektLabel(p), vertragsstatus: p.vertragsstatus, progress: projektProgress(await loadFull(p.id)) })),
+      );
+    },
+    async mine(id) {
+      const projektId = id ?? (await get<ApiProjekt[]>("/projekte"))[0]?.id;
+      if (!projektId) throw new ApiError("notfound", "Für Ihr Konto ist noch kein Projekt hinterlegt.");
+      return toKundeProjekt(await loadFull(projektId));
+    },
+    async list() {
+      const rows = await get<(ApiProjekt & { kundeName: string; kundeEmail: string; konto: "aktiv" | "eingeladen" | "keine_einladung" })[]>(
+        "/admin/projekte",
+      );
+      return Promise.all(
+        rows.map(async (r) => {
+          const p = await loadFull(r.id);
+          return {
+            id: r.id,
+            objekt: objektLabel(r),
+            vermieterName: r.kundeName,
+            vermieterEmail: r.kundeEmail,
+            vertragsstatus: r.vertragsstatus,
+            progress: projektProgress(p),
+            konto: r.konto,
+            mieterCount: p.mieter.length,
+            updatedAt: r.updatedAt,
+          };
+        }),
+      );
+    },
+    async get(id) {
+      const p = await loadFull(id);
+      return isAdmin() ? p : toKundeProjekt(p);
+    },
+    async saveSection(id, key, data) {
+      const admin = isAdmin();
+      await SAVERS[key](await loadParts(id, admin), data as never, admin);
+      const p = await loadFull(id);
+      return admin ? p : toKundeProjekt(p);
+    },
+    async setStatus(id, status) {
+      await patch(`/projekte/${id}`, { vertragsstatus: status });
+      return { projekt: await loadFull(id) };
+    },
+    async audit(id) {
+      const rows = await get<{ id: string; projektId: string; at: string; actorEmail: string; actorRole: AuditEntry["actorRole"]; entitaet: string; changes: string[] }[]>(
+        `/admin/projekte/${id}/audit`,
+      );
+      // The UI types section as preise | steuer; the API logs every entity. The label is only displayed.
+      return rows.map((r) => ({ ...r, section: r.entitaet as AuditEntry["section"] }));
+    },
+  },
+
+  /** Termine move to Calendly and the chat assistant was dropped: both are empty here. */
+  termine: {
+    team: async () => [],
+    availability: async () => [],
+    list: async () => [],
+    async book() {
+      throw new ApiError("forbidden", "Termine buchen Sie über Calendly.");
+    },
+    async cancel() {
+      throw new ApiError("forbidden", "Termine verwalten Sie über Calendly.");
+    },
+  },
+
+  chat: {
+    history: async () => [],
+    async ask(question) {
+      const reply: ChatMessage = {
+        id: crypto.randomUUID(),
+        role: "assistant",
+        content: `Der Chat-Assistent ist nicht mehr verfügbar. Ihre Frage „${question.trim()}“ beantwortet Ihnen das D4D-Team gern direkt.`,
+        at: new Date().toISOString(),
+        handoff: true,
+        feedback: null,
+      };
+      return reply;
+    },
+    feedback: async () => undefined,
+    clear: async () => undefined,
+  },
+
+  admin: {
+    outbox: async () => [],
+    async invitations() {
+      const rows = await get<{ id: string; projektId: string | null; email: string; kundeName: string; createdAt: string; acceptedAt: string | null; revokedAt: string | null }[]>(
+        "/admin/einladungen",
+      );
+      return rows
+        .filter((r) => r.revokedAt === null)
+        .map((r): Invitation => ({ id: r.id, projektId: r.projektId ?? "", objekt: r.kundeName, email: r.email, token: "", createdAt: r.createdAt, acceptedAt: r.acceptedAt }));
+    },
+    async invite({ projektId, email }) {
+      const projekt = await get<ApiProjekt>(`/projekte/${projektId}`);
+      const r = await post<{ id: string; email: string; createdAt: string; token: string }>(`/admin/kunden/${projekt.kundeId}/einladungen`, { projektId, email });
+      return { id: r.id, projektId, objekt: objektLabel(projekt), email: r.email, token: r.token, createdAt: r.createdAt, acceptedAt: null };
+    },
+  },
+
+  dev: {
+    async resetDemoData() {
+      throw new ApiError("forbidden", "Lokal setzen Sie die Daten mit npm run db:local -w @d4d/api zurück.");
+    },
+  },
+};
