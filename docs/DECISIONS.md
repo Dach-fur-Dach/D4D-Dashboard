@@ -18,6 +18,36 @@ Every entry here should trace back to a GitHub issue labeled `needs-decision` wh
 
 ---
 
+## Schema v1.1 and the first Express API: no Termine or chat, Abrechnung results only, demo logins
+- **Date:** 2026-11-16
+- **Status:** Decided
+- **Issue:** None (decided directly with the human, in a question round)
+- **Context:** The schema handover of 2026-11-16 added `abrechnung` and marked `termin` and `team_mitglied` as not built. Bookings move to Calendly and the chat assistant was dropped. The backend had to move from the Hono skeleton to Express.
+- **Decision:**
+  - `termin`, `team_mitglied` and `chat_nachricht` are removed. Schema v1 had never been applied, so `0000_core_schema.sql` was regenerated instead of adding a drop migration. `audit_entitaet` gained `projekt_intern`, `wohnung` and `einladung`.
+  - `abrechnung` stores results only, exactly as in the handover. Line items, a net/gross split and the part-month rule for `verbrauch_hochgerechnet_kwh` are deferred to the billing run. The API only reads it for now; tenant data comes later.
+  - The API verifies Supabase JWTs with `jose` (JWKS or HS256) and reads the role from `profile`. Three seeded demo logins (admin, Müller, Berger) mint local HS256 tokens when `DEMO_LOGINS=true`; the config refuses that in production. The final login is Supabase with email and Google.
+  - Routes are REST per resource on the new tables (`docs/API.md`). The web app keeps its mock and old shared types until it is wired to the API.
+  - Dependencies are kept minimal and listed in `docs/DEPENDENCIES.md`. Added: `express`, `jose`, `@types/express`. Removed: `hono`, `@hono/node-server`.
+  - `scripts/check-routes.sh` now checks Express routers and accepts `allowPublic` and `requireSignedIn()` as explicit, reviewable exceptions.
+- **Consequences:** The web app's Termine and chat features have no backend and need a frontend change (Calendly link, chat removed). Supabase credentials are not wired yet: the human adds them for the final check. Redis, BullMQ, uploads and mail are still not built.
+
+## Database schema v1: portal core, Kunde-level tax and contact, deny-all RLS
+- **Date:** 2026-11-10
+- **Status:** Decided
+- **Issue:** None (decided directly with the human, in a question round)
+- **Context:** The tenant onboarding schemas V1 and V2 were never implemented and describe a different product. The dashboard needed its own schema on Supabase Postgres.
+- **Decision:**
+  - Scope: portal core only (Kunde, Projekt, Wohnung, Stromvertrag, Zähler, prices, Reststromtarif metadata, invitations, audit log, Termine, chat). Abrechnung, Mandat, Zahlung and time series come later as additive migrations.
+  - Tenant per Wohnung is `stromvertrag` (V2 name), with history. Prices are Projekt defaults plus per-contract values, stored in EUR per kWh as `numeric`. `projekt.abschlag_default` was added because the UI has one Abschlag per building.
+  - Tax status, contact person and billing address live once on `kunde`, as in V2, not per Projekt as the UI did. The UI and `packages/shared` must change to match (see `docs/DATABASE.md` Section 5).
+  - Kunde is a landlord who exists before the login. `kunde.user_id` is optional and unique. The role lives in a `profile` table, not in JWT or user metadata. Invitations belong to a Kunde, store only a token hash and expire after 7 days (enforced by the API).
+  - Admin-only data (`interne_notiz`, D4D fees) is in `projekt_intern`.
+  - Drizzle schema is the source of truth, SQL migrations are generated, with one hand-written hardening migration. Adds `drizzle-orm`, `pg`, `drizzle-kit`, `@types/pg` to `apps/api` (approved).
+  - RLS is enabled on every table with no policies, and privileges are revoked from `anon` and `authenticated`, as a safety net against Supabase's public Data API. Authorization still lives in `requireRole()`, so this does not change the "no RLS for authorization" decision.
+  - Deletion is restricted from Kunde down to Stromvertrag. Erasure of tenants means anonymising. Chat retention target is 12 months.
+- **Consequences:** The Hono skeleton in `apps/api` still has no database client. The mock seed gives one landlord conflicting tax status, which the new model cannot hold. `ARCHITECTURE.md` open item "where the role lives" is answered: `profile` table. Not yet run on a real Supabase project.
+
 ## Auth is Supabase login, the API verifies the Supabase JWT
 - **Date:** 2026-11-09
 - **Status:** Decided

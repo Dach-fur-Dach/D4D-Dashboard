@@ -6,6 +6,9 @@ Earlier entries from the pre-monorepo Portal repository are not carried over. Th
 
 | Date | Entry | Human | Agent | Status | Review needed |
 |---|---|---|---|---|---|
+| 2026-11-16 | [express-api-schema-v1-1](ai-docs/2026-11-16_2323_express-api-schema-v1-1.md) | P1a6 | Claude Code (Sonnet 5.5, Opus 5.5) | Partially done | Yes: auth guards, invitation flow, regenerated 0000; not run on real Supabase |
+| 2026-11-10 | [database-schema-v1](ai-docs/2026-11-10_1128_database-schema-v1.md) | P1a6 | Claude Code (Sonnet 5.5) | Done | Yes: hardening migration; Kunde-level tax breaks current UI contract; not run on real Supabase |
+| 2026-11-10 | [setup-mattpocock-skills](ai-docs/2026-11-10_1000_setup-mattpocock-skills.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: adapted domain.md; needs-clarification label missing |
 | 2026-11-09 | [google-login-invites-admin-progress](ai-docs/2026-11-09_1500_google-login-invites-admin-progress.md) | P1a6 | Claude Code (Sonnet 5.5) | Partially done | Yes: Supabase decision; real Supabase wiring not started |
 | 2026-11-04 | [coauthor-trailer-github-username](ai-docs/2026-11-04_1209_coauthor-trailer-github-username.md) | P1a6 | Claude Code (Sonnet 5.5) | Done | No |
 | 2026-11-04 | [stop-hook-false-positive](ai-docs/2026-11-04_1153_stop-hook-false-positive.md) | P1a6 | Claude Code (Sonnet 5.5) | Blocked | Yes: stop.sh fix needs your approval |

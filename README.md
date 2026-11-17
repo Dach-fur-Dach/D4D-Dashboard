@@ -6,7 +6,7 @@ Standalone landlord portal. Frontend and backend are separate apps in one npm wo
 
 ```
 apps/web         Next.js 15 (App Router), TypeScript, Tailwind v4. Fully working against a mock API.
-apps/api         Hono skeleton (being replaced by Express, see DECISIONS 2026-11-09): middleware order and role guards only. Not wired to the web app yet.
+apps/api         Express API on Supabase Postgres (Drizzle). See docs/API.md. Not wired to the web app yet.
 packages/shared  Zod schemas, types, role and Vertragsstatus enums. Used by both apps.
 ```
 
