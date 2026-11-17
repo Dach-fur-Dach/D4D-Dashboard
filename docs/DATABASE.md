@@ -2,17 +2,14 @@
 
 > Source of truth: `apps/api/src/db/schema/*.ts` (Drizzle). SQL lives in `apps/api/drizzle/`. This file explains the intent. Decided with the human on 2026-11-10 and revised on 2026-11-16, see `docs/DECISIONS.md`.
 
-Postgres on Supabase (Frankfurt, eu-central-1), accessed only by the Express API. 11 tables. Based on the V2 schema document (tenant onboarding, never implemented) and the schema handover of 2026-11-16, reduced to what the landlord portal uses.
+Postgres on Supabase (Frankfurt, eu-central-1), accessed only by the Express API. 8 tables, as in the final design doc "D4D Portal DB Schema: Context Handover" (2026-11-16). Based on the V2 schema document (tenant onboarding, never implemented), reduced to what the landlord portal uses.
 
 ## 1. Model
 
 ```
 auth.users (Supabase) 1──1 profile (role)
 auth.users            1──0..1 kunde ──< projekt ──< wohnung ──< stromvertrag ──< abrechnung
-                                  │        │  └──< zaehler (wohnung_id null for building meters)
-                                  │        ├──1 projekt_intern   (admin only)
-                                  │        └──< projekt_dokument (Reststromtarif metadata)
-                                  └──< einladung
+                                           └──< zaehler (wohnung_id null for building meters)
 audit_log (no foreign keys, append-only)
 ```
 
@@ -21,41 +18,37 @@ audit_log (no foreign keys, append-only)
 | `profile` | login | Holds the role (`kunde` or `admin`). Never read the role from Supabase user metadata. |
 | `kunde` | landlord | Exists before the login. Holds tax status, contact person, billing address once. |
 | `projekt` | building | Prices are defaults, copied to contracts by the API. Everything a kunde may see. |
-| `projekt_intern` | building | `interne_notiz`, D4D fees. Split off so `SELECT *` on `projekt` cannot leak them. |
-| `projekt_dokument` | uploaded file | Metadata only. Uploads come in a later iteration; no route writes this table yet. |
 | `wohnung` | apartment | Stable. Label unique per Projekt. |
 | `zaehler` | meter | Unterzähler belong to a Wohnung, other arts to the building. |
 | `stromvertrag` | tenant contract | V2 name (was Mietverhältnis). History per Wohnung. |
 | `abrechnung` | annual invoice per contract and period | Results only. A correction is a new row with the next sequence number. |
-| `einladung` | invitation | Per Kunde, token stored as SHA-256 hash. |
 | `audit_log` | admin or kunde change | Append-only. Column names only, never values. |
 
 Removed on 2026-11-16: `termin` and `team_mitglied` (bookings go through Calendly) and `chat_nachricht` (chat assistant dropped).
 
 ## 2. Rules the database enforces
 
-- **Ownership shape:** `kunde` > `projekt` > `wohnung` > `stromvertrag` > `abrechnung`. A `zaehler` must sit in the same Projekt as its Wohnung (composite key). An `einladung` that names a Projekt must belong to the same Kunde.
+- **Ownership shape:** `kunde` > `projekt` > `wohnung` > `stromvertrag` > `abrechnung`. A `zaehler` must sit in the same Projekt as its Wohnung (composite key).
 - **Login link:** `kunde.user_id` may only point at a login whose profile role is `kunde`, and that role is locked while linked. One login owns at most one Kunde.
 - **Prices:** euro per kWh, `numeric`, never float. The check rejects values of 2 or more, so a ct/kWh value (27) is refused instead of stored. Money amounts are non-negative.
 - **Tenants:** at most one open-ended contract per Wohnung, dated contracts cannot overlap (`startdatum` and `enddatum` are inclusive), end date needs a start date. Contracts without a start date are unfinished data.
 - **Meters:** one Unterzähler per Wohnung. `art = unterzaehler` requires a Wohnung, every other art forbids one. D4D meter number and MeLo are globally unique. MeLo is 33 characters (DE plus 31), MaLo is 11 digits.
 - **Invoices:** number format `AR-YYYY-XXX-ZZZZ-NNN`, unique. Period end after start, end reading not below start reading, `verbrauch_gesamt_kwh` equals end minus start, PV share plus grid share equals the total, `autarkie_quote` between 0 and 100. A contract with invoices cannot be deleted.
-- **Invitations:** hash only (64 hex characters), lowercase email, one open invitation per Kunde, none for a Kunde who already has a login.
-- **Audit log:** UPDATE, DELETE and TRUNCATE are blocked. No foreign keys, so entries outlive the rows they describe. `entitaet` covers kunde, projekt, projekt_intern, wohnung, zaehler, stromvertrag and einladung.
-- **Text limits:** `kunde_notiz` 2000, `interne_notiz` 4000.
+- **Audit log:** UPDATE, DELETE and TRUNCATE are blocked. No foreign keys, so entries outlive the rows they describe. `entitaet` covers kunde, projekt, wohnung, zaehler and stromvertrag.
+- **Text limits:** `kunde_notiz` 2000.
 - **No bank data:** no IBAN or account column exists anywhere (tested). SEPA stays with Qonto when it is built.
 
 ## 3. Access control
 
 Authorization stays in the API (`requireRole()`, scoped by session user). The database adds a deny-all net because Supabase exposes `public` tables to the anon key by default:
 
-1. RLS is enabled on all 11 tables with no policies.
+1. RLS is enabled on all 8 tables with no policies.
 2. Privileges on tables, sequences and functions are revoked from `anon` and `authenticated`, plus `USAGE` on schema `public`. Default privileges are revoked so future tables start closed.
 3. `btree_gist` lives in the `extensions` schema, not `public`.
 
 The API connects with a server-side database role (direct or pooler connection string). **The `service_role` key bypasses RLS and must never reach the browser.**
 
-How the API scopes queries: `requireRole()` loads the role from `profile` and, for a kunde, the own `kunde.id`. Every route under `/api/projekte/:projektId` runs `projektAccess`, which answers 404 unless the Projekt belongs to that Kunde (admins pass). Services then filter every child row by that Projekt id. `projekt_intern` is only read on `/api/admin/*` routes.
+How the API scopes queries: `requireRole()` loads the role from `profile` and, for a kunde, the own `kunde.id`. Every route under `/api/projekte/:projektId` runs `projektAccess`, which answers 404 unless the Projekt belongs to that Kunde (admins pass). Services then filter every child row by that Projekt id.
 
 ## 4. Differences from V2 (and why)
 
@@ -80,14 +73,14 @@ The web app still runs on its mock API and the old `packages/shared` types. Befo
 - Prices: the UI shows ct/kWh, the API takes and returns EUR/kWh.
 - Building meters have one number in the UI (`nummer`). The database has `zaehlernummer_alt` and `zaehlernummer_d4d`.
 - Termine, chat and the mock outbox have no backend. Termine link to Calendly instead.
-- Invitations are per Kunde. The API returns the plain token once; there is no mail sending yet.
+- Removed from the earlier draft: `einladung`, `projekt_intern` (interne Notiz, D4D fees) and `projekt_dokument` (Reststromtarif upload). A landlord's login is linked to their Kunde by matching the verified email on first sign-in (`POST /api/konto/verknuepfen`).
 
 ## 6. Applying and testing
 
 ```bash
 npm run db:local -w @d4d/api      # local Postgres 17 in Docker on port 54329: stand-ins, migrations, demo seed
 npm run db:generate -w @d4d/api   # after editing src/db/schema, creates a new migration
-npm run db:test -w @d4d/api       # throwaway Postgres 17: migrations, 169 assertions, drift check
+npm run db:test -w @d4d/api       # throwaway Postgres 17: migrations, 130 assertions, drift check
 DATABASE_URL=... npm run db:migrate -w @d4d/api   # apply to Supabase
 ```
 

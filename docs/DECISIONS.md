@@ -18,6 +18,14 @@ Every entry here should trace back to a GitHub issue labeled `needs-decision` wh
 
 ---
 
+## Final database design: 8 tables, login linked by verified email
+- **Date:** 2026-11-17
+- **Status:** Decided
+- **Issue:** None (decided directly with the human)
+- **Context:** The human named the "D4D Portal DB Schema: Context Handover" doc (2026-11-16) as the final database design. It has 8 tables and drops `einladung`, `projekt_intern` and `projekt_dokument`, which the draft schema had.
+- **Decision:** The schema is `profile`, `kunde`, `audit_log`, `projekt`, `wohnung`, `zaehler`, `stromvertrag` and `abrechnung`. The migrations were regenerated and the hardening migration trimmed to match, because nothing was applied yet. Without an invitation table, the first sign-in of a landlord links the Supabase user to the Kunde with the same verified email (`POST /api/konto/verknuepfen`), once, and creates the `kunde` profile. The admin internal note, the D4D fees and the Reststromtarif upload are removed for now. Enums stay as in `enums.ts` (a superset of the doc's examples). Supersedes the table list and the invitation parts of the "Database schema v1" entry.
+- **Consequences:** The web `Api` contract still has invitations and the internal note. The http client reports them as not available locally, and the mock keeps them until the frontend changes. The doc's unnamed new `stromvertrag` field is not in the schema yet. Supabase must have "Confirm email" on, because the API trusts the token email. Whether `abrechnung` goes into the audit enum and how part-months are counted stay open in the doc.
+
 ## Co-author trailer is the GitHub username only
 - **Date:** 2026-11-17
 - **Status:** Decided

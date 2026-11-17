@@ -17,7 +17,7 @@ Demo logins (only with `DEMO_LOGINS=true`, refused in production):
 curl -s -X POST localhost:4000/api/demo/login -H 'content-type: application/json' -d '{"persona":"mueller"}'
 ```
 
-Personas: `admin` (D4D Admin, MFA), `mueller` (Klaus Müller, one building, portal live, tenant change in WE 3), `berger` (Berger Hausverwaltung GmbH, VAT registered, two buildings, one GGV with Summenzähler). The seed also creates Jonas Schmidt, a new customer with an open invitation and no login; `db:local` prints the invitation token.
+Personas: `admin` (D4D Admin, MFA), `mueller` (Klaus Müller, one building, portal live, tenant change in WE 3), `berger` (Berger Hausverwaltung GmbH, VAT registered, two buildings, one GGV with Summenzähler). The seed also creates Jonas Schmidt, a new customer with no login yet; signing up with `jonas.schmidt@example.test` links the account.
 
 ## 2. Routes
 
@@ -36,7 +36,7 @@ Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies ta
 
 | Method | Path | Role | Purpose |
 |---|---|---|---|
-| GET | `/api/projekte/:projektId` | kunde, admin | Projekt (never internal data) |
+| GET | `/api/projekte/:projektId` | kunde, admin | Projekt |
 | PATCH | `/api/projekte/:projektId` | kunde, admin | Kunde: address, prices, Reststrom, note. Admin: also status, model, metering |
 | GET, POST | `/api/projekte/:projektId/wohnungen` | kunde, admin | List, add |
 | PATCH, DELETE | `/api/projekte/:projektId/wohnungen/:wohnungId` | kunde, admin | Rename, delete (409 while contracts exist) |
@@ -54,21 +54,16 @@ Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies ta
 | GET, POST | `/api/admin/kunden` | List with account status, create |
 | GET, PATCH | `/api/admin/kunden/:kundeId` | Read, change |
 | POST | `/api/admin/kunden/:kundeId/projekte` | New building for a Kunde |
-| POST | `/api/admin/kunden/:kundeId/einladungen` | New invitation, revokes the open one. Returns the token once |
 | GET | `/api/admin/projekte` | All buildings with Kunde and account status |
-| GET, PUT | `/api/admin/projekte/:projektId/intern` | Interne Notiz, D4D fees |
 | GET | `/api/admin/projekte/:projektId/audit` | Last 200 changes |
-| GET | `/api/admin/einladungen` | Last 200 invitations (never the token) |
-| POST | `/api/admin/einladungen/:einladungId/widerrufen` | Revoke |
 
-### Registration
+### Account linking
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
-| GET | `/api/einladungen/:token` | public, rate limited | Email, name, building for the sign-up page |
-| POST | `/api/einladungen/:token/annehmen` | signed in, no role yet | Links the new Supabase user to the Kunde. Email must match the invitation |
+| POST | `/api/konto/verknuepfen` | signed in, no role yet, rate limited | Links the new Supabase user to the Kunde with the same email, once. Unknown email, already linked Kunde and a second login all answer 404 |
 
-The landlord first signs up with Supabase (password or Google) using the invited email, then calls `annehmen` with that session. Supabase must have "Confirm email" on: the API trusts the `email` claim of the token for the match.
+An admin creates the Kunde first. The landlord then signs up with Supabase (password or Google) using that email and calls `verknuepfen` with the new session. Supabase must have "Confirm email" on: the API trusts the `email` claim of the token for the match.
 
 ## 3. Errors
 
@@ -80,10 +75,10 @@ The landlord first signs up with Supabase (password or Google) using the invited
 | 403 | `forbidden` / `mfa_required` | Wrong role, or admin session without MFA |
 | 404 | `not_found` | Missing, or belongs to someone else (indistinguishable on purpose) |
 | 409 | `conflict` / `in_use` / named code | Duplicate, still referenced, or a state rule (`anonymisiert`, `vertrag_laeuft_noch`, `bereits_registriert`) |
-| 429 | `too_many_requests` | Rate limit on the public invitation routes |
+| 429 | `too_many_requests` | Rate limit on the account linking route |
 
 ## 4. Not built yet
 
 - Tenant data: consumption time series and the billing run that writes `abrechnung`.
-- File uploads (`projekt_dokument`), mail sending for invitations, BullMQ, Redis.
+- File uploads, the invitation email (Supabase's invite email is the plan), BullMQ, Redis.
 - An `httpApi` in `apps/web` that replaces the mock.
