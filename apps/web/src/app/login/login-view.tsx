@@ -10,6 +10,7 @@ import { GoogleButton } from "@/components/google-button";
 import { PasswordField, TextField } from "@/components/ui/fields";
 import { api, ApiError, type LoginResult } from "@/lib/api";
 import { DEMO_ACCOUNTS, DEMO_INVITE_TOKEN } from "@/lib/mock/seed";
+import { HTTP_DEMO_ACCOUNTS } from "@/lib/api/http-demo-accounts";
 
 
 type Phase = "credentials" | "totp";
@@ -23,7 +24,9 @@ export function LoginView() {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const demo = process.env.NEXT_PUBLIC_API_MODE !== "http";
+  const httpMode = process.env.NEXT_PUBLIC_API_MODE === "http";
+  const demo = !httpMode || process.env.NEXT_PUBLIC_DEMO_LOGINS === "true";
+  const accounts = httpMode ? HTTP_DEMO_ACCOUNTS : DEMO_ACCOUNTS;
 
   function go(path: string) {
     const next = params.get("next");
@@ -120,7 +123,7 @@ export function LoginView() {
                     <FlaskConical className="size-4" aria-hidden /> Demo-Zugänge
                   </p>
                   <div className="mt-2 flex flex-col gap-1.5">
-                    {DEMO_ACCOUNTS.map((a) => (
+                    {accounts.map((a) => (
                       <button
                         key={a.email}
                         type="button"
@@ -135,15 +138,15 @@ export function LoginView() {
                         <span className="block text-ink-soft">{a.email}</span>
                       </button>
                     ))}
-                    <Link
+                    {!httpMode && <Link
                       href={`/registrieren?token=${DEMO_INVITE_TOKEN}`}
                       className="rounded-sm bg-white/80 px-3 py-1.5 text-left text-[13px] leading-[18px] transition-colors hover:bg-white"
                     >
                       <span className="font-semibold">Einladungslink öffnen</span>
                       <span className="block text-ink-soft">Registrierung einer neuen Vermieterin</span>
-                    </Link>
+                    </Link>}
                   </div>
-                  <p className="mt-2 text-[12px] leading-[18px] text-ink-soft">Demo: „Mit Google anmelden“ meldet Bernd Beispiel an.</p>
+                  {!httpMode && <p className="mt-2 text-[12px] leading-[18px] text-ink-soft">Demo: „Mit Google anmelden“ meldet Bernd Beispiel an.</p>}
                 </div>
               )}
             </form>
