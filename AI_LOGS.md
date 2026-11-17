@@ -6,6 +6,7 @@ Earlier entries from the pre-monorepo Portal repository are not carried over. Th
 
 | Date | Entry | Human | Agent | Status | Review needed |
 |---|---|---|---|---|---|
+| 2026-11-17 | [agent-skills-docs](ai-docs/2026-11-17_1515_agent-skills-docs.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: stale uncommitted draft left in the main checkout |
 | 2026-11-17 | [final-schema-8-tables](ai-docs/2026-11-17_1400_final-schema-8-tables.md) | P1a6 | Claude Code (Sonnet 5.5) | Partially done | Yes: email-based account linking (auth); hardening migration; mock UI still shows invitations |
 | 2026-11-17 | [web-http-api-client](ai-docs/2026-11-17_1130_web-http-api-client.md) | P1a6 | Claude Code (Opus 5.5) | Partially done | Yes: saveMieter, token cookie; not checked in a browser |
 | 2026-11-17 | [dev-branch-workflow](ai-docs/2026-11-17_1200_dev-branch-workflow.md) | P1a6 | Claude Code (Sonnet 5.5) | Done | Yes: work branches into dev vs direct commits on dev; dev needs these commits |
