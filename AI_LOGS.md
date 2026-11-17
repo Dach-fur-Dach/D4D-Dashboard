@@ -6,6 +6,7 @@ Earlier entries from the pre-monorepo Portal repository are not carried over. Th
 
 | Date | Entry | Human | Agent | Status | Review needed |
 |---|---|---|---|---|---|
+| 2026-11-17 | [web-http-api-client](ai-docs/2026-11-17_1130_web-http-api-client.md) | P1a6 | Claude Code (Opus 5.5) | Partially done | Yes: saveMieter, token cookie; not checked in a browser |
 | 2026-11-16 | [express-api-schema-v1-1](ai-docs/2026-11-16_2323_express-api-schema-v1-1.md) | P1a6 | Claude Code (Sonnet 5.5, Opus 5.5) | Partially done | Yes: auth guards, invitation flow, regenerated 0000; not run on real Supabase |
 | 2026-11-10 | [database-schema-v1](ai-docs/2026-11-10_1128_database-schema-v1.md) | P1a6 | Claude Code (Sonnet 5.5) | Done | Yes: hardening migration; Kunde-level tax breaks current UI contract; not run on real Supabase |
 | 2026-11-10 | [setup-mattpocock-skills](ai-docs/2026-11-10_1000_setup-mattpocock-skills.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: adapted domain.md; needs-clarification label missing |
