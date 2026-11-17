@@ -62,16 +62,6 @@ export const projektCreateInput = projektAdminShape.strict();
 export type ProjektUpdateInput = z.infer<typeof projektAdminUpdateInput>;
 export type ProjektCreateInput = z.infer<typeof projektCreateInput>;
 
-export const projektInternInput = nonEmpty(
-  z.object({
-    interneNotiz: optionalText(4000),
-    anzahlZaehler: z.number().int().min(0).max(10_000).nullable().optional(),
-    jaehrlicheGebuehr: euro.nullable().optional(),
-    einmaligeGebuehr: euro.nullable().optional(),
-  }),
-);
-export type ProjektInternInput = z.infer<typeof projektInternInput>;
-
 /* ---------- wohnung ---------- */
 
 export const wohnungInput = z.object({ bezeichnung: requiredText(100) }).strict();
@@ -114,17 +104,3 @@ export const stromvertragCreateInput = stromvertragShape.extend({ wohnungId: uui
 export const stromvertragUpdateInput = nonEmpty(stromvertragShape.partial());
 export type StromvertragCreateInput = z.infer<typeof stromvertragCreateInput>;
 export type StromvertragUpdateInput = z.infer<typeof stromvertragUpdateInput>;
-
-/* ---------- einladung ---------- */
-
-export const einladungCreateInput = z
-  .object({
-    /** Defaults to the Kunde's contact email. */
-    email: email.optional(),
-    projektId: uuid.optional(),
-  })
-  .strict();
-export type EinladungCreateInput = z.infer<typeof einladungCreateInput>;
-
-/** base64url of 32 random bytes. Anything else cannot be a token we issued. */
-export const einladungToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);

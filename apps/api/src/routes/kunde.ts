@@ -1,7 +1,8 @@
 import { Router } from "express";
-import { kundeOf, principalOf } from "../auth/principal";
+import { claimsOf, kundeOf, principalOf } from "../auth/principal";
 import type { Deps } from "../deps";
-import { getKunde, updateKunde } from "../services/kunde";
+import { rateLimit } from "../http/middleware";
+import { getKunde, linkKundeByEmail, updateKunde } from "../services/kunde";
 import { listProjekteOfKunde } from "../services/projekt";
 import { kundeSelfUpdateInput } from "../validation/inputs";
 
@@ -9,6 +10,11 @@ import { kundeSelfUpdateInput } from "../validation/inputs";
 export function kundeRoutes({ db, guards }: Deps): Router {
   const router = Router();
   const { requireRole } = guards;
+
+  // Before a profile exists, so only a valid session is required. Limited because it probes for matching emails.
+  router.post("/konto/verknuepfen", rateLimit({ windowMs: 15 * 60 * 1000, max: 30 }), guards.requireSignedIn(), async (req, res) => {
+    res.status(201).json(await linkKundeByEmail(db, claimsOf(req)));
+  });
 
   router.get("/me", requireRole("kunde", "admin"), async (req, res) => {
     const p = principalOf(req);

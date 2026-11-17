@@ -3,7 +3,6 @@ import {
   ZAEHLER_ARTEN,
   type AuditEntry,
   type ChatMessage,
-  type Invitation,
   type KundeProjekt,
   type Mieter,
   type Projekt,
@@ -161,19 +160,17 @@ interface ProjektParts {
   wohnungen: ApiWohnung[];
   zaehler: ApiZaehler[];
   vertraege: ApiVertrag[];
-  interneNotiz?: string | null;
 }
 
 async function loadParts(id: string, admin: boolean): Promise<ProjektParts> {
   const projekt = await get<ApiProjekt>(`/projekte/${id}`);
-  const [kunde, wohnungen, zaehler, vertraege, intern] = await Promise.all([
+  const [kunde, wohnungen, zaehler, vertraege] = await Promise.all([
     admin ? get<ApiKunde>(`/admin/kunden/${projekt.kundeId}`) : get<ApiKunde>("/kunde"),
     get<ApiWohnung[]>(`/projekte/${id}/wohnungen`),
     get<ApiZaehler[]>(`/projekte/${id}/zaehler`),
     get<ApiVertrag[]>(`/projekte/${id}/stromvertraege`),
-    admin ? get<{ interneNotiz: string | null }>(`/admin/projekte/${id}/intern`) : Promise.resolve(undefined),
   ]);
-  return { projekt, kunde, wohnungen, zaehler, vertraege, interneNotiz: intern?.interneNotiz };
+  return { projekt, kunde, wohnungen, zaehler, vertraege };
 }
 
 /** One Mieter per Wohnung with a running contract. Ended and anonymised contracts are history, not shown here. */
@@ -230,7 +227,7 @@ function toProjekt(parts: ProjektParts): Projekt {
       startdatum: text(p.startdatum),
     },
     steuer: { umsatzsteuerpflichtig: k.umsatzsteuerpflichtig ?? false, ustId: text(k.ustId), reststromtarif: null },
-    bemerkung: { kundeNotiz: text(p.kundeNotiz), interneNotiz: text(parts.interneNotiz ?? null) },
+    bemerkung: { kundeNotiz: text(p.kundeNotiz), interneNotiz: "" },
     updatedAt: p.updatedAt,
   };
 }
@@ -358,9 +355,9 @@ async function saveSteuer(parts: ProjektParts, d: Projekt["steuer"], admin: bool
   await saveKunde(parts, { umsatzsteuerpflichtig: d.umsatzsteuerpflichtig, ustId: d.ustId }, admin);
 }
 
-async function saveBemerkung(parts: ProjektParts, d: { kundeNotiz: string; interneNotiz?: string }, admin: boolean) {
+/** The internal note is not part of the database schema, so only the landlord's note is saved. */
+async function saveBemerkung(parts: ProjektParts, d: { kundeNotiz: string; interneNotiz?: string }) {
   await patch(`/projekte/${parts.projekt.id}`, { kundeNotiz: d.kundeNotiz });
-  if (admin && d.interneNotiz !== undefined) await request("PUT", `/admin/projekte/${parts.projekt.id}/intern`, { interneNotiz: d.interneNotiz });
 }
 
 const SAVERS: Record<SectionKey, Saver> = {
@@ -430,9 +427,8 @@ export const httpApi: Api = {
       writeCookie(TOKEN_COOKIE, null);
       writeCookie(SESSION_COOKIE, null);
     },
-    async invitation(token) {
-      const r = await get<{ email: string; vorname: string; nachname: string; projektname: string | null }>(`/einladungen/${token}`);
-      return { email: r.email, name: `${r.vorname} ${r.nachname}`, objekt: r.projektname ?? "" };
+    async invitation() {
+      throw notLocally("Die Einladung");
     },
     async register() {
       throw notLocally("Die Registrierung");
@@ -531,17 +527,10 @@ export const httpApi: Api = {
   admin: {
     outbox: async () => [],
     async invitations() {
-      const rows = await get<{ id: string; projektId: string | null; email: string; kundeName: string; createdAt: string; acceptedAt: string | null; revokedAt: string | null }[]>(
-        "/admin/einladungen",
-      );
-      return rows
-        .filter((r) => r.revokedAt === null)
-        .map((r): Invitation => ({ id: r.id, projektId: r.projektId ?? "", objekt: r.kundeName, email: r.email, token: "", createdAt: r.createdAt, acceptedAt: r.acceptedAt }));
+      throw notLocally("Einladungen");
     },
-    async invite({ projektId, email }) {
-      const projekt = await get<ApiProjekt>(`/projekte/${projektId}`);
-      const r = await post<{ id: string; email: string; createdAt: string; token: string }>(`/admin/kunden/${projekt.kundeId}/einladungen`, { projektId, email });
-      return { id: r.id, projektId, objekt: objektLabel(projekt), email: r.email, token: r.token, createdAt: r.createdAt, acceptedAt: null };
+    async invite() {
+      throw notLocally("Einladungen");
     },
   },
 

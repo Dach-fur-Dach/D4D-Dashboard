@@ -37,7 +37,7 @@ export function createGuards(db: Db, verifyToken: VerifyToken) {
         req.principal = principal;
         next();
       },
-    /** Signed in, no role needed. Only for accepting an invitation, before a profile exists. */
+    /** Signed in, no role needed. Only for linking a new login to its Kunde, before a profile exists. */
     requireSignedIn: (): RequestHandler => async (req, _res, next) => {
       req.claims = await authenticate(req.get("authorization"));
       next();

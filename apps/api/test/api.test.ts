@@ -107,14 +107,7 @@ describe("admin access", () => {
     const res = await call("GET", "/admin/projekte", admin);
     assert.equal(res.status, 200);
     assert.equal(res.body.length, 4);
-    assert.ok(res.body.some((p: { konto: string }) => p.konto === "eingeladen"));
-  });
-
-  test("internal data is only on the admin route", async () => {
-    const asKunde = await call("GET", `/projekte/${muellerProjekt.id}`, mueller);
-    assert.equal("interneNotiz" in asKunde.body, false);
-    const intern = await call("GET", `/admin/projekte/${muellerProjekt.id}/intern`, admin);
-    assert.match(intern.body.interneNotiz, /Mieterwechsel/);
+    assert.ok(res.body.some((p: { konto: string }) => p.konto === "keine_einladung"));
   });
 });
 
@@ -197,45 +190,46 @@ describe("validation and changes", () => {
   });
 });
 
-describe("invitation flow", () => {
+describe("account linking", () => {
   const email = `neu-${randomUUID().slice(0, 8)}@example.test`;
   const userId = randomUUID();
-  let inviteToken: string;
   let kundeId: string;
 
-  test("an admin creates a Kunde, a Projekt and an invitation", async () => {
+  test("an admin creates a Kunde and a Projekt", async () => {
     kundeId = (await call("POST", "/admin/kunden", admin, { vorname: "Eva", nachname: "Neu", email })).body.id;
-    const projekt = await call("POST", `/admin/kunden/${kundeId}/projekte`, admin, { projektname: "Neubau" });
-    const invite = await call("POST", `/admin/kunden/${kundeId}/einladungen`, admin, { projektId: projekt.body.id });
-    assert.equal(invite.status, 201);
-    assert.equal("tokenHash" in invite.body, false);
-    inviteToken = invite.body.token;
+    assert.equal((await call("POST", `/admin/kunden/${kundeId}/projekte`, admin, { projektname: "Neubau" })).status, 201);
   });
 
-  test("the public preview shows name and building only", async () => {
-    const res = await call("GET", `/einladungen/${inviteToken}`);
-    assert.deepEqual(res.body, { email, vorname: "Eva", nachname: "Neu", projektname: "Neubau" });
-    assert.equal((await call("GET", `/einladungen/${"x".repeat(43)}`)).status, 404);
-  });
-
-  test("a sign-up with another email cannot accept it", async () => {
+  test("a sign-up with another email is not linked", async () => {
     const other = randomUUID();
     await pool.query("insert into auth.users (id, email) values ($1, $2)", [other, "jemand@example.test"]);
-    assert.equal((await call("POST", `/einladungen/${inviteToken}/annehmen`, await token(other, "jemand@example.test"))).status, 403);
+    assert.equal((await call("POST", "/konto/verknuepfen", await token(other, "jemand@example.test"))).status, 404);
   });
 
-  test("the invited user accepts once and then sees their Projekt", async () => {
+  test("the sign-up with the Kunde's email is linked once and then sees the Projekt", async () => {
     await pool.query("insert into auth.users (id, email) values ($1, $2)", [userId, email]);
     const session = await token(userId, email);
-    assert.equal((await call("POST", `/einladungen/${inviteToken}/annehmen`, session)).status, 201);
-    assert.equal((await call("POST", `/einladungen/${inviteToken}/annehmen`, session)).status, 409);
-    assert.equal((await call("GET", `/einladungen/${inviteToken}`)).status, 404);
+    assert.equal((await call("POST", "/konto/verknuepfen", session)).status, 201);
+    assert.equal((await call("POST", "/konto/verknuepfen", session)).status, 409);
     const projekte = await call("GET", "/projekte", session);
     assert.deepEqual(projekte.body.map((p: { projektname: string }) => p.projektname), ["Neubau"]);
   });
 
-  test("a Kunde with a login cannot be invited again", async () => {
-    assert.equal((await call("POST", `/admin/kunden/${kundeId}/einladungen`, admin, {})).status, 409);
+  test("a second login with the same email cannot take over the Kunde", async () => {
+    const second = randomUUID();
+    await pool.query("insert into auth.users (id, email) values ($1, $2)", [second, email]);
+    assert.equal((await call("POST", "/konto/verknuepfen", await token(second, email))).status, 404);
+  });
+
+  test("an unverified email cannot claim a Kunde", async () => {
+    const attacker = randomUUID();
+    await pool.query("insert into auth.users (id, email) values ($1, $2)", [attacker, email]);
+    const unverified = await signLocalToken(config, { userId: attacker, email, aal2: false, emailVerified: false });
+    assert.equal((await call("POST", "/konto/verknuepfen", unverified)).status, 403);
+  });
+
+  test("without a token the endpoint is closed", async () => {
+    assert.equal((await call("POST", "/konto/verknuepfen")).status, 401);
   });
 });
 

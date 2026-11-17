@@ -1,22 +1,17 @@
-import { asc, eq, getTableColumns, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 import type { Principal } from "../auth/principal";
+import type { TokenClaims } from "../auth/token";
 import type { Db } from "../db/client";
-import { kunde, projekt } from "../db/schema";
-import { notFound } from "../http/errors";
+import { kunde, profile, projekt } from "../db/schema";
+import { conflict, forbidden, notFound } from "../http/errors";
 import { changedFields } from "../validation/fields";
 import type { KundeCreateInput, KundeUpdateInput } from "../validation/inputs";
 import { writeAudit } from "./audit";
 
 const { userId: _userId, ...kundeColumns } = getTableColumns(kunde);
 
-/** Whether the landlord can sign in yet. Derived, never stored. */
-export const kontoStatus = sql<"aktiv" | "eingeladen" | "keine_einladung">`case
-  when ${kunde.userId} is not null then 'aktiv'
-  when exists (
-    select 1 from einladung e
-    where e.kunde_id = ${kunde.id} and e.accepted_at is null and e.revoked_at is null and e.expires_at > now()
-  ) then 'eingeladen'
-  else 'keine_einladung' end`;
+/** Whether the landlord has a login yet. Derived, never stored. "keine_einladung" keeps the name the web contract already uses. */
+export const kontoStatus = sql<"aktiv" | "keine_einladung">`case when ${kunde.userId} is not null then 'aktiv' else 'keine_einladung' end`;
 
 export async function getKunde(db: Db, kundeId: string) {
   const [row] = await db.select(kundeColumns).from(kunde).where(eq(kunde.id, kundeId));
@@ -49,5 +44,34 @@ export function updateKunde(db: Db, actor: Principal, kundeId: string, input: Ku
     if (!row) throw notFound();
     await writeAudit(tx, actor, { entitaet: "kunde", entitaetId: kundeId, projektId: null, aktion: "aendern", changes: changedFields(input) });
     return row;
+  });
+}
+
+/**
+ * First sign-in of a landlord: links the Supabase user to the Kunde whose email matches the token's email, once.
+ * The token email is trusted only when Supabase marks it verified (user_metadata.email_verified).
+ * An unknown email and an already linked Kunde look the same, so addresses cannot be probed.
+ */
+export function linkKundeByEmail(db: Db, claims: TokenClaims) {
+  return db.transaction(async (tx) => {
+    // Fails closed: an unconfirmed email must never claim a Kunde, whatever the Supabase dashboard settings are.
+    if (!claims.email || !claims.emailVerified) throw forbidden();
+    const [existing] = await tx.select({ userId: profile.userId }).from(profile).where(eq(profile.userId, claims.userId));
+    if (existing) throw conflict("bereits_registriert");
+
+    const [target] = await tx
+      .select({ id: kunde.id })
+      .from(kunde)
+      .where(and(sql`lower(${kunde.email}) = ${claims.email}`, isNull(kunde.userId)))
+      .for("update");
+    if (!target) throw notFound();
+
+    const created = await tx.insert(profile).values({ userId: claims.userId, role: "kunde" }).onConflictDoNothing().returning({ userId: profile.userId });
+    if (created.length === 0) throw conflict("bereits_registriert");
+    await tx.update(kunde).set({ userId: claims.userId }).where(eq(kunde.id, target.id));
+
+    const actor: Principal = { ...claims, role: "kunde", kundeId: target.id };
+    await writeAudit(tx, actor, { entitaet: "kunde", entitaetId: target.id, projektId: null, aktion: "aendern", changes: ["userId"] });
+    return { kundeId: target.id };
   });
 }

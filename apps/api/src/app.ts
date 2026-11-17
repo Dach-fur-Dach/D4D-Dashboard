@@ -8,7 +8,6 @@ import { allowPublic, createGuards, projektAccess } from "./http/guards";
 import { cors, requestLog, securityHeaders } from "./http/middleware";
 import { adminRoutes } from "./routes/admin";
 import { demoRoutes } from "./routes/demo";
-import { einladungRoutes } from "./routes/einladung";
 import { kundeRoutes } from "./routes/kunde";
 import { projektRoutes } from "./routes/projekt";
 
@@ -27,7 +26,7 @@ export function createApp(config: Config, db: Db, verifyToken: VerifyToken): Exp
   });
 
   const api = express.Router();
-  api.use(kundeRoutes(deps), projektRoutes(deps), adminRoutes(deps), einladungRoutes(deps));
+  api.use(kundeRoutes(deps), projektRoutes(deps), adminRoutes(deps));
   if (config.DEMO_LOGINS) api.use(demoRoutes(deps));
   app.use("/api", api);
 
