@@ -17,6 +17,6 @@ grep -qE "$re" <<<"$subject" || fail "subject does not match the gitmoji + conve
 grep -q '—' <<<"$msg" && fail "em dash found (use colons, commas or separate sentences)"
 
 if [ "$mode" != "--ci" ] && [ "${CLAUDECODE:-}" = "1" ]; then
-  grep -qE '^Co-Authored-By: [A-Za-z0-9-]+ \([^)]+\)$' <<<"$msg" \
-    || fail "AI-driven commit needs 'Co-Authored-By: <GitHub username> (<Tool>)'"
+  grep -qE '^Co-Authored-By: [A-Za-z0-9-]+$' <<<"$msg" \
+    || fail "AI-driven commit needs 'Co-Authored-By: <GitHub username>' (no tool name, no email)"
 fi

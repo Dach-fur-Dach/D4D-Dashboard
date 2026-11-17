@@ -16,6 +16,6 @@ Lane: $lane
 Before ANY edit, commit, push or PR you must read, with the Read tool: $(required_docs | tr '\n' ' ')
 Editing is blocked until you have. Schema, auth, session, deps, workflows, hooks and AGENTS.md always prompt the human.
 Before ending a session that changed files, write the log entry (/log-session): ai-docs/<date>_<slug>.md plus a row in AI_LOGS.md.
-Commits: ':gitmoji: type(scope): subject' plus 'Co-Authored-By: <GitHub username> (<Tool>)'. No em dashes."
+Commits: ':gitmoji: type(scope): subject' plus 'Co-Authored-By: <GitHub username>' (no tool name, no AI co-author lines). No em dashes."
 
 jq -n --arg m "$msg" '{hookSpecificOutput:{hookEventName:"SessionStart",additionalContext:$m}}'
