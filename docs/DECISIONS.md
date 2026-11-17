@@ -18,6 +18,14 @@ Every entry here should trace back to a GitHub issue labeled `needs-decision` wh
 
 ---
 
+## Co-author trailer is the GitHub username only
+- **Date:** 2026-11-17
+- **Status:** Decided
+- **Issue:** None (decided directly with the human)
+- **Context:** AI-driven commits carried `Co-Authored-By: P1a6 (Claude Code)`. The human wants no tool name and no AI co-author line in commits.
+- **Decision:** The trailer is `Co-Authored-By: <GitHub username>`, nothing else. Tools must not add their own attribution trailer. The tool that did the work is recorded in the `ai-docs/` entry instead. `scripts/check-commit-message.sh`, `scripts/check-pr.sh`, the session-start hook and `AGENTS.md` Section 10 match this.
+- **Consequences:** The old `(Tool)` form now fails the commit-msg hook and CI. Commits made before this change keep the old form.
+
 ## Schema v1.1 and the first Express API: no Termine or chat, Abrechnung results only, demo logins
 - **Date:** 2026-11-16
 - **Status:** Decided

@@ -168,10 +168,10 @@ Use the shortcode text (`:sparkles:`), not a raw emoji character.
 **Authorship trailer (mandatory for every AI-driven commit):**
 
 ```
-Co-Authored-By: <GitHub username> (<Tool name>)
+Co-Authored-By: <GitHub username>
 ```
 
-Example: `Co-Authored-By: P1a6 (Claude Code)`. Use the human's GitHub username, no email address. This is in addition to whatever attribution trailer the tool itself adds.
+Example: `Co-Authored-By: P1a6`. Use the human's GitHub username only: no tool name, no email address. Do not add the AI tool's own attribution trailer (for example `Co-Authored-By: Claude ...`). Which tool did the work is recorded in the `ai-docs/` entry.
 
 **[enforced]** The commit-msg hook checks the format on every commit and requires the trailer when it detects Claude Code (`CLAUDECODE=1`). CI checks the format of every commit in a PR.
 
@@ -184,5 +184,5 @@ Zaehler list was filtering by the id in the query string, letting
 one kunde read another's data. Now scoped to session.uid.
 
 Closes #14
-Co-Authored-By: P1a6 (Claude Code)
+Co-Authored-By: P1a6
 ```
