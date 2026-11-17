@@ -10,6 +10,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Branch name
+        run: scripts/check-branch-name.sh "${{ github.head_ref }}"
       - name: PR hygiene (commits, em dashes, session log, AI trailer)
         run: scripts/check-pr.sh "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"
       - name: Every API route uses requireRole()

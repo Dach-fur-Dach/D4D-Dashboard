@@ -8,7 +8,8 @@
 ## Process (AGENTS.md)
 
 - [ ] Session log added in `ai-docs/` and a row in `AI_LOGS.md` (if code changed)
-- [ ] Commits follow `:gitmoji: type(scope): subject` and AI commits have the `Co-Authored-By` trailer
+- [ ] Branch is named `<frontend|backend|docs|hotfix>/<short-kebab-slug>` and was cut from the latest `main`
+- [ ] Commits follow `:gitmoji: type(scope): subject`, AI commits end with `Co-Authored-By: <your GitHub username>` and no Claude co-author line
 - [ ] Stayed in my lane, or the backend change was approved by @P1a6
 
 ## Security and data
