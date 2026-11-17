@@ -168,10 +168,10 @@ Use the shortcode text (`:sparkles:`), not a raw emoji character.
 **Authorship trailer (mandatory for every AI-driven commit):**
 
 ```
-Co-Authored-By: <GitHub username> (<Tool name>)
+Co-Authored-By: <GitHub username>
 ```
 
-Example: `Co-Authored-By: P1a6 (Claude Code)`. Use the human's GitHub username, no email address. This is in addition to whatever attribution trailer the tool itself adds.
+Example: `Co-Authored-By: P1a6`. Use the human's GitHub username only: no tool name, no email address. Do not add the AI tool's own attribution trailer (for example `Co-Authored-By: Claude ...`). Which tool did the work is recorded in the `ai-docs/` entry.
 
 **[enforced]** The commit-msg hook checks the format on every commit and requires the trailer when it detects Claude Code (`CLAUDECODE=1`). CI checks the format of every commit in a PR.
 
@@ -184,5 +184,35 @@ Zaehler list was filtering by the id in the query string, letting
 one kunde read another's data. Now scoped to session.uid.
 
 Closes #14
-Co-Authored-By: P1a6 (Claude Code)
+Co-Authored-By: P1a6
 ```
+
+## 11. Branches and pull requests
+
+Nobody pushes to `main`. All work goes through a branch and a pull request.
+
+**Start from current main:**
+
+```
+git switch main && git pull
+git switch -c frontend/<short-kebab-slug>
+```
+
+**Branch name:** `<prefix>/<short-kebab-slug>`, lowercase letters, digits and hyphens only, at most 50 characters in total. An issue number may lead the slug.
+
+| Prefix | Use for | Who |
+|---|---|---|
+| `frontend/` | UI, styling, layout, copy, mock data | Leo, Jasper |
+| `backend/` | API, auth, schema, shared, infra | `@P1a6` |
+| `docs/` | docs, ai-docs, process files only | everyone |
+| `hotfix/` | urgent production fix | `@P1a6` |
+
+Examples: `frontend/meine-daten-price-cards`, `frontend/12-faq-accordion`, `backend/express-api-schema-v1`.
+
+- Tools that create their own branch names (Claude Code worktrees, Cursor, Lovable) must be renamed to this form before the first push: `git branch -m <new-name>`.
+- One branch per task, branched from the latest `main`. Rebase or merge `main` before opening the PR.
+- Each commit follows Section 10, with the trailer `Co-Authored-By: <your GitHub username>` and no Claude co-author line.
+- Open a PR into `main` with the PR template filled in. A frontend-lane PR must not touch backend-lane paths (Section 4).
+- Never force-push a shared branch, never rewrite `main`.
+
+**[enforced]** CI fails a PR whose head branch does not match the name rule. Whether direct pushes to `main` are blocked depends on branch protection (Section 9), which this repository cannot enable on its current GitHub plan, so this rule is by agreement until that changes.
