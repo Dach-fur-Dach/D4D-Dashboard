@@ -5,9 +5,10 @@ cd "$(git rev-parse --show-toplevel)"
 bad=0
 while IFS=: read -r file line _; do
   block=$(sed -n "${line},$((line + 3))p" "$file")
-  if ! grep -q 'requireRole(' <<<"$block"; then
-    echo "route without requireRole(): $file:$line" >&2
+  # allowPublic and requireSignedIn() are the only deliberate exceptions, each reviewed at the route.
+  if ! grep -qE 'requireRole\(|requireSignedIn\(|allowPublic' <<<"$block"; then
+    echo "route without requireRole(), requireSignedIn() or allowPublic: $file:$line" >&2
     bad=1
   fi
-done < <(grep -rnE '^\s*api\.(get|post|put|patch|delete)\(' apps/api/src || true)
+done < <(grep -rnE '^\s*(api|app|router)\.(get|post|put|patch|delete|all)\(' apps/api/src || true)
 exit $bad

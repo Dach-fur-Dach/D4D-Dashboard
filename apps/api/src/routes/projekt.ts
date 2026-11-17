@@ -1,0 +1,114 @@
+import { Router } from "express";
+import { principalOf, projektIdOf } from "../auth/principal";
+import type { Deps } from "../deps";
+import { notFound } from "../http/errors";
+import { listAbrechnungen } from "../services/abrechnung";
+import { getProjekt, updateProjekt } from "../services/projekt";
+import { anonymiseStromvertrag, createStromvertrag, listStromvertraege, updateStromvertrag } from "../services/stromvertrag";
+import { createWohnung, deleteWohnung, listWohnungen, updateWohnung } from "../services/wohnung";
+import { createZaehler, deleteZaehler, listZaehler, updateZaehler } from "../services/zaehler";
+import { uuid } from "../validation/fields";
+import {
+  projektAdminUpdateInput,
+  projektKundeUpdateInput,
+  stromvertragCreateInput,
+  stromvertragUpdateInput,
+  wohnungInput,
+  zaehlerCreateInput,
+  zaehlerUpdateInput,
+} from "../validation/inputs";
+
+/** A child id that is not a uuid cannot exist, so it gets the same 404 as one from another Projekt. */
+function childId(value: unknown): string {
+  const parsed = uuid.safeParse(value);
+  if (!parsed.success) throw notFound();
+  return parsed.data;
+}
+
+/**
+ * One building and everything in it. Shared by kunde and admin: projektAccess lets a kunde reach only their own
+ * Projekt, and every service call filters child rows by that Projekt id.
+ */
+export function projektRoutes({ db, guards, projektAccess }: Deps): Router {
+  const router = Router();
+  const { requireRole } = guards;
+  const P = "/projekte/:projektId";
+
+  router.get(P, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
+    res.json(await getProjekt(db, projektIdOf(req)));
+  });
+
+  router.patch(P, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
+    const p = principalOf(req);
+    const input = p.role === "admin" ? projektAdminUpdateInput.parse(req.body) : projektKundeUpdateInput.parse(req.body);
+    res.json(await updateProjekt(db, p, projektIdOf(req), input));
+  });
+
+  /* ---------- Wohnungen ---------- */
+
+  router.get(`${P}/wohnungen`, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
+    res.json(await listWohnungen(db, projektIdOf(req)));
+  });
+
+  router.post(`${P}/wohnungen`, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
+    res.status(201).json(await createWohnung(db, principalOf(req), projektIdOf(req), wohnungInput.parse(req.body)));
+  });
+
+  router.patch(`${P}/wohnungen/:wohnungId`, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
+    const id = childId(req.params.wohnungId);
+    res.json(await updateWohnung(db, principalOf(req), projektIdOf(req), id, wohnungInput.parse(req.body)));
+  });
+
+  router.delete(`${P}/wohnungen/:wohnungId`, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
+    await deleteWohnung(db, principalOf(req), projektIdOf(req), childId(req.params.wohnungId));
+    res.sendStatus(204);
+  });
+
+  /* ---------- Zähler ---------- */
+
+  router.get(`${P}/zaehler`, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
+    res.json(await listZaehler(db, projektIdOf(req)));
+  });
+
+  router.post(`${P}/zaehler`, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
+    res.status(201).json(await createZaehler(db, principalOf(req), projektIdOf(req), zaehlerCreateInput.parse(req.body)));
+  });
+
+  router.patch(`${P}/zaehler/:zaehlerId`, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
+    const id = childId(req.params.zaehlerId);
+    res.json(await updateZaehler(db, principalOf(req), projektIdOf(req), id, zaehlerUpdateInput.parse(req.body)));
+  });
+
+  router.delete(`${P}/zaehler/:zaehlerId`, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
+    await deleteZaehler(db, principalOf(req), projektIdOf(req), childId(req.params.zaehlerId));
+    res.sendStatus(204);
+  });
+
+  /* ---------- Stromverträge ---------- */
+
+  router.get(`${P}/stromvertraege`, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
+    res.json(await listStromvertraege(db, projektIdOf(req)));
+  });
+
+  router.post(`${P}/stromvertraege`, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
+    const input = stromvertragCreateInput.parse(req.body);
+    res.status(201).json(await createStromvertrag(db, principalOf(req), projektIdOf(req), input));
+  });
+
+  router.patch(`${P}/stromvertraege/:vertragId`, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
+    const id = childId(req.params.vertragId);
+    res.json(await updateStromvertrag(db, principalOf(req), projektIdOf(req), id, stromvertragUpdateInput.parse(req.body)));
+  });
+
+  router.post(`${P}/stromvertraege/:vertragId/anonymisieren`, requireRole("admin"), projektAccess, async (req, res) => {
+    res.json(await anonymiseStromvertrag(db, principalOf(req), projektIdOf(req), childId(req.params.vertragId)));
+  });
+
+  /* ---------- Abrechnungen ---------- */
+
+  router.get(`${P}/abrechnungen`, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
+    res.json(await listAbrechnungen(db, projektIdOf(req)));
+  });
+
+  return router;
+}

@@ -1,0 +1,50 @@
+# Dependencies
+
+Every runtime and dev dependency, why it is here, and what would replace it. Update this file in the same change that adds or removes a package. A package with no row here should not be in a `package.json`.
+
+Rule: add a package only when the standard library or a few lines of our own code cannot do the job safely. Each addition needs human approval (`AGENTS.md` Section 7).
+
+## apps/api
+
+| Package | Kind | Why | Not used instead |
+|---|---|---|---|
+| `express` | runtime | HTTP routing, locked decision (`DECISIONS.md` 2026-11-09) | Hono, removed 2026-11-16 |
+| `drizzle-orm` | runtime | Typed queries, locked decision | Hand-written SQL |
+| `pg` | runtime | Postgres driver for Drizzle | `postgres.js` (Drizzle supports both, `pg` came first) |
+| `jose` | runtime | Verifies Supabase JWTs (JWKS or HS256), signs local demo tokens. No dependencies of its own | `@supabase/supabase-js` (much larger, would only verify tokens), `jsonwebtoken` (no JWKS) |
+| `zod` | runtime | Request validation, locked decision | |
+| `@d4d/shared` | runtime | Workspace package | |
+| `drizzle-kit` | dev | Generates and applies migrations | |
+| `tsx` | dev | Runs TypeScript directly in dev, tests and seed | A build step with `tsc` |
+| `typescript`, `@types/node`, `@types/pg`, `@types/express` | dev | Types | |
+
+Deliberately not added, with what does the job instead:
+
+| Would-be package | Replaced by |
+|---|---|
+| `cors` | `src/http/middleware.ts` `cors()`, 15 lines, one fixed origin |
+| `helmet` | `securityHeaders` in the same file. The API serves JSON only |
+| `morgan`, `pino` | `requestLog`, logs the route pattern only so tokens in URLs never reach logs |
+| `express-rate-limit` | `rateLimit()`, in memory. Replace with a Redis store when a second API process runs |
+| `dotenv` | Node's `--env-file` flag |
+| `supertest`, `jest`, `vitest` | `node:test` plus `fetch` against a real server |
+
+Planned, not added yet (each needs approval when its feature is built): `ioredis` and `bullmq` for jobs, a mail client for invitations, a PDF library for statements.
+
+## packages/shared
+
+| Package | Kind | Why |
+|---|---|---|
+| `zod` | runtime | Shared schemas |
+| `typescript` | dev | Types |
+
+## apps/web
+
+Not covered yet. List the web dependencies here when the web app is next touched.
+
+## Checking
+
+```bash
+npm ls -w @d4d/api --depth=0   # compare against the table above
+npm outdated -w @d4d/api
+```

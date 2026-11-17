@@ -6,7 +6,7 @@ Eigenständiges Vermieterportal. Frontend und Backend sind getrennte Apps in ein
 
 ```
 apps/web         Next.js 15 (App Router), TypeScript, Tailwind v4. Läuft vollständig gegen eine Mock-API.
-apps/api         Hono-Gerüst: Middleware-Reihenfolge und Rollenprüfungen. Noch nicht mit dem Frontend verbunden.
+apps/api         Express-API auf Supabase Postgres (Drizzle). Siehe docs/API.md. Noch nicht mit dem Frontend verbunden.
 packages/shared  Zod-Schemas, Typen, Rollen und Vertragsstatus. Von beiden Apps genutzt.
 ```
 
@@ -32,7 +32,7 @@ Die Demo-Zugänge sind Schaltflächen auf `/login` (Mock-Modus). Die Daten liege
 
 ## Die Naht zum Backend
 
-`apps/web/src/lib/api/index.ts` definiert das `Api`-Interface. `apps/web/src/lib/mock/` implementiert es gegen localStorage. Sobald die Hono-API steht, kommt eine `httpApi` mit derselben Form dazu, der Export wird umgestellt und `lib/mock` gelöscht. Seiten und Komponenten bleiben unverändert.
+`apps/web/src/lib/api/index.ts` definiert das `Api`-Interface. `apps/web/src/lib/mock/` implementiert es gegen localStorage. Sobald das Frontend an die Express-API angebunden ist, kommt eine `httpApi` mit derselben Form dazu, der Export wird umgestellt und `lib/mock` gelöscht. Seiten und Komponenten bleiben unverändert.
 
 Der Mock erzwingt bereits, was die echte API leisten muss: Ein Kunde erreicht nur sein eigenes Projekt, `toKundeView()` entfernt `interneNotiz` per Allowlist, und das Bemerkung-Schema für Kunden ist `.strict()`.
 

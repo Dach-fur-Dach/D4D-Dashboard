@@ -1,0 +1,57 @@
+import { Router } from "express";
+import { principalOf, projektIdOf } from "../auth/principal";
+import type { Deps } from "../deps";
+import { notFound } from "../http/errors";
+import { listAuditForProjekt } from "../services/audit";
+import { createKunde, getKunde, listKunden, updateKunde } from "../services/kunde";
+import { createProjekt, listAllProjekte } from "../services/projekt";
+import { uuid } from "../validation/fields";
+import { kundeCreateInput, kundeAdminUpdateInput, projektCreateInput } from "../validation/inputs";
+
+function idParam(value: unknown): string {
+  const parsed = uuid.safeParse(value);
+  if (!parsed.success) throw notFound();
+  return parsed.data;
+}
+
+/** D4D staff only. requireRole("admin") also demands an MFA-verified session. */
+export function adminRoutes({ db, guards, projektAccess }: Deps): Router {
+  const router = Router();
+  const { requireRole } = guards;
+
+  /* ---------- Kunden ---------- */
+
+  router.get("/admin/kunden", requireRole("admin"), async (_req, res) => {
+    res.json(await listKunden(db));
+  });
+
+  router.post("/admin/kunden", requireRole("admin"), async (req, res) => {
+    res.status(201).json(await createKunde(db, principalOf(req), kundeCreateInput.parse(req.body)));
+  });
+
+  router.get("/admin/kunden/:kundeId", requireRole("admin"), async (req, res) => {
+    res.json(await getKunde(db, idParam(req.params.kundeId)));
+  });
+
+  router.patch("/admin/kunden/:kundeId", requireRole("admin"), async (req, res) => {
+    res.json(await updateKunde(db, principalOf(req), idParam(req.params.kundeId), kundeAdminUpdateInput.parse(req.body)));
+  });
+
+  router.post("/admin/kunden/:kundeId/projekte", requireRole("admin"), async (req, res) => {
+    const kundeId = idParam(req.params.kundeId);
+    await getKunde(db, kundeId);
+    res.status(201).json(await createProjekt(db, principalOf(req), kundeId, projektCreateInput.parse(req.body)));
+  });
+
+  /* ---------- Projekte ---------- */
+
+  router.get("/admin/projekte", requireRole("admin"), async (_req, res) => {
+    res.json(await listAllProjekte(db));
+  });
+
+  router.get("/admin/projekte/:projektId/audit", requireRole("admin"), projektAccess, async (req, res) => {
+    res.json(await listAuditForProjekt(db, projektIdOf(req)));
+  });
+
+  return router;
+}

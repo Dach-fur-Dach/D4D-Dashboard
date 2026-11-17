@@ -19,6 +19,7 @@ import type {
   Vertragsstatus,
 } from "@d4d/shared";
 import { mockApi } from "@/lib/mock/api";
+import { httpApi } from "./http";
 
 export type LoginResult =
   | { status: "ok"; user: SessionUser }
@@ -27,7 +28,7 @@ export type LoginResult =
 
 /**
  * The contract the UI depends on. `mockApi` implements it against localStorage.
- * The Hono backend (apps/api) will get an `httpApi` with this exact shape; pages never change.
+ * `httpApi` implements it against the Express API (apps/api) when NEXT_PUBLIC_API_MODE=http; pages never change.
  */
 export interface Api {
   session: {
@@ -79,5 +80,5 @@ export interface Api {
   };
 }
 
-export const api: Api = mockApi;
+export const api: Api = process.env.NEXT_PUBLIC_API_MODE === "http" ? httpApi : mockApi;
 export { ApiError } from "./errors";

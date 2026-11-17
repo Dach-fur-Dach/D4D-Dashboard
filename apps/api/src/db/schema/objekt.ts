@@ -1,0 +1,145 @@
+import { sql } from "drizzle-orm";
+import { check, date, foreignKey, index, numeric, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { createdAt, id, MAX_EUR_PER_KWH, updatedAt } from "./columns";
+import { serviceModell, zaehlerArt, zaehlerBauart } from "./enums";
+import { projekt } from "./projekt";
+
+/** A residential unit. Stable: tenants come and go on stromvertrag, the Wohnung stays. */
+export const wohnung = pgTable(
+  "wohnung",
+  {
+    id: id(),
+    projektId: uuid("projekt_id")
+      .notNull()
+      .references(() => projekt.id, { onDelete: "cascade" }),
+    bezeichnung: text("bezeichnung").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("wohnung_projekt_bezeichnung_key").on(t.projektId, t.bezeichnung),
+    unique("wohnung_id_projekt_id_key").on(t.id, t.projektId),
+    check("wohnung_bezeichnung_not_blank", sql`btrim(${t.bezeichnung}) <> ''`),
+  ],
+).enableRLS();
+
+/**
+ * A meter. An Unterzähler belongs to one Wohnung, every other art belongs to the building only.
+ * Numbers are nullable because the landlord fills them in over time.
+ */
+export const zaehler = pgTable(
+  "zaehler",
+  {
+    id: id(),
+    projektId: uuid("projekt_id")
+      .notNull()
+      .references(() => projekt.id, { onDelete: "cascade" }),
+    wohnungId: uuid("wohnung_id"),
+    art: zaehlerArt("art").notNull(),
+    bauart: zaehlerBauart("bauart"),
+    zaehlernummerAlt: text("zaehlernummer_alt"),
+    zaehlernummerD4d: text("zaehlernummer_d4d"),
+    einbaudatum: date("einbaudatum"),
+    lageZaehlerschrank: text("lage_zaehlerschrank"),
+    melo: text("melo"),
+    malo: text("malo"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    // Composite key: the Wohnung must be in the same Projekt as the meter. NO ACTION so a Projekt delete can cascade to both.
+    foreignKey({ columns: [t.wohnungId, t.projektId], foreignColumns: [wohnung.id, wohnung.projektId], name: "zaehler_wohnung_same_projekt_fk" }),
+    index("zaehler_projekt_id_idx").on(t.projektId),
+    index("zaehler_wohnung_projekt_idx").on(t.wohnungId, t.projektId),
+    unique("zaehler_d4d_nummer_key").on(t.zaehlernummerD4d),
+    unique("zaehler_projekt_alt_nummer_key").on(t.projektId, t.zaehlernummerAlt),
+    unique("zaehler_melo_key").on(t.melo),
+    uniqueIndex("zaehler_one_unterzaehler_per_wohnung").on(t.wohnungId).where(sql`${t.art} = 'unterzaehler'`),
+    check("zaehler_art_matches_wohnung", sql`(${t.art} = 'unterzaehler') = (${t.wohnungId} IS NOT NULL)`),
+    check("zaehler_melo_format", sql`${t.melo} ~ '^[A-Z]{2}[A-Z0-9]{31}$'`),
+    check("zaehler_malo_format", sql`${t.malo} ~ '^[0-9]{11}$'`),
+    check(
+      "zaehler_nummern_not_blank",
+      sql`btrim(${t.zaehlernummerAlt}) <> '' AND btrim(${t.zaehlernummerD4d}) <> ''`,
+    ),
+  ],
+).enableRLS();
+
+/**
+ * The electricity contract of one tenant in one Wohnung (V2 name, formerly Mietverhältnis).
+ * Prices are binding copies of the Projekt defaults, made by the API at creation; null until then.
+ * Overlap rules (one open-ended contract, no overlapping dates) are in the hardening migration.
+ */
+export const stromvertrag = pgTable(
+  "stromvertrag",
+  {
+    id: id(),
+    wohnungId: uuid("wohnung_id")
+      .notNull()
+      .references(() => wohnung.id, { onDelete: "restrict" }),
+    vorname: text("vorname").notNull(),
+    nachname: text("nachname").notNull(),
+    rechnungsadresse: text("rechnungsadresse"),
+    serviceModell: serviceModell("service_modell").notNull().default("standard"),
+    startdatum: date("startdatum"),
+    enddatum: date("enddatum"),
+    grundgebuehr: numeric("grundgebuehr", { precision: 8, scale: 2, mode: "number" }),
+    pvArbeitspreis: numeric("pv_arbeitspreis", { precision: 8, scale: 5, mode: "number" }),
+    reststrompreis: numeric("reststrompreis", { precision: 8, scale: 5, mode: "number" }),
+    monatlicherAbschlag: numeric("monatlicher_abschlag", { precision: 8, scale: 2, mode: "number" }),
+    anonymisiertAt: timestamp("anonymisiert_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("stromvertrag_wohnung_id_idx").on(t.wohnungId),
+    uniqueIndex("stromvertrag_one_open_per_wohnung").on(t.wohnungId).where(sql`${t.enddatum} IS NULL`),
+    check("stromvertrag_name_not_blank", sql`btrim(${t.vorname}) <> '' AND btrim(${t.nachname}) <> ''`),
+    check("stromvertrag_period", sql`${t.enddatum} IS NULL OR (${t.startdatum} IS NOT NULL AND ${t.enddatum} >= ${t.startdatum})`),
+    check("stromvertrag_grundgebuehr_nonneg", sql`${t.grundgebuehr} >= 0`),
+    check("stromvertrag_abschlag_nonneg", sql`${t.monatlicherAbschlag} >= 0`),
+    check(
+      "stromvertrag_arbeitspreise_eur_per_kwh",
+      sql`${t.pvArbeitspreis} BETWEEN 0 AND ${sql.raw(String(MAX_EUR_PER_KWH))} AND ${t.reststrompreis} BETWEEN 0 AND ${sql.raw(String(MAX_EUR_PER_KWH))}`,
+    ),
+  ],
+).enableRLS();
+
+/**
+ * One annual invoice per billing period of one stromvertrag. Stores results only (decided 2026-11-16):
+ * line items and a net/gross split are not modelled yet. A correction is a new row with the next sequence number.
+ */
+export const abrechnung = pgTable(
+  "abrechnung",
+  {
+    id: id(),
+    stromvertragId: uuid("stromvertrag_id")
+      .notNull()
+      .references(() => stromvertrag.id, { onDelete: "restrict" }),
+    abrechnungsnummer: text("abrechnungsnummer").notNull().unique(),
+    zeitraumVon: date("zeitraum_von").notNull(),
+    zeitraumBis: date("zeitraum_bis").notNull(),
+    anfangszaehlerstand: numeric("anfangszaehlerstand", { precision: 12, scale: 3, mode: "number" }).notNull(),
+    endzaehlerstand: numeric("endzaehlerstand", { precision: 12, scale: 3, mode: "number" }).notNull(),
+    verbrauchGesamtKwh: numeric("verbrauch_gesamt_kwh", { precision: 12, scale: 3, mode: "number" }).notNull(),
+    verbrauchHochgerechnetKwh: numeric("verbrauch_hochgerechnet_kwh", { precision: 12, scale: 3, mode: "number" }).notNull(),
+    pvAnteilKwh: numeric("pv_anteil_kwh", { precision: 12, scale: 3, mode: "number" }).notNull(),
+    netzanteilKwh: numeric("netzanteil_kwh", { precision: 12, scale: 3, mode: "number" }).notNull(),
+    autarkieQuote: numeric("autarkie_quote", { precision: 5, scale: 2, mode: "number" }).notNull(),
+    gutschriftNachzahlung: numeric("gutschrift_nachzahlung", { precision: 10, scale: 2, mode: "number" }).notNull(),
+    neuerAbschlag: numeric("neuer_abschlag", { precision: 8, scale: 2, mode: "number" }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("abrechnung_stromvertrag_id_idx").on(t.stromvertragId),
+    // AR-YYYY-XXX-ZZZZ-NNN: year, first 3 letters of the Projekt, last 4 digits of the meter number, correction sequence.
+    check("abrechnung_nummer_format", sql`${t.abrechnungsnummer} ~ '^AR-[0-9]{4}-[A-Za-z]{3}-[0-9]{4}-[0-9]{3}$'`),
+    check("abrechnung_zeitraum", sql`${t.zeitraumBis} > ${t.zeitraumVon}`),
+    check("abrechnung_zaehlerstaende", sql`${t.anfangszaehlerstand} >= 0 AND ${t.endzaehlerstand} >= ${t.anfangszaehlerstand}`),
+    check("abrechnung_verbrauch_gesamt", sql`${t.verbrauchGesamtKwh} = ${t.endzaehlerstand} - ${t.anfangszaehlerstand}`),
+    check("abrechnung_anteile", sql`${t.pvAnteilKwh} >= 0 AND ${t.netzanteilKwh} >= 0 AND ${t.pvAnteilKwh} + ${t.netzanteilKwh} = ${t.verbrauchGesamtKwh}`),
+    check("abrechnung_hochgerechnet_nonneg", sql`${t.verbrauchHochgerechnetKwh} >= 0`),
+    check("abrechnung_autarkie_prozent", sql`${t.autarkieQuote} BETWEEN 0 AND 100`),
+    check("abrechnung_neuer_abschlag_nonneg", sql`${t.neuerAbschlag} >= 0`),
+  ],
+).enableRLS();
