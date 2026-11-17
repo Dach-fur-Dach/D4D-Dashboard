@@ -22,9 +22,6 @@ INSERT INTO projekt (id, kunde_id, projektname, objekt_strasse, objekt_hausnumme
   ('00000000-0000-0000-0000-0000000000c3', '00000000-0000-0000-0000-0000000000b3', 'Neu', 'Gartenallee', '7', '20095', 'Hamburg', 'installation', 10, 0.26, 0.30, 55, '2027-03-01'),
   ('00000000-0000-0000-0000-0000000000c4', '00000000-0000-0000-0000-0000000000b2', 'Beispiel 2', 'Rheinstraße', '21', '50668', 'Köln', 'kickoff', NULL, NULL, NULL, NULL, NULL);
 
-INSERT INTO projekt_intern (projekt_id, interne_notiz, anzahl_zaehler, jaehrliche_gebuehr, einmalige_gebuehr) VALUES
-  ('00000000-0000-0000-0000-0000000000c1', 'Demo: Mieter 3 hat noch keinen Zähler zugeordnet.', 3, 360.00, 900.00);
-
 INSERT INTO wohnung (id, projekt_id, bezeichnung) VALUES
   ('00000000-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-0000000000c1', 'EG links'),
   ('00000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-0000000000c1', '1. OG rechts'),
@@ -45,10 +42,6 @@ INSERT INTO stromvertrag (id, wohnung_id, vorname, nachname, startdatum, grundge
   ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-0000000000d3', 'Greta', 'Schulz', '2026-12-01', 10, 0.27, 0.31, 62),
   ('00000000-0000-0000-0000-0000000000e2', '00000000-0000-0000-0000-0000000000d4', 'Hakan', 'Aydin', '2026-12-01', 10, 0.27, 0.31, 62),
   ('00000000-0000-0000-0000-0000000000e3', '00000000-0000-0000-0000-0000000000d1', 'Clara', 'Hoffmann', NULL, NULL, NULL, NULL, NULL);
-
-INSERT INTO einladung (kunde_id, projekt_id, email, token_hash, expires_at) VALUES
-  ('00000000-0000-0000-0000-0000000000b3', '00000000-0000-0000-0000-0000000000c3', 'cora.neu@example.test',
-   encode(sha256('demo-einladung-cora'::bytea), 'hex'), now() + interval '7 days');
 
 INSERT INTO abrechnung (id, stromvertrag_id, abrechnungsnummer, zeitraum_von, zeitraum_bis, anfangszaehlerstand, endzaehlerstand,
   verbrauch_gesamt_kwh, verbrauch_hochgerechnet_kwh, pv_anteil_kwh, netzanteil_kwh, autarkie_quote, gutschrift_nachzahlung, neuer_abschlag) VALUES

@@ -1,6 +1,5 @@
 CREATE TYPE "public"."audit_aktion" AS ENUM('anlegen', 'aendern', 'loeschen');--> statement-breakpoint
-CREATE TYPE "public"."audit_entitaet" AS ENUM('kunde', 'projekt', 'projekt_intern', 'wohnung', 'zaehler', 'stromvertrag', 'einladung');--> statement-breakpoint
-CREATE TYPE "public"."dokument_art" AS ENUM('reststromtarif');--> statement-breakpoint
+CREATE TYPE "public"."audit_entitaet" AS ENUM('kunde', 'projekt', 'wohnung', 'zaehler', 'stromvertrag');--> statement-breakpoint
 CREATE TYPE "public"."messstellenbetreiber_art" AS ENUM('gmsb', 'wmsb');--> statement-breakpoint
 CREATE TYPE "public"."service_modell" AS ENUM('standard', 'premium');--> statement-breakpoint
 CREATE TYPE "public"."strompreismodell" AS ENUM('mischpreis', 'pv_reststrom', 'ggv');--> statement-breakpoint
@@ -163,35 +162,6 @@ CREATE TABLE "projekt" (
 );
 --> statement-breakpoint
 ALTER TABLE "projekt" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE TABLE "projekt_dokument" (
-	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-	"projekt_id" uuid NOT NULL,
-	"art" "dokument_art" NOT NULL,
-	"dateiname" text NOT NULL,
-	"storage_pfad" text NOT NULL,
-	"groesse_bytes" integer NOT NULL,
-	"hochgeladen_von" uuid,
-	"hochgeladen_am" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "projekt_dokument_projekt_art_key" UNIQUE("projekt_id","art"),
-	CONSTRAINT "projekt_dokument_groesse" CHECK ("projekt_dokument"."groesse_bytes" BETWEEN 0 AND 5242880),
-	CONSTRAINT "projekt_dokument_dateiname" CHECK (btrim("projekt_dokument"."dateiname") <> '' AND "projekt_dokument"."dateiname" !~ '[/\\]'),
-	CONSTRAINT "projekt_dokument_pfad_relativ" CHECK ("projekt_dokument"."storage_pfad" !~ '(^/|\.\.)' AND btrim("projekt_dokument"."storage_pfad") <> '')
-);
---> statement-breakpoint
-ALTER TABLE "projekt_dokument" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE TABLE "projekt_intern" (
-	"projekt_id" uuid PRIMARY KEY NOT NULL,
-	"interne_notiz" text,
-	"anzahl_zaehler" integer,
-	"jaehrliche_gebuehr" numeric(10, 2),
-	"einmalige_gebuehr" numeric(10, 2),
-	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "projekt_intern_notiz_length" CHECK (char_length("projekt_intern"."interne_notiz") <= 4000),
-	CONSTRAINT "projekt_intern_anzahl_zaehler_nonneg" CHECK ("projekt_intern"."anzahl_zaehler" >= 0),
-	CONSTRAINT "projekt_intern_gebuehren_nonneg" CHECK ("projekt_intern"."jaehrliche_gebuehr" >= 0 AND "projekt_intern"."einmalige_gebuehr" >= 0)
-);
---> statement-breakpoint
-ALTER TABLE "projekt_intern" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE TABLE "audit_log" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -206,25 +176,6 @@ CREATE TABLE "audit_log" (
 );
 --> statement-breakpoint
 ALTER TABLE "audit_log" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE TABLE "einladung" (
-	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-	"kunde_id" uuid NOT NULL,
-	"projekt_id" uuid,
-	"email" text NOT NULL,
-	"token_hash" text NOT NULL,
-	"expires_at" timestamp with time zone NOT NULL,
-	"accepted_at" timestamp with time zone,
-	"revoked_at" timestamp with time zone,
-	"created_by" uuid,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "einladung_token_hash_unique" UNIQUE("token_hash"),
-	CONSTRAINT "einladung_token_hash_sha256" CHECK ("einladung"."token_hash" ~ '^[0-9a-f]{64}$'),
-	CONSTRAINT "einladung_email_lowercase" CHECK ("einladung"."email" = lower("einladung"."email") AND "einladung"."email" ~ '^[^@\s]+@[^@\s]+$'),
-	CONSTRAINT "einladung_expiry_after_creation" CHECK ("einladung"."expires_at" > "einladung"."created_at"),
-	CONSTRAINT "einladung_not_accepted_and_revoked" CHECK ("einladung"."accepted_at" IS NULL OR "einladung"."revoked_at" IS NULL)
-);
---> statement-breakpoint
-ALTER TABLE "einladung" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "kunde" ADD CONSTRAINT "kunde_user_id_profile_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."profile"("user_id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "profile" ADD CONSTRAINT "profile_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "auth"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "abrechnung" ADD CONSTRAINT "abrechnung_stromvertrag_id_stromvertrag_id_fk" FOREIGN KEY ("stromvertrag_id") REFERENCES "public"."stromvertrag"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
@@ -233,12 +184,6 @@ ALTER TABLE "wohnung" ADD CONSTRAINT "wohnung_projekt_id_projekt_id_fk" FOREIGN 
 ALTER TABLE "zaehler" ADD CONSTRAINT "zaehler_projekt_id_projekt_id_fk" FOREIGN KEY ("projekt_id") REFERENCES "public"."projekt"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "zaehler" ADD CONSTRAINT "zaehler_wohnung_same_projekt_fk" FOREIGN KEY ("wohnung_id","projekt_id") REFERENCES "public"."wohnung"("id","projekt_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "projekt" ADD CONSTRAINT "projekt_kunde_id_kunde_id_fk" FOREIGN KEY ("kunde_id") REFERENCES "public"."kunde"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "projekt_dokument" ADD CONSTRAINT "projekt_dokument_projekt_id_projekt_id_fk" FOREIGN KEY ("projekt_id") REFERENCES "public"."projekt"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "projekt_dokument" ADD CONSTRAINT "projekt_dokument_hochgeladen_von_users_id_fk" FOREIGN KEY ("hochgeladen_von") REFERENCES "auth"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "projekt_intern" ADD CONSTRAINT "projekt_intern_projekt_id_projekt_id_fk" FOREIGN KEY ("projekt_id") REFERENCES "public"."projekt"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "einladung" ADD CONSTRAINT "einladung_kunde_id_kunde_id_fk" FOREIGN KEY ("kunde_id") REFERENCES "public"."kunde"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "einladung" ADD CONSTRAINT "einladung_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "auth"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "einladung" ADD CONSTRAINT "einladung_projekt_same_kunde_fk" FOREIGN KEY ("projekt_id","kunde_id") REFERENCES "public"."projekt"("id","kunde_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "kunde_email_lower_key" ON "kunde" USING btree (lower("email"));--> statement-breakpoint
 CREATE INDEX "abrechnung_stromvertrag_id_idx" ON "abrechnung" USING btree ("stromvertrag_id");--> statement-breakpoint
 CREATE INDEX "stromvertrag_wohnung_id_idx" ON "stromvertrag" USING btree ("wohnung_id");--> statement-breakpoint
@@ -248,7 +193,4 @@ CREATE INDEX "zaehler_wohnung_projekt_idx" ON "zaehler" USING btree ("wohnung_id
 CREATE UNIQUE INDEX "zaehler_one_unterzaehler_per_wohnung" ON "zaehler" USING btree ("wohnung_id") WHERE "zaehler"."art" = 'unterzaehler';--> statement-breakpoint
 CREATE INDEX "projekt_kunde_id_idx" ON "projekt" USING btree ("kunde_id");--> statement-breakpoint
 CREATE INDEX "audit_log_entitaet_idx" ON "audit_log" USING btree ("entitaet","entitaet_id","at" DESC NULLS LAST);--> statement-breakpoint
-CREATE INDEX "audit_log_projekt_idx" ON "audit_log" USING btree ("projekt_id","at" DESC NULLS LAST);--> statement-breakpoint
-CREATE INDEX "einladung_kunde_id_idx" ON "einladung" USING btree ("kunde_id");--> statement-breakpoint
-CREATE INDEX "einladung_projekt_kunde_idx" ON "einladung" USING btree ("projekt_id","kunde_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "einladung_one_open_per_kunde" ON "einladung" USING btree ("kunde_id") WHERE "einladung"."accepted_at" IS NULL AND "einladung"."revoked_at" IS NULL;
+CREATE INDEX "audit_log_projekt_idx" ON "audit_log" USING btree ("projekt_id","at" DESC NULLS LAST);

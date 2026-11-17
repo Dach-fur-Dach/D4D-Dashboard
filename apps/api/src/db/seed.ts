@@ -1,8 +1,7 @@
-import { createHash, randomBytes } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { createDb } from "./client";
 import { DEMO_PERSONAS } from "./demo-personas";
-import { einladung, kunde, profile, projekt, projektIntern, stromvertrag, wohnung, zaehler } from "./schema";
+import { kunde, profile, projekt, stromvertrag, wohnung, zaehler } from "./schema";
 
 /**
  * Local demo data, synthetic only. Mirrors the four example cases of the schema handover:
@@ -23,7 +22,6 @@ async function assertLocalEmptyDatabase() {
 async function seed() {
   await assertLocalEmptyDatabase();
   const { admin, mueller, berger } = DEMO_PERSONAS;
-  const inviteToken = randomBytes(32).toString("base64url");
 
   await db.transaction(async (tx) => {
     for (const p of [admin, mueller, berger]) {
@@ -72,11 +70,6 @@ async function seed() {
       ])
       .returning({ id: projekt.id });
 
-    await tx.insert(projektIntern).values([
-      { projektId: pMueller.id, interneNotiz: "Mieterwechsel WE 3 zum 31.01.2026 abgeschlossen.", anzahlZaehler: 5, jaehrlicheGebuehr: 360, einmaligeGebuehr: 900 },
-      { projektId: pBerger1.id, interneNotiz: "GGV mit Summenzähler, Premium.", anzahlZaehler: 4, jaehrlicheGebuehr: 480, einmaligeGebuehr: 1200 },
-    ]);
-
     const [wm1, wm2, wm3, wb1, wb2] = await tx
       .insert(wohnung)
       .values([
@@ -113,18 +106,10 @@ async function seed() {
       { wohnungId: wb1.id, vorname: "Tom", nachname: "Richter", serviceModell: "premium", startdatum: "2025-04-01", ...vertrag },
       { wohnungId: wb2.id, vorname: "Nina", nachname: "Wolf", serviceModell: "premium", startdatum: "2025-04-01", ...vertrag },
     ]);
-
-    await tx.insert(einladung).values({
-      kundeId: kNeu.id,
-      projektId: pNeu.id,
-      email: "jonas.schmidt@example.test",
-      tokenHash: createHash("sha256").update(inviteToken).digest("hex"),
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-    });
   });
 
-  console.log("Seeded: 3 Kunden, 4 Projekte, 6 Wohnungen, 8 Zähler, 6 Stromverträge, 1 open Einladung.");
-  console.log(`Demo invitation token for Jonas Schmidt (local only): ${inviteToken}`);
+  console.log("Seeded: 3 Kunden, 4 Projekte, 6 Wohnungen, 8 Zähler, 6 Stromverträge.");
+  console.log("Jonas Schmidt has no login yet: signing up with jonas.schmidt@example.test links the account.");
 }
 
 seed()

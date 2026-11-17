@@ -46,22 +46,6 @@ SELECT t.eq('projekt: default service_modell', $q$SELECT service_modell::text FR
 SELECT t.eq('projekt: default unterschrift_auftrag', $q$SELECT unterschrift_auftrag::text FROM projekt WHERE id = t.u('c9')$q$, 'false');
 SELECT t.ok('projekt: delete a bare project is allowed', $q$DELETE FROM projekt WHERE id = t.u('c9')$q$);
 
--- projekt_intern ---------------------------------------------------------
-SELECT t.fails('projekt_intern: Notiz over 4000 chars', $q$UPDATE projekt_intern SET interne_notiz = repeat('x', 4001)$q$, 'projekt_intern_notiz_length');
-SELECT t.fails('projekt_intern: negative fee', $q$UPDATE projekt_intern SET jaehrliche_gebuehr = -1$q$, 'projekt_intern_gebuehren_nonneg');
-SELECT t.fails('projekt_intern: negative zaehler count', $q$UPDATE projekt_intern SET anzahl_zaehler = -1$q$, 'projekt_intern_anzahl_zaehler_nonneg');
-SELECT t.fails('projekt_intern: only one row per projekt', $q$INSERT INTO projekt_intern (projekt_id) VALUES (t.u('c1'))$q$, 'projekt_intern_pkey');
-SELECT t.ok('projekt_intern: is removed with its projekt', $q$INSERT INTO projekt (id, kunde_id) VALUES (t.u('c8'), t.u('b1')); INSERT INTO projekt_intern (projekt_id) VALUES (t.u('c8')); DELETE FROM projekt WHERE id = t.u('c8')$q$);
-
--- projekt_dokument --------------------------------------------------------
-SELECT t.ok('dokument: 5 MB file is accepted', $q$INSERT INTO projekt_dokument (projekt_id, art, dateiname, storage_pfad, groesse_bytes) VALUES (t.u('c2'), 'reststromtarif', 'tarif.pdf', 'c2/tarif.pdf', 5242880)$q$);
-SELECT t.fails('dokument: one Reststromtarif per projekt', $q$INSERT INTO projekt_dokument (projekt_id, art, dateiname, storage_pfad, groesse_bytes) VALUES (t.u('c2'), 'reststromtarif', 'x.pdf', 'c2/x.pdf', 10)$q$, 'projekt_dokument_projekt_art_key');
-SELECT t.fails('dokument: larger than 5 MB', $q$INSERT INTO projekt_dokument (projekt_id, art, dateiname, storage_pfad, groesse_bytes) VALUES (t.u('c1'), 'reststromtarif', 'big.pdf', 'c1/big.pdf', 5242881)$q$, 'projekt_dokument_groesse');
-SELECT t.fails('dokument: path traversal in storage path', $q$INSERT INTO projekt_dokument (projekt_id, art, dateiname, storage_pfad, groesse_bytes) VALUES (t.u('c1'), 'reststromtarif', 'a.pdf', '../etc/passwd', 10)$q$, 'projekt_dokument_pfad_relativ');
-SELECT t.fails('dokument: absolute storage path', $q$INSERT INTO projekt_dokument (projekt_id, art, dateiname, storage_pfad, groesse_bytes) VALUES (t.u('c1'), 'reststromtarif', 'a.pdf', '/var/data/a.pdf', 10)$q$, 'projekt_dokument_pfad_relativ');
-SELECT t.fails('dokument: slash in file name', $q$INSERT INTO projekt_dokument (projekt_id, art, dateiname, storage_pfad, groesse_bytes) VALUES (t.u('c1'), 'reststromtarif', 'a/b.pdf', 'c1/b.pdf', 10)$q$, 'projekt_dokument_dateiname');
-SELECT t.fails('dokument: backslash in file name', $q$INSERT INTO projekt_dokument (projekt_id, art, dateiname, storage_pfad, groesse_bytes) VALUES (t.u('c1'), 'reststromtarif', 'a\b.pdf', 'c1/b.pdf', 10)$q$, 'projekt_dokument_dateiname');
-
 -- wohnung ----------------------------------------------------------------
 SELECT t.fails('wohnung: duplicate label in one projekt', $q$INSERT INTO wohnung (projekt_id, bezeichnung) VALUES (t.u('c2'), 'EG links')$q$, 'wohnung_projekt_bezeichnung_key');
 SELECT t.ok('wohnung: same label in another projekt is fine', $q$INSERT INTO wohnung (projekt_id, bezeichnung) VALUES (t.u('c4'), 'EG links')$q$);
@@ -98,21 +82,6 @@ SELECT t.fails('stromvertrag: new contract overlapping a dated one', $q$
 SELECT t.fails('stromvertrag: Wohnung with contracts cannot be deleted', $q$DELETE FROM wohnung WHERE id = t.u('d4')$q$, 'stromvertrag_wohnung_id_wohnung_id_fk');
 SELECT t.fails('stromvertrag: projekt with tenants cannot be deleted', $q$DELETE FROM projekt WHERE id = t.u('c2')$q$, 'stromvertrag_wohnung_id_wohnung_id_fk');
 SELECT t.ok('stromvertrag: anonymisation keeps the row', $q$UPDATE stromvertrag SET vorname = 'Anonym', nachname = 'Anonym', rechnungsadresse = NULL, anonymisiert_at = now() WHERE id = t.u('e2')$q$);
-
--- einladung --------------------------------------------------------------
-SELECT t.fails('einladung: second open invitation for one kunde', $q$INSERT INTO einladung (kunde_id, email, token_hash, expires_at) VALUES (t.u('b3'), 'cora.neu@example.test', repeat('a', 64), now() + interval '7 days')$q$, 'einladung_one_open_per_kunde');
-SELECT t.ok('einladung: resend = revoke old, then a new one', $q$
-  UPDATE einladung SET revoked_at = now() WHERE kunde_id = t.u('b3') AND accepted_at IS NULL AND revoked_at IS NULL;
-  INSERT INTO einladung (kunde_id, email, token_hash, expires_at) VALUES (t.u('b3'), 'cora.neu@example.test', repeat('b', 64), now() + interval '7 days')$q$);
-SELECT t.fails('einladung: for a kunde who already has a login', $q$INSERT INTO einladung (kunde_id, email, token_hash, expires_at) VALUES (t.u('b2'), 'bernd.beispiel@example.test', repeat('c', 64), now() + interval '7 days')$q$, 'kunde already has a login');
-SELECT t.fails('einladung: projekt belongs to another kunde', $q$INSERT INTO kunde (id, vorname, nachname, email) VALUES (t.u('b6'), 'Fresh', 'One', 'fresh1@example.test');
-   INSERT INTO einladung (kunde_id, projekt_id, email, token_hash, expires_at) VALUES (t.u('b6'), t.u('c2'), 'fresh1@example.test', repeat('d', 64), now() + interval '7 days')$q$, 'einladung_projekt_same_kunde_fk');
-SELECT t.fails('einladung: plaintext token instead of a hash', $q$UPDATE einladung SET token_hash = 'demo-einladung-cora' WHERE kunde_id = t.u('b3')$q$, 'einladung_token_hash_sha256');
-SELECT t.fails('einladung: uppercase email', $q$UPDATE einladung SET email = 'Cora.Neu@example.test' WHERE kunde_id = t.u('b3')$q$, 'einladung_email_lowercase');
-SELECT t.fails('einladung: expiry before creation', $q$UPDATE einladung SET expires_at = created_at - interval '1 second' WHERE kunde_id = t.u('b3')$q$, 'einladung_expiry_after_creation');
-SELECT t.fails('einladung: accepted and revoked at once', $q$UPDATE einladung SET accepted_at = now(), revoked_at = now() WHERE kunde_id = t.u('b3')$q$, 'einladung_not_accepted_and_revoked');
-SELECT t.fails('einladung: token hash must be unique', $q$INSERT INTO kunde (id, vorname, nachname, email) VALUES (t.u('b7'), 'Fresh', 'Two', 'fresh2@example.test');
-   INSERT INTO einladung (kunde_id, email, token_hash, expires_at) SELECT t.u('b7'), 'fresh2@example.test', token_hash, expires_at FROM einladung LIMIT 1$q$, 'einladung_token_hash_unique');
 
 -- audit_log --------------------------------------------------------------
 SELECT t.fails('audit_log: UPDATE blocked', $q$UPDATE audit_log SET actor_email = 'x@example.test'$q$, 'audit_log is append-only');

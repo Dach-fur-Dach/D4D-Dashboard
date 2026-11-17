@@ -25,7 +25,5 @@ export const zaehlerArt = pgEnum("zaehler_art", [
 ]);
 export const zaehlerBauart = pgEnum("zaehler_bauart", ["ehz", "drei_punkt"]);
 
-export const dokumentArt = pgEnum("dokument_art", ["reststromtarif"]);
-
-export const auditEntitaet = pgEnum("audit_entitaet", ["kunde", "projekt", "projekt_intern", "wohnung", "zaehler", "stromvertrag", "einladung"]);
+export const auditEntitaet = pgEnum("audit_entitaet", ["kunde", "projekt", "wohnung", "zaehler", "stromvertrag"]);
 export const auditAktion = pgEnum("audit_aktion", ["anlegen", "aendern", "loeschen"]);

@@ -1,13 +1,10 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, date, index, integer, numeric, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
-import { authUsers } from "./auth";
+import { boolean, check, date, index, numeric, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
 import { addressComplete, createdAt, id, MAX_EUR_PER_KWH, updatedAt } from "./columns";
-import { dokumentArt, messstellenbetreiberArt, serviceModell, strompreismodell, vertragsstatus } from "./enums";
+import { messstellenbetreiberArt, serviceModell, strompreismodell, vertragsstatus } from "./enums";
 import { kunde } from "./kunde";
 
-export const MAX_RESTSTROMTARIF_BYTES = 5 * 1024 * 1024;
-
-/** One Projekt is one building. Everything a kunde may see is here; admin-only data is in projekt_intern. */
+/** One Projekt is one building. */
 export const projekt = pgTable(
   "projekt",
   {
@@ -51,48 +48,5 @@ export const projekt = pgTable(
       sql`${t.pvArbeitspreisDefault} BETWEEN 0 AND ${sql.raw(String(MAX_EUR_PER_KWH))} AND ${t.reststrompreisDefault} BETWEEN 0 AND ${sql.raw(String(MAX_EUR_PER_KWH))}`,
     ),
     check("projekt_kunde_notiz_length", sql`char_length(${t.kundeNotiz}) <= 2000`),
-  ],
-).enableRLS();
-
-/** Admin-only, one row per Projekt. Kept apart so a kunde query on projekt can never return it, not even with SELECT *. */
-export const projektIntern = pgTable(
-  "projekt_intern",
-  {
-    projektId: uuid("projekt_id")
-      .primaryKey()
-      .references(() => projekt.id, { onDelete: "cascade" }),
-    interneNotiz: text("interne_notiz"),
-    anzahlZaehler: integer("anzahl_zaehler"),
-    jaehrlicheGebuehr: numeric("jaehrliche_gebuehr", { precision: 10, scale: 2, mode: "number" }),
-    einmaligeGebuehr: numeric("einmalige_gebuehr", { precision: 10, scale: 2, mode: "number" }),
-    updatedAt: updatedAt(),
-  },
-  (t) => [
-    check("projekt_intern_notiz_length", sql`char_length(${t.interneNotiz}) <= 4000`),
-    check("projekt_intern_anzahl_zaehler_nonneg", sql`${t.anzahlZaehler} >= 0`),
-    check("projekt_intern_gebuehren_nonneg", sql`${t.jaehrlicheGebuehr} >= 0 AND ${t.einmaligeGebuehr} >= 0`),
-  ],
-).enableRLS();
-
-/** Metadata only. The file itself lives on the API's Docker volume, never in the database. */
-export const projektDokument = pgTable(
-  "projekt_dokument",
-  {
-    id: id(),
-    projektId: uuid("projekt_id")
-      .notNull()
-      .references(() => projekt.id, { onDelete: "cascade" }),
-    art: dokumentArt("art").notNull(),
-    dateiname: text("dateiname").notNull(),
-    storagePfad: text("storage_pfad").notNull(),
-    groesseBytes: integer("groesse_bytes").notNull(),
-    hochgeladenVon: uuid("hochgeladen_von").references(() => authUsers.id, { onDelete: "set null" }),
-    hochgeladenAm: timestamp("hochgeladen_am", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [
-    unique("projekt_dokument_projekt_art_key").on(t.projektId, t.art),
-    check("projekt_dokument_groesse", sql`${t.groesseBytes} BETWEEN 0 AND ${sql.raw(String(MAX_RESTSTROMTARIF_BYTES))}`),
-    check("projekt_dokument_dateiname", sql`btrim(${t.dateiname}) <> '' AND ${t.dateiname} !~ '[/\\\\]'`),
-    check("projekt_dokument_pfad_relativ", sql`${t.storagePfad} !~ '(^/|\\.\\.)' AND btrim(${t.storagePfad}) <> ''`),
   ],
 ).enableRLS();
