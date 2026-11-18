@@ -18,6 +18,18 @@ Every entry here should trace back to a GitHub issue labeled `needs-decision` wh
 
 ---
 
+## Dev deployment: API on Render, web on Vercel, built from the dev branch
+- **Date:** 2026-11-18
+- **Status:** Decided
+- **Issue:** #5
+- **Context:** The human wants the current `dev` branch online for the team. The locked hosting decision (`AGENTS.md` Section 5, `docs/ARCHITECTURE.md` Section 2, "Backend is an Express API" entry of 2026-11-09) is a Hetzner VPS with Docker Compose behind Nginx/Caddy, which does not exist yet.
+- **Decision:**
+  - `apps/api` runs as a Render Web Service that tracks `dev`. Root directory is the repo root (npm workspaces, needs `packages/shared`). Build: `npm ci --include=dev`. Start: `cd apps/api && npx tsx src/server.ts`, because `npm start` needs a `.env` file that Render does not have. Health check `/health`. Env: `NODE_ENV=production`, `DATABASE_URL`, `SUPABASE_JWKS_URL`, `SUPABASE_JWT_ISSUER`, `DEMO_LOGINS=false`, `TRUST_PROXY=1`, `WEB_ORIGIN` set to the Vercel production URL.
+  - `apps/web` runs on Vercel with root directory `apps/web` and production branch `dev`. Env: `NEXT_PUBLIC_API_MODE=http`, `NEXT_PUBLIC_API_URL` (Render URL without `/api`), `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+  - Deploys come straight from `dev`. No deploy branch and no repository change were needed.
+  - This covers the `dev` deployment. Whether production also leaves Hetzner is open in #5. Until then the Hetzner rows in `AGENTS.md` and `ARCHITECTURE.md` stay as they are.
+- **Consequences:** Every merge into `dev` deploys to a public URL, so `dev` must stay deployable. Real customer data in Supabase is reachable through this deployment behind Supabase login and admin TOTP, so the open items of the 2026-11-18 sheet import log (admin TOTP, public sign-ups off, readable routing cookie, `vertragsstatus` for kunden) now matter for a live system. CORS allows one origin, so Vercel preview deployments cannot call the API. The in-memory rate limit holds only with one API instance. Render's free tier sleeps when idle. Redis, the BullMQ worker and invoice PDFs on a Docker volume have no place in this setup yet. Render and Vercel should run in an EU region near Supabase (eu-west-1).
+
 ## Supabase sign-in wired into the web app, admin overview loads in one request
 - **Date:** 2026-11-18
 - **Status:** Decided
