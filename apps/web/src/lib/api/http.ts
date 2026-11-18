@@ -3,9 +3,11 @@ import {
   ZAEHLER_ARTEN,
   type AuditEntry,
   type ChatMessage,
+  type KontoStatus,
   type KundeProjekt,
   type Mieter,
   type Projekt,
+  type ProjektListItem,
   type SectionKey,
   type SessionUser,
   type WeitererZaehler,
@@ -64,6 +66,7 @@ interface ApiProjekt {
 
 interface ApiWohnung {
   id: string;
+  projektId: string;
   bezeichnung: string;
 }
 
@@ -85,6 +88,17 @@ interface ApiVertrag {
   rechnungsadresse: string | null;
   startdatum: string | null;
   enddatum: string | null;
+}
+
+type ApiProjektListRow = ApiProjekt & { kundeName: string | null; kundeEmail: string | null; konto: KontoStatus };
+
+/** GET /admin/uebersicht: every row the admin overview needs, for all Projekte in one response. */
+interface ApiUebersicht {
+  projekte: ApiProjektListRow[];
+  kunden: ApiKunde[];
+  wohnungen: ApiWohnung[];
+  zaehler: ApiZaehler[];
+  stromvertraege: ApiVertrag[];
 }
 
 interface ApiMe {
@@ -483,6 +497,38 @@ async function completeSecondFactor(code: string, during: "sign-in" | "enrollmen
   return storeSession(await requireMe(), currentSession()?.email ?? "");
 }
 
+function groupBy<T>(rows: T[], keyOf: (row: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) groups.set(keyOf(row), [...(groups.get(keyOf(row)) ?? []), row]);
+  return groups;
+}
+
+/** Builds each Projekt from the bulk response, so progress and Mieter count use the same mapping as the detail page. */
+function toProjektListe(u: ApiUebersicht): ProjektListItem[] {
+  const kunden = new Map(u.kunden.map((k) => [k.id, k]));
+  const wohnungen = groupBy(u.wohnungen, (w) => w.projektId);
+  const zaehler = groupBy(u.zaehler, (z) => z.projektId);
+  const projektOfWohnung = new Map(u.wohnungen.map((w) => [w.id, w.projektId]));
+  const vertraege = groupBy(u.stromvertraege, (v) => projektOfWohnung.get(v.wohnungId) ?? "");
+  return u.projekte.flatMap((r) => {
+    const kunde = kunden.get(r.kundeId);
+    // The five queries are not one snapshot: a Projekt created in between is skipped until the next load.
+    if (!kunde) return [];
+    const p = toProjekt({ projekt: r, kunde, wohnungen: wohnungen.get(r.id) ?? [], zaehler: zaehler.get(r.id) ?? [], vertraege: vertraege.get(r.id) ?? [] });
+    return [{
+      id: r.id,
+      objekt: objektLabel(r),
+      vermieterName: text(r.kundeName),
+      vermieterEmail: text(r.kundeEmail),
+      vertragsstatus: r.vertragsstatus,
+      progress: projektProgress(p),
+      konto: r.konto,
+      mieterCount: p.mieter.length,
+      updatedAt: r.updatedAt,
+    }];
+  });
+}
+
 async function loadFull(id: string): Promise<Projekt> {
   return toProjekt(await loadParts(id, isAdmin()));
 }
@@ -536,25 +582,7 @@ export const httpApi: Api = {
       return toKundeProjekt(await loadFull(projektId));
     },
     async list() {
-      const rows = await get<(ApiProjekt & { kundeName: string; kundeEmail: string; konto: "aktiv" | "eingeladen" | "keine_einladung" })[]>(
-        "/admin/projekte",
-      );
-      return Promise.all(
-        rows.map(async (r) => {
-          const p = await loadFull(r.id);
-          return {
-            id: r.id,
-            objekt: objektLabel(r),
-            vermieterName: r.kundeName,
-            vermieterEmail: r.kundeEmail,
-            vertragsstatus: r.vertragsstatus,
-            progress: projektProgress(p),
-            konto: r.konto,
-            mieterCount: p.mieter.length,
-            updatedAt: r.updatedAt,
-          };
-        }),
-      );
+      return toProjektListe(await get<ApiUebersicht>("/admin/uebersicht"));
     },
     async get(id) {
       const p = await loadFull(id);
