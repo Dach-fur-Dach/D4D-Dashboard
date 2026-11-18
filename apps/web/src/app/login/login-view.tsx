@@ -97,12 +97,16 @@ export function LoginView() {
                 <h2 className="text-[27px] font-bold leading-10">Anmelden</h2>
                 <p className="text-[15px] leading-[22px] text-ink-soft">Wählen Sie, wie Sie sich anmelden möchten.</p>
               </div>
-              <GoogleButton onClick={() => void signIn(() => api.session.loginWithGoogle())} loading={busy}>
-                Mit Google anmelden
-              </GoogleButton>
-              <div className="flex items-center gap-3 text-[13px] text-ink-soft" aria-hidden>
-                <span className="h-px flex-1 bg-ink-soft/30" /> oder mit E-Mail <span className="h-px flex-1 bg-ink-soft/30" />
-              </div>
+              {!httpMode && (
+                <>
+                  <GoogleButton onClick={() => void signIn(() => api.session.loginWithGoogle())} loading={busy}>
+                    Mit Google anmelden
+                  </GoogleButton>
+                  <div className="flex items-center gap-3 text-[13px] text-ink-soft" aria-hidden>
+                    <span className="h-px flex-1 bg-ink-soft/30" /> oder mit E-Mail <span className="h-px flex-1 bg-ink-soft/30" />
+                  </div>
+                </>
+              )}
               <TextField label="E-Mail" type="email" autoComplete="username" value={email} onChange={setEmail} placeholder="name@beispiel.de" />
               <PasswordField label="Passwort" value={password} onChange={setPassword} />
               {error && (

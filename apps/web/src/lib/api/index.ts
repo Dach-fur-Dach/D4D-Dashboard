@@ -36,7 +36,8 @@ export interface Api {
     /** Starts the Google OAuth flow. Access stays invite-only: unknown Google accounts are rejected. */
     loginWithGoogle(): Promise<LoginResult>;
     verifyTotp(code: string): Promise<SessionUser>;
-    enrollTotp(): Promise<{ secret: string }>;
+    /** `qrCode` is an image data URL; only real Supabase enrollments have one. */
+    enrollTotp(): Promise<{ secret: string; qrCode?: string }>;
     confirmTotp(code: string): Promise<SessionUser>;
     logout(): Promise<void>;
     /** Public: lets the registration page greet the invited landlord. */

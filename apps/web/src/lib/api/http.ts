@@ -15,11 +15,12 @@ import { SESSION_COOKIE, type Session } from "@/lib/session";
 import { ApiError } from "./errors";
 import type { Api, LoginResult } from "./index";
 import { HTTP_DEMO_ACCOUNTS } from "./http-demo-accounts";
+import * as supabaseAuth from "./supabase-auth";
 
 /**
  * The Api contract against the Express API (apps/api). Pages stay unchanged: this file maps the API's resources
  * (Kunde, Projekt, Wohnung, Zähler, Stromvertrag) to the UI's section model and back.
- * LOCAL PHASE: sign-in uses the API's demo logins; Supabase sign-in replaces it later.
+ * Sign-in goes through Supabase when NEXT_PUBLIC_SUPABASE_URL is set, otherwise through the API's local demo logins.
  */
 
 const BASE = `${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000"}/api`;
@@ -115,11 +116,18 @@ const MESSAGES: Record<number, [ApiError["code"], string]> = {
   429: ["validation", "Zu viele Versuche. Bitte warten Sie einen Moment."],
 };
 
-async function request<T>(method: string, path: string, body?: unknown, token = readCookie(TOKEN_COOKIE)): Promise<T> {
+async function currentToken(): Promise<string | undefined> {
+  if (supabaseAuth.supabase) return supabaseAuth.supabaseAccessToken();
+  const cookie = readCookie(TOKEN_COOKIE);
+  return cookie ? decodeURIComponent(cookie) : undefined;
+}
+
+async function request<T>(method: string, path: string, body?: unknown, explicitToken?: string): Promise<T> {
+  const token = explicitToken ?? (await currentToken());
   const res = await fetch(`${BASE}${path}`, {
     method,
     headers: {
-      ...(token ? { authorization: `Bearer ${decodeURIComponent(token)}` } : {}),
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
       ...(body !== undefined ? { "content-type": "application/json" } : {}),
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -395,10 +403,85 @@ const isAdmin = () => currentSession()?.role === "admin";
 
 function displayName(me: ApiMe): string {
   if (!me.kunde) return "D4D Admin";
-  return me.kunde.firma ?? `${me.kunde.vorname} ${me.kunde.nachname}`;
+  const person = [me.kunde.vorname, me.kunde.nachname].filter(Boolean).join(" ");
+  return me.kunde.firma ?? (person || me.email || "Vermieter");
 }
 
-const notLocally = (what: string) => new ApiError("forbidden", `${what} ist lokal noch nicht verfügbar. Sie kommt mit der Supabase-Anmeldung.`);
+const notAvailable = (what: string) => new ApiError("forbidden", `${what} ist noch nicht verfügbar.`);
+
+function storeSession(me: ApiMe, fallbackEmail: string): SessionUser {
+  const email = me.email ?? fallbackEmail;
+  const name = displayName(me);
+  writeCookie(SESSION_COOKIE, JSON.stringify({ uid: me.userId, email, name, role: me.role, mfa: me.mfa } satisfies Session));
+  return { id: me.userId, email, name, role: me.role, mfaEnabled: me.mfa };
+}
+
+/** /me answers 403 both for a login without profile and for an admin without 2FA; the error code tells them apart. */
+async function fetchMe(): Promise<ApiMe | "mfa_required" | "no_profile"> {
+  const res = await fetch(`${BASE}/me`, { headers: { authorization: `Bearer ${await currentToken()}` } });
+  if (res.ok) return (await res.json()) as ApiMe;
+  const { error } = (await res.json().catch(() => ({}))) as { error?: string };
+  if (res.status === 403) return error === "mfa_required" ? "mfa_required" : "no_profile";
+  throw new ApiError("unauthorized", "Anmeldung fehlgeschlagen. Bitte versuchen Sie es erneut.");
+}
+
+async function requireMe(): Promise<ApiMe> {
+  const me = await fetchMe();
+  if (typeof me === "string") throw new ApiError("forbidden", "Kein Zugriff.");
+  return me;
+}
+
+/** First sign-in of a landlord: the API links the login to the Kunde with the same verified email. */
+async function linkAccount(): Promise<ApiMe> {
+  try {
+    await post("/konto/verknuepfen", {});
+  } catch (err) {
+    await supabaseAuth.signOut();
+    if (err instanceof ApiError && err.code === "notfound") {
+      throw new ApiError("forbidden", "Für diese E-Mail-Adresse ist kein Kundenkonto hinterlegt. Bitte wenden Sie sich an Dach für Dach.");
+    }
+    if (err instanceof ApiError && err.code === "forbidden") throw new ApiError("forbidden", "Bitte bestätigen Sie zuerst Ihre E-Mail-Adresse.");
+    throw err;
+  }
+  return requireMe();
+}
+
+/** A failed step after the password leaves neither a Supabase session nor a routing cookie behind. */
+async function supabaseLogin(email: string, password: string): Promise<LoginResult> {
+  const user = await supabaseAuth.signInWithPassword(email, password);
+  try {
+    return await afterPassword(user);
+  } catch (err) {
+    await supabaseAuth.signOut();
+    writeCookie(SESSION_COOKIE, null);
+    throw err;
+  }
+}
+
+async function afterPassword(user: { userId: string; email: string }): Promise<LoginResult> {
+  const me = await fetchMe();
+  if (me === "mfa_required") {
+    // Only admins get mfa_required. The cookie lets the middleware route them to the 2FA step; the API stays closed until then.
+    writeCookie(SESSION_COOKIE, JSON.stringify({ uid: user.userId, email: user.email, name: "D4D Admin", role: "admin", mfa: false } satisfies Session));
+    return { status: (await supabaseAuth.hasVerifiedTotp()) ? "totp_required" : "totp_enrollment_required" };
+  }
+  return { status: "ok", user: storeSession(me === "no_profile" ? await linkAccount() : me, user.email) };
+}
+
+async function demoLogin(email: string): Promise<LoginResult> {
+  const account = HTTP_DEMO_ACCOUNTS.find((a) => a.email === email.trim().toLowerCase());
+  if (!account) throw new ApiError("invalid_credentials", "Lokal funktionieren nur die Demo-Zugänge.");
+  const { accessToken } = await post<{ accessToken: string }>("/demo/login", { persona: account.persona });
+  const me = await request<ApiMe>("GET", "/me", undefined, accessToken);
+  writeCookie(TOKEN_COOKIE, accessToken);
+  return { status: "ok", user: storeSession(me, email) };
+}
+
+async function completeSecondFactor(code: string, during: "sign-in" | "enrollment"): Promise<SessionUser> {
+  if (!supabaseAuth.supabase) throw notAvailable("Die Zwei-Faktor-Prüfung");
+  await supabaseAuth.verifyTotp(code, during);
+  return storeSession(await requireMe(), currentSession()?.email ?? "");
+}
 
 async function loadFull(id: string): Promise<Projekt> {
   return toProjekt(await loadParts(id, isAdmin()));
@@ -408,43 +491,35 @@ async function loadFull(id: string): Promise<Projekt> {
 
 export const httpApi: Api = {
   session: {
-    async login(email): Promise<LoginResult> {
-      const account = HTTP_DEMO_ACCOUNTS.find((a) => a.email === email.trim().toLowerCase());
-      if (!account) throw new ApiError("invalid_credentials", "Lokal funktionieren nur die Demo-Zugänge.");
-      const { accessToken } = await post<{ accessToken: string }>("/demo/login", { persona: account.persona });
-      const me = await request<ApiMe>("GET", "/me", undefined, accessToken);
-      writeCookie(TOKEN_COOKIE, accessToken);
-      writeCookie(
-        SESSION_COOKIE,
-        JSON.stringify({ uid: me.userId, email: me.email ?? email, name: displayName(me), role: me.role, mfa: me.mfa } satisfies Session),
-      );
-      const user: SessionUser = { id: me.userId, email: me.email ?? email, name: displayName(me), role: me.role, mfaEnabled: me.mfa };
-      return { status: "ok", user };
+    async login(email, password): Promise<LoginResult> {
+      return supabaseAuth.supabase ? supabaseLogin(email, password) : demoLogin(email);
     },
     async loginWithGoogle() {
-      throw notLocally("Die Google-Anmeldung");
+      throw notAvailable("Die Google-Anmeldung");
     },
-    async verifyTotp() {
-      throw notLocally("Die Zwei-Faktor-Prüfung");
+    async verifyTotp(code) {
+      return completeSecondFactor(code, "sign-in");
     },
     async enrollTotp() {
-      throw notLocally("Die Zwei-Faktor-Einrichtung");
+      if (!supabaseAuth.supabase) throw notAvailable("Die Zwei-Faktor-Einrichtung");
+      return supabaseAuth.enrollTotp();
     },
-    async confirmTotp() {
-      throw notLocally("Die Zwei-Faktor-Einrichtung");
+    async confirmTotp(code) {
+      return completeSecondFactor(code, "enrollment");
     },
     async logout() {
+      await supabaseAuth.signOut();
       writeCookie(TOKEN_COOKIE, null);
       writeCookie(SESSION_COOKIE, null);
     },
     async invitation() {
-      throw notLocally("Die Einladung");
+      throw notAvailable("Die Einladung");
     },
     async register() {
-      throw notLocally("Die Registrierung");
+      throw notAvailable("Die Registrierung");
     },
     async registerWithGoogle() {
-      throw notLocally("Die Registrierung");
+      throw notAvailable("Die Registrierung");
     },
   },
 
@@ -537,10 +612,10 @@ export const httpApi: Api = {
   admin: {
     outbox: async () => [],
     async invitations() {
-      throw notLocally("Einladungen");
+      throw notAvailable("Einladungen");
     },
     async invite() {
-      throw notLocally("Einladungen");
+      throw notAvailable("Einladungen");
     },
   },
 
