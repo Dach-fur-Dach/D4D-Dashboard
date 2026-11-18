@@ -49,6 +49,7 @@ interface Props {
   projekt: Projekt | KundeProjekt;
   role: Role;
   onSave: Save;
+  onCancel?: () => void;
 }
 
 /** Wraps a section's save so API failures surface as a toast instead of an unhandled rejection. */
@@ -82,7 +83,7 @@ function AddressFields({ form, prefix, legend }: { form: SectionForm<Basisdaten>
   );
 }
 
-export function BasisdatenSection({ projekt, onSave }: Props) {
+export function BasisdatenSection({ projekt, onSave, onCancel }: Props) {
   const toast = useToast();
   const save = useSaver("basisdaten", "Basisdaten", onSave);
   const form = useSectionForm<Basisdaten>(projekt.basisdaten, basisdatenSchema, save);
@@ -95,6 +96,7 @@ export function BasisdatenSection({ projekt, onSave }: Props) {
       dirty={form.dirty}
       saving={form.saving}
       onSave={() => run(form as never, toast)}
+      onCancel={onCancel}
     >
       <AddressFields form={form} prefix={["objektadresse"]} legend="Objektadresse" />
       <fieldset className="space-y-3">
@@ -132,7 +134,7 @@ const newMieter = () => ({
   zaehler: { zaehlertyp: "", nummerAlt: "", nummerNeu: "", einbaudatum: "" },
 });
 
-export function MieterSectionForm({ projekt, onSave }: Props) {
+export function MieterSectionForm({ projekt, onSave, onCancel }: Props) {
   const toast = useToast();
   const save = useSaver("mieter", "Mieter & Zähler", onSave);
   const form = useSectionForm<MieterSection>({ mieter: projekt.mieter }, mieterSectionSchema, save);
@@ -147,6 +149,7 @@ export function MieterSectionForm({ projekt, onSave }: Props) {
       dirty={form.dirty}
       saving={form.saving}
       onSave={() => run(form as never, toast)}
+      onCancel={onCancel}
     >
       {list.length === 0 && (
         <p className="rounded-md bg-white/55 px-4 py-6 text-center text-[14px] text-ink-soft">Noch keine Mieter erfasst.</p>
@@ -195,7 +198,7 @@ export function MieterSectionForm({ projekt, onSave }: Props) {
 
 /* ---------------- Weitere Zähler ---------------- */
 
-export function WeitereZaehlerSectionForm({ projekt, onSave }: Props) {
+export function WeitereZaehlerSectionForm({ projekt, onSave, onCancel }: Props) {
   const toast = useToast();
   const save = useSaver("weitereZaehler", "Weitere Zähler", onSave);
   const form = useSectionForm<WeitereZaehlerSection>({ zaehler: projekt.weitereZaehler }, weitereZaehlerSectionSchema, save);
@@ -210,6 +213,7 @@ export function WeitereZaehlerSectionForm({ projekt, onSave }: Props) {
       dirty={form.dirty}
       saving={form.saving}
       onSave={() => run(form as never, toast)}
+      onCancel={onCancel}
     >
       {list.length === 0 && (
         <p className="rounded-md bg-white/55 px-4 py-6 text-center text-[14px] text-ink-soft">Noch keine weiteren Zähler erfasst.</p>
@@ -246,7 +250,7 @@ export function WeitereZaehlerSectionForm({ projekt, onSave }: Props) {
 
 /* ---------------- Preise & Abschläge ---------------- */
 
-export function PreiseSectionForm({ projekt, onSave }: Props) {
+export function PreiseSectionForm({ projekt, onSave, onCancel }: Props) {
   const toast = useToast();
   const save = useSaver("preise", "Preise & Abschläge", onSave);
   const form = useSectionForm<Preise>(projekt.preise, preiseSchema, save);
@@ -263,6 +267,7 @@ export function PreiseSectionForm({ projekt, onSave }: Props) {
       dirty={form.dirty}
       saving={form.saving}
       onSave={() => run(form as never, toast)}
+      onCancel={onCancel}
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <NumberField label="Arbeitspreis PV-Strom" suffix="ct/kWh" {...form.numField(["arbeitspreisPv"])} />
@@ -293,7 +298,7 @@ export function PreiseSectionForm({ projekt, onSave }: Props) {
 
 /* ---------------- Steuerliche Angaben ---------------- */
 
-export function SteuerSectionForm({ projekt, onSave }: Props) {
+export function SteuerSectionForm({ projekt, onSave, onCancel }: Props) {
   const toast = useToast();
   const save = useSaver("steuer", "Steuerliche Angaben", onSave);
   const form = useSectionForm<Steuer>(projekt.steuer, steuerSchema, save);
@@ -318,6 +323,7 @@ export function SteuerSectionForm({ projekt, onSave }: Props) {
       dirty={form.dirty}
       saving={form.saving}
       onSave={() => run(form as never, toast)}
+      onCancel={onCancel}
     >
       <SwitchField
         label="Umsatzsteuerpflichtig"
@@ -354,7 +360,7 @@ export function SteuerSectionForm({ projekt, onSave }: Props) {
 
 /* ---------------- Bemerkungen ---------------- */
 
-export function BemerkungSectionForm({ projekt, role, onSave }: Props) {
+export function BemerkungSectionForm({ projekt, role, onSave, onCancel }: Props) {
   const toast = useToast();
   const save = useSaver("bemerkung", "Bemerkungen", onSave);
   const adminView = role === "admin" && isAdminProjekt(projekt);
@@ -377,6 +383,7 @@ export function BemerkungSectionForm({ projekt, role, onSave }: Props) {
       dirty={form.dirty}
       saving={form.saving}
       onSave={() => run(form as never, toast)}
+      onCancel={onCancel}
     >
       <TextareaField label="Ihre Bemerkung" rows={4} {...form.field(["kundeNotiz"])} />
       {adminView && (
@@ -388,21 +395,6 @@ export function BemerkungSectionForm({ projekt, role, onSave }: Props) {
         </div>
       )}
     </SectionFrame>
-  );
-}
-
-/* ---------------- All six ---------------- */
-
-export function AllSections(props: Props) {
-  return (
-    <div className="space-y-5">
-      <BasisdatenSection {...props} />
-      <MieterSectionForm {...props} />
-      <WeitereZaehlerSectionForm {...props} />
-      <PreiseSectionForm {...props} />
-      <SteuerSectionForm {...props} />
-      <BemerkungSectionForm {...props} />
-    </div>
   );
 }
 

@@ -12,7 +12,7 @@ import { KontoBadge } from "@/components/status-badge";
 import { ProgressMeter } from "@/components/progress-meter";
 import { buttonVariants } from "@/components/ui/button";
 import { ProjectHero } from "@/components/meine-daten/project-hero";
-import { AllSections } from "@/components/meine-daten/sections";
+import { AdminSections } from "@/components/meine-daten/admin-sections";
 import { SectionNav } from "@/components/meine-daten/section-nav";
 import { SelectField } from "@/components/ui/fields";
 import { useToast } from "@/components/ui/toast";
@@ -62,10 +62,9 @@ export function ProjektDetail({ id }: { id: string }) {
 
           <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
             <div className="order-2 min-w-0 xl:order-1">
-              <AllSections
+              <AdminSections
                 key={projekt.id}
                 projekt={projekt}
-                role="admin"
                 onSave={async (key: SectionKey, d: unknown) => {
                   const next = await api.projekte.saveSection(projekt.id, key, d);
                   if (isAdminProjekt(next)) setProjekt(next);
