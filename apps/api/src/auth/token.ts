@@ -6,8 +6,6 @@ import type { Config } from "../config";
 export interface TokenClaims {
   userId: string;
   email: string | null;
-  /** True only when Supabase marks the email as confirmed (user_metadata.email_verified). */
-  emailVerified: boolean;
   /** True when the session passed a second factor (Supabase MFA). */
   aal2: boolean;
 }
@@ -19,7 +17,6 @@ const SUPABASE_AUDIENCE = "authenticated";
 const claimsSchema = z.object({
   sub: z.string().uuid(),
   email: z.string().email().optional(),
-  user_metadata: z.object({ email_verified: z.boolean().optional() }).optional(),
   aal: z.enum(["aal1", "aal2"]).default("aal1"),
 });
 
@@ -28,7 +25,6 @@ function toClaims(payload: JWTPayload): TokenClaims {
   return {
     userId: c.sub,
     email: c.email?.toLowerCase() ?? null,
-    emailVerified: c.user_metadata?.email_verified === true,
     aal2: c.aal === "aal2",
   };
 }
@@ -47,7 +43,7 @@ export function createTokenVerifier(config: Config): VerifyToken {
 /** Signs a token shaped like a Supabase access token. Only for demo logins and tests, never with a production secret. */
 export async function signLocalToken(
   config: Config,
-  claims: { userId: string; email: string; aal2: boolean; emailVerified?: boolean },
+  claims: { userId: string; email: string; aal2: boolean },
   ttlSeconds = 3600,
 ): Promise<string> {
   if (!config.SUPABASE_JWT_SECRET) throw new Error("signLocalToken needs SUPABASE_JWT_SECRET");
@@ -55,7 +51,6 @@ export async function signLocalToken(
     email: claims.email,
     aal: claims.aal2 ? "aal2" : "aal1",
     role: "authenticated",
-    user_metadata: { email_verified: claims.emailVerified ?? true },
   })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(claims.userId)

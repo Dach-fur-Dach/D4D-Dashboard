@@ -222,12 +222,12 @@ describe("account linking", () => {
 
   test("a sign-up with another email is not linked", async () => {
     const other = randomUUID();
-    await pool.query("insert into auth.users (id, email) values ($1, $2)", [other, "jemand@example.test"]);
+    await pool.query("insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())", [other, "jemand@example.test"]);
     assert.equal((await call("POST", "/konto/verknuepfen", await token(other, "jemand@example.test"))).status, 404);
   });
 
   test("the sign-up with the Kunde's email is linked once and then sees the Projekt", async () => {
-    await pool.query("insert into auth.users (id, email) values ($1, $2)", [userId, email]);
+    await pool.query("insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())", [userId, email]);
     const session = await token(userId, email);
     assert.equal((await call("POST", "/konto/verknuepfen", session)).status, 201);
     assert.equal((await call("POST", "/konto/verknuepfen", session)).status, 409);
@@ -237,15 +237,17 @@ describe("account linking", () => {
 
   test("a second login with the same email cannot take over the Kunde", async () => {
     const second = randomUUID();
-    await pool.query("insert into auth.users (id, email) values ($1, $2)", [second, email]);
+    await pool.query("insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())", [second, email]);
     assert.equal((await call("POST", "/konto/verknuepfen", await token(second, email))).status, 404);
   });
 
-  test("an unverified email cannot claim a Kunde", async () => {
+  test("an unconfirmed email cannot claim a Kunde, even with email_verified set in its token", async () => {
     const attacker = randomUUID();
-    await pool.query("insert into auth.users (id, email) values ($1, $2)", [attacker, email]);
-    const unverified = await signLocalToken(config, { userId: attacker, email, aal2: false, emailVerified: false });
-    assert.equal((await call("POST", "/konto/verknuepfen", unverified)).status, 403);
+    const target = "unbestaetigt@example.test";
+    assert.equal((await call("POST", "/admin/kunden", admin, { vorname: "Ute", nachname: "Offen", email: target })).status, 201);
+    await pool.query("insert into auth.users (id, email) values ($1, $2)", [attacker, target]);
+    const forged = await signLocalToken(config, { userId: attacker, email: target, aal2: false });
+    assert.equal((await call("POST", "/konto/verknuepfen", forged)).status, 403);
   });
 
   test("without a token the endpoint is closed", async () => {
