@@ -35,7 +35,8 @@ export const zaehler = pgTable(
       .notNull()
       .references(() => projekt.id, { onDelete: "cascade" }),
     wohnungId: uuid("wohnung_id"),
-    art: zaehlerArt("art").notNull(),
+    // Nullable: imported meters whose kind does not map to an enum value wait here until an admin sets it.
+    art: zaehlerArt("art"),
     bauart: zaehlerBauart("bauart"),
     zaehlernummerAlt: text("zaehlernummer_alt"),
     zaehlernummerD4d: text("zaehlernummer_d4d"),
@@ -77,10 +78,10 @@ export const stromvertrag = pgTable(
     wohnungId: uuid("wohnung_id")
       .notNull()
       .references(() => wohnung.id, { onDelete: "restrict" }),
-    vorname: text("vorname").notNull(),
-    nachname: text("nachname").notNull(),
+    vorname: text("vorname"),
+    nachname: text("nachname"),
     rechnungsadresse: text("rechnungsadresse"),
-    serviceModell: serviceModell("service_modell").notNull().default("standard"),
+    serviceModell: serviceModell("service_modell").default("standard"),
     startdatum: date("startdatum"),
     enddatum: date("enddatum"),
     grundgebuehr: numeric("grundgebuehr", { precision: 8, scale: 2, mode: "number" }),
@@ -121,19 +122,20 @@ export const abrechnung = pgTable(
     zeitraumBis: date("zeitraum_bis").notNull(),
     anfangszaehlerstand: numeric("anfangszaehlerstand", { precision: 12, scale: 3, mode: "number" }).notNull(),
     endzaehlerstand: numeric("endzaehlerstand", { precision: 12, scale: 3, mode: "number" }).notNull(),
-    verbrauchGesamtKwh: numeric("verbrauch_gesamt_kwh", { precision: 12, scale: 3, mode: "number" }).notNull(),
+    // The derived values may be missing in imported invoices; the checks below still hold whenever they are set.
+    verbrauchGesamtKwh: numeric("verbrauch_gesamt_kwh", { precision: 12, scale: 3, mode: "number" }),
     verbrauchHochgerechnetKwh: numeric("verbrauch_hochgerechnet_kwh", { precision: 12, scale: 3, mode: "number" }).notNull(),
-    pvAnteilKwh: numeric("pv_anteil_kwh", { precision: 12, scale: 3, mode: "number" }).notNull(),
-    netzanteilKwh: numeric("netzanteil_kwh", { precision: 12, scale: 3, mode: "number" }).notNull(),
-    autarkieQuote: numeric("autarkie_quote", { precision: 5, scale: 2, mode: "number" }).notNull(),
+    pvAnteilKwh: numeric("pv_anteil_kwh", { precision: 12, scale: 3, mode: "number" }),
+    netzanteilKwh: numeric("netzanteil_kwh", { precision: 12, scale: 3, mode: "number" }),
+    autarkieQuote: numeric("autarkie_quote", { precision: 5, scale: 2, mode: "number" }),
     gutschriftNachzahlung: numeric("gutschrift_nachzahlung", { precision: 10, scale: 2, mode: "number" }).notNull(),
-    neuerAbschlag: numeric("neuer_abschlag", { precision: 8, scale: 2, mode: "number" }).notNull(),
+    neuerAbschlag: numeric("neuer_abschlag", { precision: 8, scale: 2, mode: "number" }),
     createdAt: createdAt(),
   },
   (t) => [
     index("abrechnung_stromvertrag_id_idx").on(t.stromvertragId),
-    // AR-YYYY-XXX-ZZZZ-NNN: year, first 3 letters of the Projekt, last 4 digits of the meter number, correction sequence.
-    check("abrechnung_nummer_format", sql`${t.abrechnungsnummer} ~ '^AR-[0-9]{4}-[A-Za-z]{3}-[0-9]{4}-[0-9]{3}$'`),
+    // AR-YYYY-XXX-ZZZZ-NNN: year, first 3 letters of the Projekt (umlauts included), last 4 digits of the meter number, correction sequence.
+    check("abrechnung_nummer_format", sql`${t.abrechnungsnummer} ~ '^AR-[0-9]{4}-[A-Za-zÄÖÜäöü]{3}-[0-9]{4}-[0-9]{3}$'`),
     check("abrechnung_zeitraum", sql`${t.zeitraumBis} > ${t.zeitraumVon}`),
     check("abrechnung_zaehlerstaende", sql`${t.anfangszaehlerstand} >= 0 AND ${t.endzaehlerstand} >= ${t.anfangszaehlerstand}`),
     check("abrechnung_verbrauch_gesamt", sql`${t.verbrauchGesamtKwh} = ${t.endzaehlerstand} - ${t.anfangszaehlerstand}`),

@@ -5,8 +5,11 @@
 SELECT t.fails('kunde: blank vorname', $q$INSERT INTO kunde (vorname, nachname, email) VALUES (' ', 'X', 'a@example.test')$q$, 'kunde_name_not_blank');
 SELECT t.fails('kunde: email without @', $q$INSERT INTO kunde (vorname, nachname, email) VALUES ('A', 'B', 'not-an-email')$q$, 'kunde_email_shape');
 SELECT t.fails('kunde: email unique ignoring case', $q$INSERT INTO kunde (vorname, nachname, email) VALUES ('A', 'B', 'ANNA.MUSTER@example.test')$q$, 'kunde_email_lower_key');
-SELECT t.fails('kunde: half-filled billing address', $q$INSERT INTO kunde (vorname, nachname, email, rechnungs_strasse) VALUES ('A', 'B', 'h@example.test', 'Weg')$q$, 'kunde_rechnungsadresse_complete');
-SELECT t.fails('kunde: 4 digit PLZ', $q$INSERT INTO kunde (vorname, nachname, email, rechnungs_strasse, rechnungs_hausnummer, rechnungs_plz, rechnungs_ort) VALUES ('A', 'B', 'p@example.test', 'Weg', '1', '8033', 'Ort')$q$, 'kunde_rechnungsadresse_complete');
+SELECT t.ok('kunde: partial billing address is accepted (filled in later)', $q$INSERT INTO kunde (vorname, nachname, email, rechnungs_strasse) VALUES ('A', 'B', 'h@example.test', 'Weg')$q$);
+SELECT t.fails('kunde: blank billing street', $q$INSERT INTO kunde (vorname, nachname, email, rechnungs_strasse) VALUES ('A', 'B', 'h2@example.test', ' ')$q$, 'kunde_rechnungsadresse_valid');
+SELECT t.fails('kunde: 4 digit PLZ', $q$INSERT INTO kunde (vorname, nachname, email, rechnungs_strasse, rechnungs_hausnummer, rechnungs_plz, rechnungs_ort) VALUES ('A', 'B', 'p@example.test', 'Weg', '1', '8033', 'Ort')$q$, 'kunde_rechnungsadresse_valid');
+SELECT t.ok('kunde: missing name and email are accepted (filled in later)', $q$INSERT INTO kunde (nachname) VALUES (NULL), (NULL)$q$);
+SELECT t.fails('kunde: blank nachname next to a missing vorname', $q$INSERT INTO kunde (nachname) VALUES (' ')$q$, 'kunde_name_not_blank');
 SELECT t.fails('kunde: USt-pflichtig without USt-ID', $q$INSERT INTO kunde (vorname, nachname, email, umsatzsteuerpflichtig) VALUES ('A', 'B', 'u1@example.test', true)$q$, 'kunde_ust_id_when_pflichtig');
 SELECT t.fails('kunde: USt-pflichtig with malformed USt-ID', $q$INSERT INTO kunde (vorname, nachname, email, umsatzsteuerpflichtig, ust_id) VALUES ('A', 'B', 'u2@example.test', true, 'DE12345')$q$, 'kunde_ust_id_when_pflichtig');
 SELECT t.ok('kunde: USt-ID with spaces is accepted', $q$INSERT INTO kunde (vorname, nachname, email, umsatzsteuerpflichtig, ust_id) VALUES ('A', 'B', 'u3@example.test', true, 'DE 123 456 789')$q$);
@@ -36,7 +39,9 @@ SELECT t.fails('projekt: negative Grundgebühr', $q$UPDATE projekt SET grundgebu
 SELECT t.fails('projekt: negative Abschlag', $q$UPDATE projekt SET abschlag_default = -5 WHERE id = t.u('c1')$q$, 'projekt_abschlag_nonneg');
 SELECT t.fails('projekt: kunde_notiz over 2000 chars', $q$UPDATE projekt SET kunde_notiz = repeat('x', 2001) WHERE id = t.u('c1')$q$, 'projekt_kunde_notiz_length');
 SELECT t.ok('projekt: kunde_notiz at exactly 2000 chars', $q$UPDATE projekt SET kunde_notiz = repeat('x', 2000) WHERE id = t.u('c1')$q$);
-SELECT t.fails('projekt: half-filled object address', $q$UPDATE projekt SET objekt_plz = NULL WHERE id = t.u('c1')$q$, 'projekt_objektadresse_complete');
+SELECT t.ok('projekt: missing PLZ is accepted (filled in later)', $q$UPDATE projekt SET objekt_plz = NULL WHERE id = t.u('c1')$q$);
+SELECT t.fails('projekt: blank object town', $q$UPDATE projekt SET objekt_ort = ' ' WHERE id = t.u('c1')$q$, 'projekt_objektadresse_valid');
+SELECT t.ok('projekt: unknown Vertragsstatus, service_modell and signature are accepted', $q$UPDATE projekt SET vertragsstatus = NULL, service_modell = NULL, unterschrift_auftrag = NULL WHERE id = t.u('c1')$q$);
 SELECT t.fails('projekt: unknown Vertragsstatus', $q$UPDATE projekt SET vertragsstatus = 'fertig' WHERE id = t.u('c1')$q$, 'invalid input value for enum');
 SELECT t.fails('projekt: needs a kunde', $q$INSERT INTO projekt (kunde_id) VALUES (t.u('99'))$q$, 'projekt_kunde_id_kunde_id_fk');
 SELECT t.fails('projekt: kunde with projects cannot be deleted', $q$DELETE FROM kunde WHERE id = t.u('b2')$q$, 'projekt_kunde_id_kunde_id_fk');
@@ -64,6 +69,8 @@ SELECT t.fails('zaehler: duplicate MeLo', $q$INSERT INTO zaehler (projekt_id, ar
 SELECT t.fails('zaehler: MeLo of wrong length', $q$INSERT INTO zaehler (projekt_id, art, melo) VALUES (t.u('c2'), 'waermepumpe', 'DE123')$q$, 'zaehler_melo_format');
 SELECT t.fails('zaehler: MaLo with letters', $q$INSERT INTO zaehler (projekt_id, art, malo) VALUES (t.u('c2'), 'waermepumpe', '1234567890A')$q$, 'zaehler_malo_format');
 SELECT t.fails('zaehler: blank number', $q$INSERT INTO zaehler (projekt_id, art, zaehlernummer_d4d) VALUES (t.u('c2'), 'waermepumpe', ' ')$q$, 'zaehler_nummern_not_blank');
+SELECT t.ok('zaehler: unknown art is accepted, with or without Wohnung', $q$INSERT INTO zaehler (projekt_id, art) VALUES (t.u('c2'), NULL);
+   INSERT INTO zaehler (projekt_id, wohnung_id, art) VALUES (t.u('c2'), t.u('d3'), NULL)$q$);
 SELECT t.fails('zaehler: Wohnung with meters cannot be deleted', $q$DELETE FROM wohnung WHERE id = t.u('d5')$q$, 'zaehler_wohnung_same_projekt_fk');
 
 -- stromvertrag -----------------------------------------------------------
@@ -73,6 +80,7 @@ SELECT t.fails('stromvertrag: end without start', $q$UPDATE stromvertrag SET end
 SELECT t.fails('stromvertrag: price in ct instead of EUR', $q$UPDATE stromvertrag SET pv_arbeitspreis = 27 WHERE id = t.u('e1')$q$, 'stromvertrag_arbeitspreise_eur_per_kwh');
 SELECT t.fails('stromvertrag: negative Abschlag', $q$UPDATE stromvertrag SET monatlicher_abschlag = -1 WHERE id = t.u('e1')$q$, 'stromvertrag_abschlag_nonneg');
 SELECT t.fails('stromvertrag: blank name', $q$UPDATE stromvertrag SET nachname = '' WHERE id = t.u('e1')$q$, 'stromvertrag_name_not_blank');
+SELECT t.ok('stromvertrag: missing first name is accepted (filled in later)', $q$UPDATE stromvertrag SET vorname = NULL WHERE id = t.u('e1')$q$);
 SELECT t.ok('stromvertrag: closing a contract and starting the next the day after', $q$
   UPDATE stromvertrag SET enddatum = '2027-06-30' WHERE id = t.u('e1');
   INSERT INTO stromvertrag (wohnung_id, vorname, nachname, startdatum) VALUES (t.u('d3'), 'Nachfolger', 'Mieter', '2027-07-01')$q$);
@@ -102,4 +110,6 @@ SELECT t.fails('abrechnung: negative start reading', $q$INSERT INTO abrechnung (
 SELECT t.fails('abrechnung: total is not end minus start', $q$INSERT INTO abrechnung (stromvertrag_id, abrechnungsnummer, zeitraum_von, zeitraum_bis, anfangszaehlerstand, endzaehlerstand, verbrauch_gesamt_kwh, verbrauch_hochgerechnet_kwh, pv_anteil_kwh, netzanteil_kwh, autarkie_quote, gutschrift_nachzahlung, neuer_abschlag) VALUES (t.u('e1'), 'AR-2028-BEI-6001-005', '2027-12-01', '2028-11-30', 3400, 5400, 1999, 2000, 900, 1099, 45, 10, 60)$q$, 'abrechnung_verbrauch_gesamt');
 SELECT t.fails('abrechnung: PV plus grid is not the total', $q$INSERT INTO abrechnung (stromvertrag_id, abrechnungsnummer, zeitraum_von, zeitraum_bis, anfangszaehlerstand, endzaehlerstand, verbrauch_gesamt_kwh, verbrauch_hochgerechnet_kwh, pv_anteil_kwh, netzanteil_kwh, autarkie_quote, gutschrift_nachzahlung, neuer_abschlag) VALUES (t.u('e1'), 'AR-2028-BEI-6001-006', '2027-12-01', '2028-11-30', 3400, 5400, 2000, 2000, 1000, 1100, 45, 10, 60)$q$, 'abrechnung_anteile');
 SELECT t.fails('abrechnung: autarkie above 100', $q$INSERT INTO abrechnung (stromvertrag_id, abrechnungsnummer, zeitraum_von, zeitraum_bis, anfangszaehlerstand, endzaehlerstand, verbrauch_gesamt_kwh, verbrauch_hochgerechnet_kwh, pv_anteil_kwh, netzanteil_kwh, autarkie_quote, gutschrift_nachzahlung, neuer_abschlag) VALUES (t.u('e1'), 'AR-2028-BEI-6001-007', '2027-12-01', '2028-11-30', 3400, 5400, 2000, 2000, 900, 1100, 100.5, 10, 60)$q$, 'abrechnung_autarkie_prozent');
+SELECT t.ok('abrechnung: umlaut in the Projekt part of the number', $q$INSERT INTO abrechnung (stromvertrag_id, abrechnungsnummer, zeitraum_von, zeitraum_bis, anfangszaehlerstand, endzaehlerstand, verbrauch_gesamt_kwh, verbrauch_hochgerechnet_kwh, pv_anteil_kwh, netzanteil_kwh, autarkie_quote, gutschrift_nachzahlung, neuer_abschlag) VALUES (t.u('e1'), 'AR-2028-ÖKO-6001-001', '2027-12-01', '2028-11-30', 3400, 5400, 2000, 2000, 900, 1100, 45, 10, 60)$q$);
+SELECT t.ok('abrechnung: missing derived values are accepted (filled in later)', $q$INSERT INTO abrechnung (stromvertrag_id, abrechnungsnummer, zeitraum_von, zeitraum_bis, anfangszaehlerstand, endzaehlerstand, verbrauch_hochgerechnet_kwh, gutschrift_nachzahlung) VALUES (t.u('e1'), 'AR-2028-BEI-6001-008', '2027-12-01', '2028-11-30', 3400, 5400, 2000, 10)$q$);
 SELECT t.fails('abrechnung: contract with invoices cannot be deleted', $q$DELETE FROM stromvertrag WHERE id = t.u('e1')$q$, 'violates foreign key');
