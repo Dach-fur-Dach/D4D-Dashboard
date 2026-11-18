@@ -1,8 +1,8 @@
 import type { Role } from "@d4d/shared";
 
 /**
- * MOCK PHASE: the session is a plain, readable cookie so middleware and server layouts can
- * already enforce role routing. Replace with the Better Auth httpOnly session cookie when the API lands.
+ * A plain, readable cookie that only drives page routing in middleware and server layouts. It grants no data access:
+ * the API checks the Supabase token and the role in `profile` on every request. To be replaced before production.
  * `mfa` means "this session satisfies the 2FA policy" (always true for kunde, TOTP-verified for admin).
  */
 export const SESSION_COOKIE = "d4d_mock_session";

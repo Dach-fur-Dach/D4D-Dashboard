@@ -40,7 +40,11 @@ Planned, not added yet (each needs approval when its feature is built): `ioredis
 
 ## apps/web
 
-Not covered yet. List the web dependencies here when the web app is next touched.
+Only the package added with the Supabase sign-in is listed so far; the older web packages still need their rows.
+
+| Package | Kind | Why | Not used instead |
+|---|---|---|---|
+| `@supabase/supabase-js` | runtime | Supabase sign-in in the browser: password, session refresh, TOTP enrollment and verification (approved 2026-11-18). Pinned to 2.118.0, a release older than two weeks when added | Calling Supabase Auth's REST API by hand: session refresh and MFA would be re-implemented |
 
 ## Checking
 

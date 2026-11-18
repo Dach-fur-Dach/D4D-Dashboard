@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { boolean, check, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { authUsers } from "./auth";
-import { addressComplete, createdAt, id, updatedAt } from "./columns";
+import { addressPartsValid, createdAt, id, updatedAt } from "./columns";
 import { userRole } from "./enums";
 
 /** One row per login. The role lives here, never in user-editable Supabase metadata. */
@@ -25,10 +25,11 @@ export const kunde = pgTable(
     userId: uuid("user_id")
       .unique()
       .references(() => profile.userId, { onDelete: "set null" }),
-    vorname: text("vorname").notNull(),
-    nachname: text("nachname").notNull(),
+    // Name and email may be missing after the sheet import. A Kunde without email cannot link a login until an admin adds it.
+    vorname: text("vorname"),
+    nachname: text("nachname"),
     firma: text("firma"),
-    email: text("email").notNull(),
+    email: text("email"),
     telefon: text("telefon"),
     rechnungsStrasse: text("rechnungs_strasse"),
     rechnungsHausnummer: text("rechnungs_hausnummer"),
@@ -44,8 +45,8 @@ export const kunde = pgTable(
     check("kunde_name_not_blank", sql`btrim(${t.vorname}) <> '' AND btrim(${t.nachname}) <> ''`),
     check("kunde_email_shape", sql`${t.email} ~ '^[^@\\s]+@[^@\\s]+$'`),
     check(
-      "kunde_rechnungsadresse_complete",
-      addressComplete("rechnungs_strasse", "rechnungs_hausnummer", "rechnungs_plz", "rechnungs_ort"),
+      "kunde_rechnungsadresse_valid",
+      addressPartsValid("rechnungs_strasse", "rechnungs_hausnummer", "rechnungs_plz", "rechnungs_ort"),
     ),
     check(
       "kunde_ust_id_when_pflichtig",

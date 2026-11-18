@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 
 export function ProjectHero({ projekt, cta = true }: { projekt: Projekt | KundeProjekt; cta?: boolean }) {
   const o = projekt.basisdaten.objektadresse;
-  const idx = VERTRAGSSTATUS.indexOf(projekt.vertragsstatus);
+  const idx = projekt.vertragsstatus ? VERTRAGSSTATUS.indexOf(projekt.vertragsstatus) : -1;
   const address = [`${o.strasse} ${o.hausnummer}`.trim(), `${o.plz} ${o.ort}`.trim()].filter(Boolean).join(", ");
 
   return (

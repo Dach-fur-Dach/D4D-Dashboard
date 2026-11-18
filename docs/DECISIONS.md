@@ -18,6 +18,32 @@ Every entry here should trace back to a GitHub issue labeled `needs-decision` wh
 
 ---
 
+## Supabase sign-in wired into the web app, admin overview loads in one request
+- **Date:** 2026-11-18
+- **Status:** Decided
+- **Issue:** None (decided directly with the human)
+- **Context:** After the import, the human wanted to sign in locally against the hosted Supabase data before deploying for the team. The web app only had demo logins, and the admin overview made about 395 API calls per load (five per Projekt), several seconds against Supabase at ~34 ms per database round trip.
+- **Decision:**
+  - The web app signs in through Supabase (email and password) with `@supabase/supabase-js` when `NEXT_PUBLIC_SUPABASE_URL` and the publishable key are set. Admins set up TOTP on first sign-in (QR code) and enter a code afterwards; the API keeps requiring aal2 for admins. A landlord's first sign-in links the account through `POST /api/konto/verknuepfen`. Without a Supabase URL the local demo logins remain. Google sign-in and invitations stay unbuilt.
+  - The API verifies Supabase tokens with the project's JWKS (ES256). Demo logins are off whenever the API points at Supabase.
+  - `GET /api/admin/uebersicht` returns all rows the admin overview needs in one response (five queries). The web builds the list with the same mapping as the detail page.
+  - Vertragsstatus, Kunde name and email and Zähler art are nullable in the web types. A missing Vertragsstatus shows as not set and keeps the portal locked. The "Weitere Zähler" form only shows and only deletes meters with a known art.
+- **Consequences:** Every admin needs a Supabase account with password and TOTP. Caching the role lookup and moving the API next to the database (Supabase is in eu-west-1) are open performance options for the deployment.
+
+## Real data import from the schema sheet, gaps allowed as NULL
+- **Date:** 2026-11-18
+- **Status:** Decided
+- **Issue:** None (decided directly with the human, in a question round)
+- **Context:** The human wants the data of the Google Sheet "D4D Portal DB Schema" in Supabase. The sheet holds real landlord and tenant data, many empty fields, enum values in free text, and most buildings twice (main tabs and `ZF_` tabs, with different flat labels).
+- **Decision:**
+  - Real customer data is imported. This supersedes "seeded synthetic data only" of the "Prototype scope" entry (2026-11-09) for this import. The data and generated SQL stay outside the repository.
+  - Missing values stay NULL and are fixed later from the dashboard. Migration `0002_relax_for_import` makes the columns listed in `docs/DATABASE.md` Section 2 nullable and replaces the all-or-nothing address rule with per-part checks. Format checks still apply to set values. Invoice numbers may contain umlauts.
+  - Supabase generates all ids. The sheet ids only link rows during the import.
+  - Repeated rows are imported once: same object address (street spelling normalized, town ignored), the owners of those buildings, same flat label, reviewed flat pairs, same D4D meter number, identical rows, one Unterzähler per flat. Main tabs win, the `ZF_` row only fills empty fields; every lost value is reported. Repeated rows are marked red in the sheet.
+  - Flat pairs are proposed by a heuristic and reviewed by the human. Pairs by flat number alone are accepted. Flats without a partner are imported separately and cleaned up in the dashboard.
+  - The import is a SQL script run once in the Supabase SQL Editor. It refuses to run on an outdated schema or a non-empty `kunde` table.
+- **Consequences:** Some buildings show flats twice until they are cleaned up in the dashboard. `abrechnung` has no edit route, so its gaps cannot be fixed in the dashboard yet. The web http client does not handle the new NULLs yet. Unmapped free text (meter kinds like Garten or Ladestation, device names in `bauart`, operator names in `messstellenbetreiber`) is lost from the database and only kept in the sheet and the import report.
+
 ## Final database design: 8 tables, login linked by verified email
 - **Date:** 2026-11-17
 - **Status:** Decided

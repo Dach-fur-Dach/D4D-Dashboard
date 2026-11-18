@@ -6,6 +6,7 @@ Earlier entries from the pre-monorepo Portal repository are not carried over. Th
 
 | Date | Entry | Human | Agent | Status | Review needed |
 |---|---|---|---|---|---|
+| 2026-11-18 | [sheet-import](ai-docs/2026-11-18_1530_sheet-import.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: relaxed schema (0002), real customer data, Supabase sign-in and TOTP (auth), new dependency supabase-js, account linking via auth.users |
 | 2026-11-17 | [agent-skills-docs](ai-docs/2026-11-17_1515_agent-skills-docs.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: stale uncommitted draft left in the main checkout |
 | 2026-11-17 | [final-schema-8-tables](ai-docs/2026-11-17_1400_final-schema-8-tables.md) | P1a6 | Claude Code (Sonnet 5.5) | Partially done | Yes: email-based account linking (auth); hardening migration; mock UI still shows invitations |
 | 2026-11-17 | [web-http-api-client](ai-docs/2026-11-17_1130_web-http-api-client.md) | P1a6 | Claude Code (Opus 5.5) | Partially done | Yes: saveMieter, token cookie; not checked in a browser |

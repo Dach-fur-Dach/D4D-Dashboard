@@ -3,12 +3,13 @@ import type { Principal } from "../auth/principal";
 import type { TokenClaims } from "../auth/token";
 import type { Db } from "../db/client";
 import { kunde, profile, projekt } from "../db/schema";
+import { authUsers } from "../db/schema/auth";
 import { conflict, forbidden, notFound } from "../http/errors";
 import { changedFields } from "../validation/fields";
 import type { KundeCreateInput, KundeUpdateInput } from "../validation/inputs";
 import { writeAudit } from "./audit";
 
-const { userId: _userId, ...kundeColumns } = getTableColumns(kunde);
+export const { userId: _userId, ...kundeColumns } = getTableColumns(kunde);
 
 /** Whether the landlord has a login yet. Derived, never stored. "keine_einladung" keeps the name the web contract already uses. */
 export const kontoStatus = sql<"aktiv" | "keine_einladung">`case when ${kunde.userId} is not null then 'aktiv' else 'keine_einladung' end`;
@@ -48,21 +49,26 @@ export function updateKunde(db: Db, actor: Principal, kundeId: string, input: Ku
 }
 
 /**
- * First sign-in of a landlord: links the Supabase user to the Kunde whose email matches the token's email, once.
- * The token email is trusted only when Supabase marks it verified (user_metadata.email_verified).
+ * First sign-in of a landlord: links the Supabase user to the Kunde whose email matches the user's confirmed email, once.
+ * Email and confirmation are read from auth.users, never from the token: user_metadata is writable by the user.
  * An unknown email and an already linked Kunde look the same, so addresses cannot be probed.
  */
 export function linkKundeByEmail(db: Db, claims: TokenClaims) {
   return db.transaction(async (tx) => {
-    // Fails closed: an unconfirmed email must never claim a Kunde, whatever the Supabase dashboard settings are.
-    if (!claims.email || !claims.emailVerified) throw forbidden();
+    // Fails closed: an unconfirmed email never claims a Kunde, whatever the Supabase dashboard settings are.
+    const [user] = await tx
+      .select({ email: authUsers.email, confirmedAt: authUsers.emailConfirmedAt })
+      .from(authUsers)
+      .where(eq(authUsers.id, claims.userId));
+    const email = user?.confirmedAt && user.email ? user.email.toLowerCase() : null;
+    if (!email) throw forbidden();
     const [existing] = await tx.select({ userId: profile.userId }).from(profile).where(eq(profile.userId, claims.userId));
     if (existing) throw conflict("bereits_registriert");
 
     const [target] = await tx
       .select({ id: kunde.id })
       .from(kunde)
-      .where(and(sql`lower(${kunde.email}) = ${claims.email}`, isNull(kunde.userId)))
+      .where(and(sql`lower(${kunde.email}) = ${email}`, isNull(kunde.userId)))
       .for("update");
     if (!target) throw notFound();
 

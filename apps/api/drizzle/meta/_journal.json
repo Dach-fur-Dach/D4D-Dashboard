@@ -15,6 +15,13 @@
       "when": 1794922935187,
       "tag": "0001_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795010836444,
+      "tag": "0002_relax_for_import",
+      "breakpoints": true
     }
   ]
 }

@@ -13,15 +13,19 @@ import { useToast } from "@/components/ui/toast";
 export function TwoFactorView({ mfa }: { mfa: boolean }) {
   const router = useRouter();
   const toast = useToast();
-  const [secret, setSecret] = useState<string>();
+  const [enrollment, setEnrollment] = useState<{ secret: string; qrCode?: string }>();
+  const mockMode = process.env.NEXT_PUBLIC_API_MODE !== "http";
   const [code, setCode] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
 
   async function start() {
+    setError(undefined);
     setBusy(true);
     try {
-      setSecret((await api.session.enrollTotp()).secret);
+      setEnrollment(await api.session.enrollTotp());
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Die Einrichtung konnte nicht gestartet werden.");
     } finally {
       setBusy(false);
     }
@@ -64,18 +68,25 @@ export function TwoFactorView({ mfa }: { mfa: boolean }) {
 
         {!mfa && (
           <section className="glass-inner space-y-5 rounded-lg p-6">
-            {!secret ? (
-              <Button onClick={start} loading={busy}>
-                Einrichtung starten
-              </Button>
+            {!enrollment ? (
+              <div className="space-y-3">
+                <Button onClick={start} loading={busy}>
+                  Einrichtung starten
+                </Button>
+                {error && <p role="alert" className="text-[14px] leading-5 text-danger">{error}</p>}
+              </div>
             ) : (
               <form onSubmit={confirm} noValidate className="space-y-5">
                 <ol className="list-decimal space-y-2 pl-5 text-[15px] leading-6">
                   <li>Öffnen Sie Ihre Authenticator-App und fügen Sie ein neues Konto hinzu.</li>
                   <li>
-                    Geben Sie diesen Einrichtungsschlüssel ein:
+                    {enrollment.qrCode ? "Scannen Sie diesen QR-Code oder geben Sie den Schlüssel ein:" : "Geben Sie diesen Einrichtungsschlüssel ein:"}
+                    {enrollment.qrCode && (
+                      // A data URL from Supabase, so next/image adds nothing here.
+                      <img src={enrollment.qrCode} alt="QR-Code für die Authenticator-App" className="mt-2 size-44 rounded-sm bg-white p-2" />
+                    )}
                     <code className="mt-2 block rounded-sm bg-white/70 px-3 py-2 text-[16px] font-semibold tracking-[0.12em] select-all">
-                      {secret.match(/.{1,4}/g)?.join(" ")}
+                      {enrollment.secret.match(/.{1,4}/g)?.join(" ")}
                     </code>
                   </li>
                   <li>Tragen Sie den sechsstelligen Code aus der App ein.</li>
@@ -89,7 +100,7 @@ export function TwoFactorView({ mfa }: { mfa: boolean }) {
                   autoComplete="one-time-code"
                   placeholder="123456"
                   error={error}
-                  hint="Demo: jeder sechsstellige Code wird akzeptiert. Einen QR-Code gibt es erst mit dem echten Backend."
+                  hint={mockMode ? "Demo: jeder sechsstellige Code wird akzeptiert." : undefined}
                 />
                 <Button type="submit" loading={busy}>
                   Bestätigen und aktivieren

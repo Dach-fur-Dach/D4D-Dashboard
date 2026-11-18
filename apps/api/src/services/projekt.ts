@@ -25,6 +25,14 @@ const summaryColumns = {
   ...counts,
 };
 
+/** The landlord next to each Projekt row, for admin lists. The query must join kunde. */
+export const kundeSummaryColumns = {
+  // concat_ws skips NULL parts; imported Kunden may lack a first or last name.
+  kundeName: sql<string | null>`coalesce(${kunde.firma}, nullif(concat_ws(' ', ${kunde.vorname}, ${kunde.nachname}), ''))`,
+  kundeEmail: kunde.email,
+  konto: kontoStatus,
+};
+
 export function listProjekteOfKunde(db: Db, kundeId: string) {
   return db.select(summaryColumns).from(projekt).where(eq(projekt.kundeId, kundeId)).orderBy(asc(projekt.createdAt));
 }
@@ -34,9 +42,7 @@ export function listAllProjekte(db: Db) {
     .select({
       ...summaryColumns,
       kundeId: kunde.id,
-      kundeName: sql<string>`coalesce(${kunde.firma}, ${kunde.vorname} || ' ' || ${kunde.nachname})`,
-      kundeEmail: kunde.email,
-      konto: kontoStatus,
+      ...kundeSummaryColumns,
     })
     .from(projekt)
     .innerJoin(kunde, eq(kunde.id, projekt.kundeId))

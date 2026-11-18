@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { boolean, check, date, index, numeric, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
-import { addressComplete, createdAt, id, MAX_EUR_PER_KWH, updatedAt } from "./columns";
+import { addressPartsValid, createdAt, id, MAX_EUR_PER_KWH, updatedAt } from "./columns";
 import { messstellenbetreiberArt, serviceModell, strompreismodell, vertragsstatus } from "./enums";
 import { kunde } from "./kunde";
 
@@ -17,9 +17,10 @@ export const projekt = pgTable(
     objektHausnummer: text("objekt_hausnummer"),
     objektPlz: text("objekt_plz"),
     objektOrt: text("objekt_ort"),
-    vertragsstatus: vertragsstatus("vertragsstatus").notNull().default("beauftragung"),
+    // Nullable so an import can mark these as unknown; the defaults still apply to Projekte created through the API.
+    vertragsstatus: vertragsstatus("vertragsstatus").default("beauftragung"),
     strompreismodell: strompreismodell("strompreismodell"),
-    serviceModell: serviceModell("service_modell").notNull().default("standard"),
+    serviceModell: serviceModell("service_modell").default("standard"),
     grundgebuehrDefault: numeric("grundgebuehr_default", { precision: 8, scale: 2, mode: "number" }),
     pvArbeitspreisDefault: numeric("pv_arbeitspreis_default", { precision: 8, scale: 5, mode: "number" }),
     reststrompreisDefault: numeric("reststrompreis_default", { precision: 8, scale: 5, mode: "number" }),
@@ -28,7 +29,7 @@ export const projekt = pgTable(
     reststromAnbieter: text("reststrom_anbieter"),
     reststromTarif: text("reststrom_tarif"),
     startdatum: date("startdatum"),
-    unterschriftAuftrag: boolean("unterschrift_auftrag").notNull().default(false),
+    unterschriftAuftrag: boolean("unterschrift_auftrag").default(false),
     netzbetreiber: text("netzbetreiber"),
     messstellenbetreiber: messstellenbetreiberArt("messstellenbetreiber"),
     gatewayTyp: text("gateway_typ"),
@@ -40,7 +41,7 @@ export const projekt = pgTable(
   (t) => [
     index("projekt_kunde_id_idx").on(t.kundeId),
     unique("projekt_id_kunde_id_key").on(t.id, t.kundeId),
-    check("projekt_objektadresse_complete", addressComplete("objekt_strasse", "objekt_hausnummer", "objekt_plz", "objekt_ort")),
+    check("projekt_objektadresse_valid", addressPartsValid("objekt_strasse", "objekt_hausnummer", "objekt_plz", "objekt_ort")),
     check("projekt_grundgebuehr_nonneg", sql`${t.grundgebuehrDefault} >= 0`),
     check("projekt_abschlag_nonneg", sql`${t.abschlagDefault} >= 0`),
     check(

@@ -27,7 +27,9 @@ fi
 
 if grep -qE '^ai-docs/2' <<<"$changed"; then
   echo "== AI trailer"
-  git log --format=%B "$base..$head" | grep -qE '^Co-Authored-By: [A-Za-z0-9-]+$' \
+  # Read first: with pipefail, grep -q exiting early makes git log fail with SIGPIPE (141) and the check fail falsely.
+  messages=$(git log --format=%B "$base..$head")
+  grep -qE '^Co-Authored-By: [A-Za-z0-9-]+$' <<<"$messages" \
     || { echo "ai-docs entry present but no commit has the 'Co-Authored-By: <GitHub username>' trailer" >&2; fail=1; }
 fi
 exit $fail

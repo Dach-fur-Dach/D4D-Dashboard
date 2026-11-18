@@ -8,3 +8,7 @@ dist
 .claude/.state/
 .DS_Store
 .expo/
+
+# Sheet import data and generated SQL hold real customer data
+*.csv
+import.sql

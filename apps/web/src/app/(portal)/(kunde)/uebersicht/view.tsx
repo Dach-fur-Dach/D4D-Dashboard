@@ -20,7 +20,7 @@ type StepState = "done" | "current" | "upcoming";
 export function UebersichtView() {
   const { activeId } = useActiveProjekt();
   const { data, error, loading, reload } = useAsync(() => api.projekte.mine(activeId), [activeId]);
-  const status: Vertragsstatus | undefined = data?.vertragsstatus;
+  const status: Vertragsstatus | undefined = data?.vertragsstatus ?? undefined;
   const [selected, setSelected] = useState<Vertragsstatus>();
   const [stepsOpen, setStepsOpen] = useState(false);
 

@@ -14,13 +14,11 @@ export const PLZ_PATTERN = "^[0-9]{5}$";
 export const MAX_EUR_PER_KWH = 2;
 
 /**
- * Address columns are all set or all null, so a half-filled address cannot be stored.
- * coalesce: a NULL plz makes the regex NULL, and a NULL check result would pass.
+ * Each address part may be missing on its own (imported data is filled in later from the dashboard, decided 2026-11-18),
+ * but a part that is set must not be blank and a set PLZ must have five digits.
  */
-export const addressComplete = (strasse: string, hausnummer: string, plz: string, ort: string) =>
+export const addressPartsValid = (strasse: string, hausnummer: string, plz: string, ort: string) =>
   sql.raw(
-    `(${strasse} IS NULL AND ${hausnummer} IS NULL AND ${plz} IS NULL AND ${ort} IS NULL) OR ` +
-      `(${strasse} IS NOT NULL AND ${hausnummer} IS NOT NULL AND ${ort} IS NOT NULL ` +
-      `AND coalesce(${plz} ~ '${PLZ_PATTERN}', false) ` +
-      `AND btrim(${strasse}) <> '' AND btrim(${hausnummer}) <> '' AND btrim(${ort}) <> '')`,
+    `(${strasse} IS NULL OR btrim(${strasse}) <> '') AND (${hausnummer} IS NULL OR btrim(${hausnummer}) <> '') ` +
+      `AND (${ort} IS NULL OR btrim(${ort}) <> '') AND (${plz} IS NULL OR ${plz} ~ '${PLZ_PATTERN}')`,
   );

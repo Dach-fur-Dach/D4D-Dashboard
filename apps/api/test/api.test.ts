@@ -109,6 +109,26 @@ describe("admin access", () => {
     assert.equal(res.body.length, 4);
     assert.ok(res.body.some((p: { konto: string }) => p.konto === "keine_einladung"));
   });
+
+  test("the overview bundle is admin only", async () => {
+    assert.equal((await call("GET", "/admin/uebersicht", mueller)).status, 403);
+    const noMfa = await token(DEMO_PERSONAS.admin.userId, DEMO_PERSONAS.admin.email, false);
+    assert.deepEqual((await call("GET", "/admin/uebersicht", noMfa)).body.error, "mfa_required");
+  });
+
+  test("the overview bundle holds every Projekt with its rows and no login ids", async () => {
+    const res = await call("GET", "/admin/uebersicht", admin);
+    assert.equal(res.status, 200);
+    const perProjekt = (await call("GET", "/admin/projekte", admin)).body as { id: string; wohnungCount: number; zaehlerCount: number }[];
+    assert.equal(res.body.projekte.length, perProjekt.length);
+    for (const p of perProjekt) {
+      assert.equal(res.body.wohnungen.filter((w: { projektId: string }) => w.projektId === p.id).length, p.wohnungCount);
+      assert.equal(res.body.zaehler.filter((z: { projektId: string }) => z.projektId === p.id).length, p.zaehlerCount);
+    }
+    assert.ok(res.body.projekte.every((p: { kundeName: unknown; konto: unknown }) => p.kundeName !== undefined && p.konto !== undefined));
+    assert.ok(res.body.kunden.every((k: object) => !("userId" in k)));
+    assert.ok(res.body.stromvertraege.length > 0);
+  });
 });
 
 describe("ownership", () => {
@@ -202,12 +222,12 @@ describe("account linking", () => {
 
   test("a sign-up with another email is not linked", async () => {
     const other = randomUUID();
-    await pool.query("insert into auth.users (id, email) values ($1, $2)", [other, "jemand@example.test"]);
+    await pool.query("insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())", [other, "jemand@example.test"]);
     assert.equal((await call("POST", "/konto/verknuepfen", await token(other, "jemand@example.test"))).status, 404);
   });
 
   test("the sign-up with the Kunde's email is linked once and then sees the Projekt", async () => {
-    await pool.query("insert into auth.users (id, email) values ($1, $2)", [userId, email]);
+    await pool.query("insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())", [userId, email]);
     const session = await token(userId, email);
     assert.equal((await call("POST", "/konto/verknuepfen", session)).status, 201);
     assert.equal((await call("POST", "/konto/verknuepfen", session)).status, 409);
@@ -217,15 +237,17 @@ describe("account linking", () => {
 
   test("a second login with the same email cannot take over the Kunde", async () => {
     const second = randomUUID();
-    await pool.query("insert into auth.users (id, email) values ($1, $2)", [second, email]);
+    await pool.query("insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())", [second, email]);
     assert.equal((await call("POST", "/konto/verknuepfen", await token(second, email))).status, 404);
   });
 
-  test("an unverified email cannot claim a Kunde", async () => {
+  test("an unconfirmed email cannot claim a Kunde, even with email_verified set in its token", async () => {
     const attacker = randomUUID();
-    await pool.query("insert into auth.users (id, email) values ($1, $2)", [attacker, email]);
-    const unverified = await signLocalToken(config, { userId: attacker, email, aal2: false, emailVerified: false });
-    assert.equal((await call("POST", "/konto/verknuepfen", unverified)).status, 403);
+    const target = "unbestaetigt@example.test";
+    assert.equal((await call("POST", "/admin/kunden", admin, { vorname: "Ute", nachname: "Offen", email: target })).status, 201);
+    await pool.query("insert into auth.users (id, email) values ($1, $2)", [attacker, target]);
+    const forged = await signLocalToken(config, { userId: attacker, email: target, aal2: false });
+    assert.equal((await call("POST", "/konto/verknuepfen", forged)).status, 403);
   });
 
   test("without a token the endpoint is closed", async () => {
