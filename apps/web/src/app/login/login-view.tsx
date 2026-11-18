@@ -30,7 +30,9 @@ export function LoginView() {
 
   function go(path: string) {
     const next = params.get("next");
-    router.replace(next && next.startsWith("/") && path !== "/admin/2fa" ? next : path);
+    // Only paths on this site: "//host" and "/\\host" would leave it.
+    const sameSite = next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\");
+    router.replace(sameSite && path !== "/admin/2fa" ? next : path);
     router.refresh();
   }
 
