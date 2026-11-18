@@ -55,6 +55,7 @@ Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies ta
 | GET, PATCH | `/api/admin/kunden/:kundeId` | Read, change |
 | POST | `/api/admin/kunden/:kundeId/projekte` | New building for a Kunde |
 | GET | `/api/admin/projekte` | All buildings with Kunde and account status |
+| GET | `/api/admin/uebersicht` | Every Projekt with its Kunde, Wohnungen, Zähler and Stromverträge in one response (five queries), for the admin overview |
 | GET | `/api/admin/projekte/:projektId/audit` | Last 200 changes |
 
 ### Account linking
