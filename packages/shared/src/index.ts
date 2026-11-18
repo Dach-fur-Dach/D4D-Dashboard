@@ -160,7 +160,8 @@ export const bemerkungAdminSchema = z.object({
 export interface Projekt {
   id: string;
   ownerUserId: string;
-  vertragsstatus: Vertragsstatus;
+  /** Null until D4D sets it: imported projects may arrive without one (decided 2026-11-18). */
+  vertragsstatus: Vertragsstatus | null;
   basisdaten: Basisdaten;
   mieter: Mieter[];
   weitereZaehler: WeitererZaehler[];
@@ -275,13 +276,13 @@ export function projektProgress(p: Projekt | KundeProjekt): ProjektProgress {
 export interface ProjektSummary {
   id: string;
   objekt: string;
-  vertragsstatus: Vertragsstatus;
+  vertragsstatus: Vertragsstatus | null;
   progress: ProjektProgress;
 }
 
 /** Dashboard, Immobilien, Wohneinheiten, Abrechnung, Zähler and Reststrom open with the portal access step. */
-export function isPortalUnlocked(status: Vertragsstatus): boolean {
-  return VERTRAGSSTATUS.indexOf(status) >= VERTRAGSSTATUS.indexOf("kundenportal");
+export function isPortalUnlocked(status: Vertragsstatus | null): boolean {
+  return status !== null && VERTRAGSSTATUS.indexOf(status) >= VERTRAGSSTATUS.indexOf("kundenportal");
 }
 
 /* ------------------------------------------------------------------ */
@@ -320,7 +321,7 @@ export interface ProjektListItem {
   objekt: string;
   vermieterName: string;
   vermieterEmail: string;
-  vertragsstatus: Vertragsstatus;
+  vertragsstatus: Vertragsstatus | null;
   progress: ProjektProgress;
   konto: KontoStatus;
   mieterCount: number;

@@ -78,7 +78,7 @@ export function ProjektDetail({ id }: { id: string }) {
               <section className="glass-inner rounded-lg p-4">
                 <SelectField
                   label="Vertragsstatus"
-                  value={VERTRAGSSTATUS_LABEL[projekt.vertragsstatus]}
+                  value={projekt.vertragsstatus ? VERTRAGSSTATUS_LABEL[projekt.vertragsstatus] : ""}
                   onChange={(label) => {
                     const s = VERTRAGSSTATUS.find((x) => VERTRAGSSTATUS_LABEL[x] === label);
                     if (s && s !== projekt.vertragsstatus) changeStatus(s);
@@ -93,7 +93,7 @@ export function ProjektDetail({ id }: { id: string }) {
                 <h2 id="fortschritt-h" className="text-[15px] font-bold">
                   Fortschritt
                 </h2>
-                <ProgressMeter done={Math.max(VERTRAGSSTATUS.indexOf(projekt.vertragsstatus), 1)} total={VERTRAGSSTATUS.length} label="Vertragsschritte" />
+                <ProgressMeter done={projekt.vertragsstatus ? Math.max(VERTRAGSSTATUS.indexOf(projekt.vertragsstatus), 1) : 0} total={VERTRAGSSTATUS.length} label="Vertragsschritte" />
                 {progress && (
                   <>
                     <ProgressMeter done={progress.complete} total={progress.required} label="Pflichtbereiche ausgefüllt" />

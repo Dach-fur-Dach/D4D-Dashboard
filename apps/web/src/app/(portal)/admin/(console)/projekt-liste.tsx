@@ -18,7 +18,7 @@ export function ProjektListe() {
 
   const counts = useMemo(() => {
     const c: Record<string, number> = { alle: data?.length ?? 0 };
-    data?.forEach((p) => (c[p.vertragsstatus] = (c[p.vertragsstatus] ?? 0) + 1));
+    data?.forEach((p) => p.vertragsstatus && (c[p.vertragsstatus] = (c[p.vertragsstatus] ?? 0) + 1));
     return c;
   }, [data]);
 

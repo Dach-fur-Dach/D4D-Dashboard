@@ -27,12 +27,13 @@ const TOKEN_COOKIE = "d4d_access_token";
 
 /* ---------------- API response shapes ---------------- */
 
+/** Name, email, Vertragsstatus and Zähler art may be missing after the sheet import (decided 2026-11-18). */
 interface ApiKunde {
   id: string;
-  vorname: string;
-  nachname: string;
+  vorname: string | null;
+  nachname: string | null;
   firma: string | null;
-  email: string;
+  email: string | null;
   telefon: string | null;
   rechnungsStrasse: string | null;
   rechnungsHausnummer: string | null;
@@ -50,7 +51,7 @@ interface ApiProjekt {
   objektHausnummer: string | null;
   objektPlz: string | null;
   objektOrt: string | null;
-  vertragsstatus: Projekt["vertragsstatus"];
+  vertragsstatus: Projekt["vertragsstatus"] | null;
   grundgebuehrDefault: number | null;
   pvArbeitspreisDefault: number | null;
   reststrompreisDefault: number | null;
@@ -67,8 +68,9 @@ interface ApiWohnung {
 
 interface ApiZaehler {
   id: string;
+  projektId: string;
   wohnungId: string | null;
-  art: "unterzaehler" | "allgemeinstrom" | "waermepumpe" | "pv_erzeugung" | "summenzaehler";
+  art: "unterzaehler" | "allgemeinstrom" | "waermepumpe" | "pv_erzeugung" | "summenzaehler" | null;
   zaehlernummerAlt: string | null;
   zaehlernummerD4d: string | null;
   einbaudatum: string | null;
@@ -77,8 +79,8 @@ interface ApiZaehler {
 interface ApiVertrag {
   id: string;
   wohnungId: string;
-  vorname: string;
-  nachname: string;
+  vorname: string | null;
+  nachname: string | null;
   rechnungsadresse: string | null;
   startdatum: string | null;
   enddatum: string | null;
@@ -139,13 +141,21 @@ const post = <T>(path: string, body: unknown) => request<T>("POST", path, body);
 
 /* ---------------- mapping: API to UI ---------------- */
 
-const ART_TO_LABEL: Record<Exclude<ApiZaehler["art"], "unterzaehler">, ZaehlerArt> = {
+type ApiArt = NonNullable<ApiZaehler["art"]>;
+
+const ART_TO_LABEL: Record<Exclude<ApiArt, "unterzaehler">, ZaehlerArt> = {
   allgemeinstrom: "Allgemeinstrom",
   waermepumpe: "Wärmepumpe",
   pv_erzeugung: "PV-Erzeugung",
   summenzaehler: "Summenzähler",
 };
-const LABEL_TO_ART = Object.fromEntries(Object.entries(ART_TO_LABEL).map(([k, v]) => [v, k])) as Record<ZaehlerArt, ApiZaehler["art"]>;
+const LABEL_TO_ART = Object.fromEntries(Object.entries(ART_TO_LABEL).map(([k, v]) => [v, k])) as Record<ZaehlerArt, ApiArt>;
+
+/**
+ * Building meters with a known art. Showing and saving use the same rule: a meter whose art is still missing stays out
+ * of the form, so saving the form can never delete it.
+ */
+const isBuildingMeter = (z: ApiZaehler): z is ApiZaehler & { art: keyof typeof ART_TO_LABEL } => z.art !== null && z.art !== "unterzaehler";
 
 /** The UI shows ct/kWh, the API stores EUR/kWh. */
 const toCent = (eur: number | null) => (eur === null ? null : Math.round(eur * 100_000) / 1000);
@@ -181,8 +191,8 @@ function toMieter({ wohnungen, zaehler, vertraege }: ProjektParts): Mieter[] {
       const meter = zaehler.find((z) => z.art === "unterzaehler" && z.wohnungId === v.wohnungId);
       return {
         id: v.id,
-        vorname: v.vorname,
-        name: v.nachname,
+        vorname: text(v.vorname),
+        name: text(v.nachname),
         wohnung: wohnungen.find((w) => w.id === v.wohnungId)?.bezeichnung ?? "",
         rechnungsadresse: text(v.rechnungsadresse),
         zaehler: {
@@ -197,7 +207,7 @@ function toMieter({ wohnungen, zaehler, vertraege }: ProjektParts): Mieter[] {
 
 function toWeitereZaehler(zaehler: ApiZaehler[]): WeitererZaehler[] {
   return zaehler
-    .filter((z): z is ApiZaehler & { art: keyof typeof ART_TO_LABEL } => z.art !== "unterzaehler")
+    .filter(isBuildingMeter)
     .map((z) => ({ id: z.id, art: ART_TO_LABEL[z.art], nummer: text(z.zaehlernummerD4d ?? z.zaehlernummerAlt), einbaudatum: text(z.einbaudatum) }));
 }
 
@@ -209,7 +219,7 @@ function toProjekt(parts: ProjektParts): Projekt {
     vertragsstatus: p.vertragsstatus,
     basisdaten: {
       objektadresse: { strasse: text(p.objektStrasse), hausnummer: text(p.objektHausnummer), plz: text(p.objektPlz), ort: text(p.objektOrt) },
-      kontakt: { vorname: k.vorname, nachname: k.nachname, email: k.email, telefon: text(k.telefon) },
+      kontakt: { vorname: text(k.vorname), nachname: text(k.nachname), email: text(k.email), telefon: text(k.telefon) },
       rechnungsadresse: {
         strasse: text(k.rechnungsStrasse),
         hausnummer: text(k.rechnungsHausnummer),
@@ -250,7 +260,7 @@ async function saveKunde(parts: ProjektParts, body: Record<string, unknown>, adm
 }
 
 async function saveBasisdaten(parts: ProjektParts, d: Projekt["basisdaten"], admin: boolean) {
-  const emailChanged = d.kontakt.email.trim().toLowerCase() !== parts.kunde.email.toLowerCase();
+  const emailChanged = d.kontakt.email.trim().toLowerCase() !== text(parts.kunde.email).toLowerCase();
   if (emailChanged && !admin) {
     throw new ApiError("validation", "Die E-Mail-Adresse ändert D4D für Sie.", [
       { path: ["kontakt", "email"], message: "Bitte wenden Sie sich an D4D, um die E-Mail-Adresse zu ändern." },
@@ -325,7 +335,7 @@ async function saveMieter(parts: ProjektParts, d: { mieter: Mieter[] }) {
 
 async function saveWeitereZaehler(parts: ProjektParts, d: { zaehler: WeitererZaehler[] }) {
   const pid = parts.projekt.id;
-  const existing = new Map(parts.zaehler.filter((z) => z.art !== "unterzaehler").map((z) => [z.id, z]));
+  const existing = new Map(parts.zaehler.filter(isBuildingMeter).map((z) => [z.id, z]));
   for (const z of d.zaehler) {
     const fields = { art: LABEL_TO_ART[z.art], einbaudatum: nullIfEmpty(z.einbaudatum) };
     const current = existing.get(z.id);
