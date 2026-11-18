@@ -109,6 +109,26 @@ describe("admin access", () => {
     assert.equal(res.body.length, 4);
     assert.ok(res.body.some((p: { konto: string }) => p.konto === "keine_einladung"));
   });
+
+  test("the overview bundle is admin only", async () => {
+    assert.equal((await call("GET", "/admin/uebersicht", mueller)).status, 403);
+    const noMfa = await token(DEMO_PERSONAS.admin.userId, DEMO_PERSONAS.admin.email, false);
+    assert.deepEqual((await call("GET", "/admin/uebersicht", noMfa)).body.error, "mfa_required");
+  });
+
+  test("the overview bundle holds every Projekt with its rows and no login ids", async () => {
+    const res = await call("GET", "/admin/uebersicht", admin);
+    assert.equal(res.status, 200);
+    const perProjekt = (await call("GET", "/admin/projekte", admin)).body as { id: string; wohnungCount: number; zaehlerCount: number }[];
+    assert.equal(res.body.projekte.length, perProjekt.length);
+    for (const p of perProjekt) {
+      assert.equal(res.body.wohnungen.filter((w: { projektId: string }) => w.projektId === p.id).length, p.wohnungCount);
+      assert.equal(res.body.zaehler.filter((z: { projektId: string }) => z.projektId === p.id).length, p.zaehlerCount);
+    }
+    assert.ok(res.body.projekte.every((p: { kundeName: unknown; konto: unknown }) => p.kundeName !== undefined && p.konto !== undefined));
+    assert.ok(res.body.kunden.every((k: object) => !("userId" in k)));
+    assert.ok(res.body.stromvertraege.length > 0);
+  });
 });
 
 describe("ownership", () => {

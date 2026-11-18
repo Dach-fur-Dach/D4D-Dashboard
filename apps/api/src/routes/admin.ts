@@ -5,6 +5,7 @@ import { notFound } from "../http/errors";
 import { listAuditForProjekt } from "../services/audit";
 import { createKunde, getKunde, listKunden, updateKunde } from "../services/kunde";
 import { createProjekt, listAllProjekte } from "../services/projekt";
+import { getAdminUebersicht } from "../services/uebersicht";
 import { uuid } from "../validation/fields";
 import { kundeCreateInput, kundeAdminUpdateInput, projektCreateInput } from "../validation/inputs";
 
@@ -47,6 +48,10 @@ export function adminRoutes({ db, guards, projektAccess }: Deps): Router {
 
   router.get("/admin/projekte", requireRole("admin"), async (_req, res) => {
     res.json(await listAllProjekte(db));
+  });
+
+  router.get("/admin/uebersicht", requireRole("admin"), async (_req, res) => {
+    res.json(await getAdminUebersicht(db));
   });
 
   router.get("/admin/projekte/:projektId/audit", requireRole("admin"), projektAccess, async (req, res) => {

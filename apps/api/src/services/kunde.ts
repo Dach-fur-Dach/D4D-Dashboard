@@ -8,7 +8,7 @@ import { changedFields } from "../validation/fields";
 import type { KundeCreateInput, KundeUpdateInput } from "../validation/inputs";
 import { writeAudit } from "./audit";
 
-const { userId: _userId, ...kundeColumns } = getTableColumns(kunde);
+export const { userId: _userId, ...kundeColumns } = getTableColumns(kunde);
 
 /** Whether the landlord has a login yet. Derived, never stored. "keine_einladung" keeps the name the web contract already uses. */
 export const kontoStatus = sql<"aktiv" | "keine_einladung">`case when ${kunde.userId} is not null then 'aktiv' else 'keine_einladung' end`;
