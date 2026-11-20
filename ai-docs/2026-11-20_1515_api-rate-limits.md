@@ -20,6 +20,7 @@ Every request on the API router (`/api/v1` and `/api`) now passes one token-buck
 | `apps/api/.env.example` | modified | Same variables, `TRUST_PROXY` hop-count warning |
 | `apps/api/test/rate-limit.test.ts` | added | Bucket unit tests with a fake clock, policy table, HTTP tests |
 | `docs/API.md` | modified | Section 4 policy table, `rate_limited` in the catalogue (replaces `too_many_requests`) |
+| `load/README.md` | modified | API start command raises `RATE_LIMIT_API_MAX` (added after rebasing onto the k6 PR #38) |
 | `docs/THREAT-MODEL.md`, `docs/DEPENDENCIES.md` | modified | Stale `rateLimit()` references, O5 narrowed |
 | `ai-docs/2026-11-20_1515_api-rate-limits.md`, `AI_LOGS.md` | added / modified | This log |
 
@@ -56,7 +57,7 @@ TEST_DB_PORT=54349 npm test -w @d4d/api      # 448 tests: 447 pass, 1 todo (bug 
 
 ## 8. Open questions and TODOs
 - Follow-up: remove the two `rateLimit(...)` calls in `routes/kunde.ts` and `routes/demo.ts` and then the shim in `middleware.ts`, once the parallel routes PR has merged.
-- Load tests from one client (#19) get 429 at the default 300 per minute; set `RATE_LIMIT_API_MAX` higher for those runs.
+- Load tests (#19) would get 429 at the default 300 per minute per user; `load/README.md` now starts the API with `RATE_LIMIT_API_MAX=1000000`. Not re-run with k6 here.
 - Limits are per process. A global limit at the edge or in a shared store is documented by the scaling docs session (#34).
 - The read-gate hook again resolved paths against the main checkout.
 
