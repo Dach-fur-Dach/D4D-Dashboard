@@ -30,7 +30,8 @@ export const securityHeaders: RequestHandler = (_req, res, next) => {
 export const requestLog: RequestHandler = (req, res, next) => {
   const started = performance.now();
   res.on("finish", () => {
-    const route = req.route?.path ? `${req.baseUrl}${req.route.path}` : "(unmatched)";
+    const routePath = (req.route as { path?: string } | undefined)?.path;
+    const route = routePath ? `${req.baseUrl}${routePath}` : "(unmatched)";
     console.log(`${req.method} ${route} ${res.statusCode} ${Math.round(performance.now() - started)}ms`);
   });
   next();

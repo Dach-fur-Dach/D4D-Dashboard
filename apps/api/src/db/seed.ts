@@ -47,7 +47,7 @@ async function seed() {
       .returning({ id: kunde.id });
 
     const preise = { grundgebuehrDefault: 9.5, pvArbeitspreisDefault: 0.27, reststrompreisDefault: 0.32, abschlagDefault: 58 };
-    const [pMueller, pBerger1, pBerger2, pNeu] = await tx
+    const [pMueller, pBerger1, pBerger2] = await tx
       .insert(projekt)
       .values([
         {

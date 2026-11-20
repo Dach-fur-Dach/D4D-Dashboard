@@ -54,7 +54,7 @@ export function prepare(rows: SheetRow[], reviewedPairs: [string, string][] | nu
   const issues: Issue[] = [];
   const merges: MergeEntry[] = [];
   const d = buildDrafts(rows, issues);
-  for (const [table, list] of Object.entries(d)) assertUniqueRefs(list, table);
+  for (const [table, list] of Object.entries(d) as [string, Draft<unknown>[]][]) assertUniqueRefs(list, table);
 
   const canon = { projekt: new Map<string, string>(), kunde: new Map<string, string>(), wohnung: new Map<string, string>(), zaehler: new Map<string, string>(), stromvertrag: new Map<string, string>(), abrechnung: new Map<string, string>() };
   const opts = <T extends keyof typeof canon>(table: T, reason: string) => ({ table, reason, log: merges, issues, canon: canon[table] });
