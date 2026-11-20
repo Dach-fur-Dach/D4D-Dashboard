@@ -17,6 +17,7 @@ Rule: add a package only when the standard library or a few lines of our own cod
 | `drizzle-kit` | dev | Generates and applies migrations | |
 | `tsx` | dev | Runs TypeScript directly in dev, tests and seed | A build step with `tsc` |
 | `typescript`, `@types/node`, `@types/pg`, `@types/express` | dev | Types | |
+| `eslint`, `@eslint/js`, `typescript-eslint` | dev | `npm run lint`: recommended and type-aware rules for `src`, `no-explicit-any` as an error (approved 2026-11-20, #11). Versions older than two weeks when added: eslint 10.14.0, @eslint/js 10.0.1, typescript-eslint 8.72.1 | `tsc` alone (no unsafe-`any` or unused-variable checks), Biome (no type-aware rules) |
 
 Deliberately not added, with what does the job instead:
 
