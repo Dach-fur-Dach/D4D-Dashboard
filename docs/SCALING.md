@@ -21,7 +21,7 @@ The target is the one in `docs/ARCHITECTURE.md` Section 2: 300 requests per seco
 | Reverse proxy | Caddy with a single upstream `api:4000`, no `lb_policy`, no active health check | `Caddyfile` |
 | Database | Supabase Postgres, Drizzle over `node-postgres`, pool `max: 10`, no connection or statement timeout set | `apps/api/src/db/client.ts` |
 | Round trip to the database | About 34 ms per round trip, measured on 2026-11-18. Where the client ran was not recorded | `docs/DECISIONS.md` 2026-11-18 ("Supabase sign-in wired into the web app") |
-| Rate limiting | In-memory fixed window per client IP, per process, on two routes only: `POST /konto/verknuepfen` (30 per 15 min) and `POST /demo/login` (20 per min). The map is cleared when it holds more than 10,000 keys | `rateLimit()` in `apps/api/src/http/middleware.ts`, `routes/kunde.ts`, `routes/demo.ts` |
+| Rate limiting | In-memory token buckets per process on every API route, keyed by verified user id or client IP: 300 per minute in general, 30 per 15 min on `POST /konto/verknuepfen` and `POST /demo/login`, 600 per minute on the docs routes, at most 10,000 tracked clients per policy (`docs/API.md` Section 4) | `rateLimits()` in `apps/api/src/http/rate-limit.ts`, applied in `app.ts` |
 | Body size | JSON bodies capped at 100 kB | `apps/api/src/app.ts` |
 | Caching | None. Every response carries `Cache-Control: no-store` | `securityHeaders` in `apps/api/src/http/middleware.ts` |
 | Redis | A `redis:7.4-alpine` container with default settings, no volume, no password. Nothing uses it | `docker-compose.yml`, `docs/DOCKER.md`, `docs/THREAT-MODEL.md` 3.5 |
@@ -61,14 +61,14 @@ Both limits shrink with the round-trip time. With the API in the same region as 
 
 | State | Where | With N replicas |
 |---|---|---|
-| Rate-limit counters | `Map` inside `rateLimit()` (`apps/api/src/http/middleware.ts`) | **Breaks.** Each replica counts on its own, so the effective limit becomes up to N times the configured one, and a client spread across replicas by the load balancer is limited less than intended |
+| Rate-limit counters | `Map` per policy inside `rateLimits()` (`apps/api/src/http/rate-limit.ts`) | **Breaks.** Each replica counts on its own, so the effective limit becomes up to N times the configured one, and a client spread across replicas by the load balancer is limited less than intended |
 | Database pool | `new pg.Pool({ max: 10 })` (`apps/api/src/db/client.ts`) | **Multiplies.** N replicas hold up to N × 10 connections. Must stay under the Supabase limit (Section 2.3) |
 | JWKS key cache | `createRemoteJWKSet` (`apps/api/src/auth/token.ts`) | Fine. A cache of public keys; each replica fetches its own copy |
 | OpenAPI document | Built once at startup (`buildOpenApiDocument` in `apps/api/src/app.ts`) | Fine. Deterministic, same in every replica |
 | Logger | Writes JSON to stdout (`apps/api/src/http/logger.ts`) | Fine. Lines carry `reqId`, so requests can be traced across replicas once logs are collected in one place |
 | Sessions | None. Bearer tokens, CORS without credentials (`cors()` in `apps/api/src/http/middleware.ts`) | Fine. **No session affinity is needed**: any replica can serve any request |
 
-So the API is stateless except for the rate limiter. That is the only thing that changes meaning with a second replica. Issue #35 replaces the limiter but keeps it per-process on purpose; Section 6 describes what to add when there are several replicas.
+So the API is stateless except for the rate limiter. That is the only thing that changes meaning with a second replica. Issue #35 replaced the limiter but kept it per-process on purpose; Section 6 describes what to add when there are several replicas.
 
 ### 2.2 Horizontal: replicas behind Caddy
 
@@ -127,7 +127,7 @@ Recommended order: Caddy on one VPS, then several replicas on that VPS, then a H
 | **Backpressure at the pool** | None: a request waits for a free connection without limit (`apps/api/src/db/client.ts`) | Set `connectionTimeoutMillis` (about 2 s) on the pool and turn the error into `503` with `Retry-After`. Trigger: first k6 run that queues requests (#19), or any production incident with growing latency |
 | **Query timeout** | None | `statement_timeout` (about 5 s) as a pool option, so one slow query cannot hold a connection forever. Same trigger |
 | **HTTP timeouts** | Node's defaults; `server.ts` sets none | Set `server.requestTimeout` and `server.headersTimeout` explicitly, and Caddy's `transport http { read_timeout ... }` toward the API. Trigger: moving to Caddy on Hetzner (threat model 3.7 lists slow clients as open) |
-| **429 and Retry-After** | `rateLimit()` answers `429 too_many_requests` without `Retry-After` (`apps/api/src/http/middleware.ts`) | Issue #35 adds `Retry-After` and `RateLimit-*` headers and a general limit (Section 6) |
+| **429 and Retry-After** | `rateLimits()` answers `429 rate_limited` with `Retry-After` and `RateLimit-*` headers on every API route (`apps/api/src/http/rate-limit.ts`) | Built in #35 (Section 6) |
 | **Graceful shutdown** | `server.close()` then `pool.end()`, no deadline (`apps/api/src/server.ts`). Docker sends `SIGKILL` 10 s after `SIGTERM` by default | Fail readiness first so Caddy stops sending traffic, wait one health interval, then close, with a hard deadline below Compose's `stop_grace_period`. Trigger: running two or more replicas, where rolling restarts should drop no requests |
 | **Readiness** | Not built: `/health` is liveness only (`apps/api/src/app.ts`) | `/health/live` and `/health/ready` from #32 |
 | **Circuit breaking toward the database** | None | After a run of consecutive connection errors, answer `503` immediately for a short cool-down instead of piling more requests onto the pool, and report not ready. Trigger: after #32 and the pool timeout exist, and only if an incident shows requests stacking up during a database outage. Small enough to write in-process; no library needed |
@@ -190,7 +190,7 @@ Today every response is `no-store` (`securityHeaders` in `apps/api/src/http/midd
 
 ### 6.1 Now: per-process limits in the API (issue #35)
 
-#35 replaces `rateLimit()` with an in-process sliding window or token bucket: keyed by user id when the request is authenticated and by client IP otherwise, with bounded memory, policies from config, a general limit on the API, stricter limits on account linking and demo login, and `Retry-After` plus `RateLimit-*` headers. No new dependency and no Redis.
+#35 replaced `rateLimit()` with in-process token buckets (`apps/api/src/http/rate-limit.ts`): keyed by the verified user id when the request is authenticated and by client IP otherwise (the strict policy charges both), with bounded memory, policies from config, a general limit on the API, stricter limits on account linking and demo login, and `Retry-After` plus `RateLimit-*` headers. No new dependency and no Redis. Policies and defaults: `docs/API.md` Section 4.
 
 This is correct for exactly one API process. The client IP comes from `X-Forwarded-For` only through `TRUST_PROXY` (`apps/api/src/config.ts`, `app.set("trust proxy", ...)` in `apps/api/src/app.ts`); it must equal the number of proxies in front of the API (1 behind Caddy, 1 on Render) or clients can choose their own IP.
 
