@@ -19,7 +19,7 @@ Never paste secrets into issues, PRs, ai-docs, chat or logs. Store them only in 
 | API | Render Web Service, tracks `dev` | Render env vars (`docs/DECISIONS.md` 2026-11-18 lists them) |
 | Web | Vercel project, root `apps/web`, production branch `dev` | Vercel env vars |
 | Auth and Postgres | One Supabase project, eu-west-1 | Supabase console |
-| Migrations | `apps/api/drizzle/`, applied by hand with `npm run db:migrate -w @d4d/api` | Not applied by any deploy |
+| Migrations | `apps/api/drizzle/`, applied by hand with `npm run db:migrate -w @d4d/api` (Render); by the one-shot `migrate` service (Docker Compose) | Check the journal first: `docs/DATABASE.md` Section 10 |
 
 Render start command: `cd apps/api && npx tsx src/server.ts`. Build: `npm ci --include=dev`. Health check: `/health`. Do not change these without a decision entry: `dev` must stay deployable.
 
@@ -36,7 +36,7 @@ Every merge into `dev` deploys both services automatically.
    ```bash
    DATABASE_URL='<owner connection string from Supabase, Session pooler>' npm run db:migrate -w @d4d/api
    ```
-   Run it from a checkout of the PR branch. Use the owner role only for migrations, never as the API's `DATABASE_URL`.
+   Run it from a checkout of the PR branch. Use the owner role only for migrations, never as the API's `DATABASE_URL`. Before the first run, and whenever migrations may have been pasted into the SQL Editor, do the journal check in `docs/DATABASE.md` Section 10, Step 1: `drizzle-kit migrate` trusts `drizzle.__drizzle_migrations` and re-runs everything it does not know.
 3. Merge the PR into `dev` on GitHub.
 4. Watch the deploys **[console]**:
    - Render: service, **Events**. Wait for "Deploy live". A failed build leaves the previous version running.
@@ -54,7 +54,7 @@ Every merge into `dev` deploys both services automatically.
 Assumes a VPS with Docker, the repository at `/opt/d4d`, a `docker-compose.yml` from #8 with services `caddy`, `api`, `web`, `redis`, `worker`, and a `.env` next to it that is not in git (mode 600, owned by the deploy user).
 
 1. Note the running version so you can roll back: `cd /opt/d4d && git rev-parse HEAD > ../d4d-previous-sha`.
-2. Apply migrations if the release has any (2.1 step 2).
+2. Migrations run on their own: the `migrate` service applies pending ones before `api` starts, with the owner string from `.env.migrate` (mode 600, next to `.env`; `docs/DOCKER.md`). To apply them ahead of the code, run `docker compose run --rm migrate` after step 3's `git checkout`.
 3. Update and build:
    ```bash
    ssh deploy@<vps>

@@ -3,6 +3,18 @@
 name: d4d-portal
 
 services:
+  # Applies pending migrations, then exits; api starts only after it succeeded. Reads DATABASE_URL (the owner role) from its
+  # own .env.migrate, so the owner credentials never reach the api container (docs/DOCKER.md). Without the file it fails.
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: migrate
+    env_file:
+      - path: .env.migrate
+        required: false
+    restart: "no"
+
   api:
     build:
       context: .
@@ -12,6 +24,9 @@ services:
       NODE_ENV: production
       PORT: "4000"
       TRUST_PROXY: "1"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   web:

@@ -15,6 +15,13 @@ COPY packages/shared packages/shared
 COPY apps/api apps/api
 RUN npm run typecheck -w @d4d/shared && npm run build -w @d4d/api
 
+# One-shot runner for the "migrate" Compose service. drizzle-kit is a dev dependency, so this reuses the build stage
+# (dev dependencies, apps/api/drizzle, drizzle.config.ts) instead of the slim runtime image.
+FROM build AS migrate
+WORKDIR /app/apps/api
+USER node
+CMD ["npx", "drizzle-kit", "migrate"]
+
 FROM manifests AS prod-deps
 RUN npm ci --ignore-scripts --omit=dev -w @d4d/api && npm cache clean --force
 

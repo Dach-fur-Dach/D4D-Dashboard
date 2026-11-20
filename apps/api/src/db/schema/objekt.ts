@@ -19,6 +19,8 @@ export const wohnung = pgTable(
   (t) => [
     unique("wohnung_projekt_bezeichnung_key").on(t.projektId, t.bezeichnung),
     unique("wohnung_id_projekt_id_key").on(t.id, t.projektId),
+    // The sort keys of the admin overview, which loads whole tables (docs/DATABASE.md Section 9).
+    index("wohnung_bezeichnung_idx").on(t.bezeichnung),
     check("wohnung_bezeichnung_not_blank", sql`btrim(${t.bezeichnung}) <> ''`),
   ],
 ).enableRLS();
@@ -52,6 +54,7 @@ export const zaehler = pgTable(
     foreignKey({ columns: [t.wohnungId, t.projektId], foreignColumns: [wohnung.id, wohnung.projektId], name: "zaehler_wohnung_same_projekt_fk" }),
     index("zaehler_projekt_id_idx").on(t.projektId),
     index("zaehler_wohnung_projekt_idx").on(t.wohnungId, t.projektId),
+    index("zaehler_art_created_at_idx").on(t.art, t.createdAt),
     unique("zaehler_d4d_nummer_key").on(t.zaehlernummerD4d),
     unique("zaehler_projekt_alt_nummer_key").on(t.projektId, t.zaehlernummerAlt),
     unique("zaehler_melo_key").on(t.melo),
@@ -94,6 +97,7 @@ export const stromvertrag = pgTable(
   },
   (t) => [
     index("stromvertrag_wohnung_id_idx").on(t.wohnungId),
+    index("stromvertrag_startdatum_idx").on(t.startdatum),
     uniqueIndex("stromvertrag_one_open_per_wohnung").on(t.wohnungId).where(sql`${t.enddatum} IS NULL`),
     check("stromvertrag_name_not_blank", sql`btrim(${t.vorname}) <> '' AND btrim(${t.nachname}) <> ''`),
     check("stromvertrag_period", sql`${t.enddatum} IS NULL OR (${t.startdatum} IS NOT NULL AND ${t.enddatum} >= ${t.startdatum})`),
