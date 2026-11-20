@@ -5,6 +5,8 @@ updates:
     target-branch: dev
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14
     groups:
       npm-minor-and-patch:
         update-types:
@@ -16,3 +18,5 @@ updates:
     target-branch: dev
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14
