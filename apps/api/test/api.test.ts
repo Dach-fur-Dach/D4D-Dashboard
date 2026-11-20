@@ -210,6 +210,24 @@ describe("validation and changes", () => {
   });
 });
 
+describe("Zähler numbers that are unique across landlords", () => {
+  const zaehlerPath = () => `/projekte/${muellerProjekt.id}/zaehler`;
+
+  test("a landlord cannot set the D4D Zählernummer or the MeLo", async () => {
+    for (const body of [{ zaehlernummerD4d: "1D4D9990001" }, { melo: "DE0000000000000000000000000000001" }]) {
+      assert.equal((await call("POST", zaehlerPath(), mueller, { art: "allgemeinstrom", ...body })).status, 400);
+      const [own] = (await call("GET", zaehlerPath(), mueller)).body as Json[];
+      assert.equal((await call("PATCH", `${zaehlerPath()}/${own.id}`, mueller, body)).status, 400);
+    }
+  });
+
+  test("a landlord can still set the old Zählernummer, and an admin both", async () => {
+    assert.equal((await call("POST", zaehlerPath(), mueller, { art: "allgemeinstrom", zaehlernummerAlt: "1EMH9990001" })).status, 201);
+    const res = await call("POST", zaehlerPath(), admin, { art: "allgemeinstrom", zaehlernummerD4d: "1D4D9990002", melo: "DE0000000000000000000000000000002" });
+    assert.equal(res.status, 201);
+  });
+});
+
 describe("account linking", () => {
   const email = `neu-${randomUUID().slice(0, 8)}@example.test`;
   const userId = randomUUID();

@@ -18,6 +18,14 @@ Every entry here should trace back to a GitHub issue labeled `needs-decision` wh
 
 ---
 
+## Kunden cannot set the D4D Zählernummer or the MeLo
+- **Date:** 2026-11-20
+- **Status:** Decided
+- **Issue:** #15 (decision delegated by P1a6 to the backend roadmap coordinator in #36)
+- **Context:** `zaehler_d4d_nummer_key` and `zaehler_melo_key` are unique across all landlords. A kunde could set both on their own Zähler and read `409 conflict` for a value another landlord uses, `201` for an unused one: an existence probe, like the email probe that removed `email` from `kundeSelfUpdateInput`.
+- **Decision:** The kunde shapes of `POST` and `PATCH /projekte/:projektId/zaehler` leave out `zaehlernummerD4d` and `melo` (`zaehlerKundeCreateInput`, `zaehlerKundeUpdateInput` in `apps/api/src/validation/inputs.ts`); `.strict()` answers `400` whether the value is used or not. Admins keep both fields. Kunden still read both and still set the old Zählernummer, MaLo and the other fields. No schema change. The web sends a landlord's new meter number as the old Zählernummer and shows the D4D number read-only.
+- **Consequences:** D4D staff enter D4D numbers and MeLos. Scoping the uniqueness per Projekt (a schema change) stays possible later if landlords should enter them again. The authz matrix case "existence probes through unique values" now runs as a normal test.
+
 ## API versioned under /api/v1, OpenAPI generated from Zod, docs page served by the API
 - **Date:** 2026-11-20
 - **Status:** Decided

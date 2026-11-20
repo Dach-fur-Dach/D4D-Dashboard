@@ -80,10 +80,17 @@ const zaehlerShape = z.object({
   melo: optionalText(33),
   malo: optionalText(11),
 });
-export const zaehlerCreateInput = zaehlerShape.strict();
-export const zaehlerUpdateInput = nonEmpty(zaehlerShape.partial());
-export type ZaehlerCreateInput = z.infer<typeof zaehlerCreateInput>;
-export type ZaehlerUpdateInput = z.infer<typeof zaehlerUpdateInput>;
+/**
+ * No D4D Zählernummer and no MeLo: both are unique across all landlords, so a 409 would confirm another landlord's
+ * meter (bug #15). D4D staff set them.
+ */
+const zaehlerKundeShape = zaehlerShape.omit({ zaehlernummerD4d: true, melo: true });
+export const zaehlerAdminCreateInput = zaehlerShape.strict();
+export const zaehlerAdminUpdateInput = nonEmpty(zaehlerShape.partial());
+export const zaehlerKundeCreateInput = zaehlerKundeShape.strict();
+export const zaehlerKundeUpdateInput = nonEmpty(zaehlerKundeShape.partial());
+export type ZaehlerCreateInput = z.infer<typeof zaehlerAdminCreateInput>;
+export type ZaehlerUpdateInput = z.infer<typeof zaehlerAdminUpdateInput>;
 
 /* ---------- stromvertrag ---------- */
 

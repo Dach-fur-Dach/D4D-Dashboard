@@ -310,24 +310,37 @@ async function saveBasisdaten(parts: ProjektParts, d: Projekt["basisdaten"], adm
   );
 }
 
-async function saveUnterzaehler(projektId: string, wohnungId: string, m: Mieter, existing: ApiZaehler | undefined) {
+/** Bug #15: only D4D sets the D4D Zählernummer, so a landlord may not change it; their number goes in as the old one. */
+const D4D_NUMMER_FIXED = "Die neue Zählernummer vergibt Dach für Dach.";
+
+async function saveUnterzaehler(projektId: string, wohnungId: string, m: Mieter, existing: ApiZaehler | undefined, admin: boolean) {
   const fields = {
     zaehlernummerAlt: m.zaehler.nummerAlt,
-    zaehlernummerD4d: m.zaehler.nummerNeu,
+    ...(admin ? { zaehlernummerD4d: m.zaehler.nummerNeu } : {}),
     einbaudatum: nullIfEmpty(m.zaehler.einbaudatum),
   };
   if (existing) await patch(`/projekte/${projektId}/zaehler/${existing.id}`, fields);
-  else if (m.zaehler.nummerAlt || m.zaehler.nummerNeu || m.zaehler.einbaudatum) {
+  else if (m.zaehler.nummerAlt || (admin && m.zaehler.nummerNeu) || m.zaehler.einbaudatum) {
     await post(`/projekte/${projektId}/zaehler`, { art: "unterzaehler", wohnungId, ...fields });
   }
+}
+
+function assertD4dNummerUnchanged(d: { mieter: Mieter[] }, zaehler: ApiZaehler[], vertraege: ApiVertrag[]) {
+  const issues = d.mieter.flatMap((m, i) => {
+    const wohnungId = vertraege.find((v) => v.id === m.id)?.wohnungId;
+    const current = zaehler.find((z) => z.art === "unterzaehler" && z.wohnungId === wohnungId);
+    return m.zaehler.nummerNeu === text(current?.zaehlernummerD4d ?? null) ? [] : [{ path: ["mieter", String(i), "zaehler", "nummerNeu"], message: D4D_NUMMER_FIXED }];
+  });
+  if (issues.length > 0) throw new ApiError("validation", D4D_NUMMER_FIXED, issues);
 }
 
 /**
  * A removed tenant ends their contract today; tenant history is never deleted.
  * A new tenant reuses a Wohnung with the same label when it has no running contract.
  */
-async function saveMieter(parts: ProjektParts, d: { mieter: Mieter[] }) {
+async function saveMieter(parts: ProjektParts, d: { mieter: Mieter[] }, admin: boolean) {
   const pid = parts.projekt.id;
+  if (!admin) assertD4dNummerUnchanged(d, parts.zaehler, parts.vertraege);
   const running = new Map(parts.vertraege.filter((v) => v.enddatum === null).map((v) => [v.id, v]));
   const today = new Date().toISOString().slice(0, 10);
 
@@ -339,7 +352,7 @@ async function saveMieter(parts: ProjektParts, d: { mieter: Mieter[] }) {
       const wohnung = parts.wohnungen.find((w) => w.id === vertrag.wohnungId);
       if (wohnung && wohnung.bezeichnung !== m.wohnung) await patch(`/projekte/${pid}/wohnungen/${wohnung.id}`, { bezeichnung: m.wohnung });
       const meter = parts.zaehler.find((z) => z.art === "unterzaehler" && z.wohnungId === vertrag.wohnungId);
-      await saveUnterzaehler(pid, vertrag.wohnungId, m, meter);
+      await saveUnterzaehler(pid, vertrag.wohnungId, m, meter, admin);
       continue;
     }
     const occupied = new Set(parts.vertraege.filter((v) => v.enddatum === null).map((v) => v.wohnungId));
@@ -347,7 +360,7 @@ async function saveMieter(parts: ProjektParts, d: { mieter: Mieter[] }) {
     const wohnungId = free?.id ?? (await post<ApiWohnung>(`/projekte/${pid}/wohnungen`, { bezeichnung: m.wohnung })).id;
     await post(`/projekte/${pid}/stromvertraege`, { wohnungId, vorname: m.vorname, nachname: m.name, rechnungsadresse: m.rechnungsadresse });
     const meter = parts.zaehler.find((z) => z.art === "unterzaehler" && z.wohnungId === wohnungId);
-    await saveUnterzaehler(pid, wohnungId, m, meter);
+    await saveUnterzaehler(pid, wohnungId, m, meter, admin);
   }
 
   for (const ended of running.values()) {
@@ -355,18 +368,33 @@ async function saveMieter(parts: ProjektParts, d: { mieter: Mieter[] }) {
   }
 }
 
-async function saveWeitereZaehler(parts: ProjektParts, d: { zaehler: WeitererZaehler[] }) {
+/** The form shows one number: the D4D one when set, else the old one. A landlord's number is saved as the old one. */
+function numberFieldOf(current: ApiZaehler | undefined, admin: boolean): "zaehlernummerD4d" | "zaehlernummerAlt" {
+  if (current?.zaehlernummerD4d) return "zaehlernummerD4d";
+  if (!admin) return "zaehlernummerAlt";
+  return current?.zaehlernummerAlt ? "zaehlernummerAlt" : "zaehlernummerD4d";
+}
+
+async function saveWeitereZaehler(parts: ProjektParts, d: { zaehler: WeitererZaehler[] }, admin: boolean) {
   const pid = parts.projekt.id;
   const existing = new Map(parts.zaehler.filter(isBuildingMeter).map((z) => [z.id, z]));
+  const fixed = d.zaehler.flatMap((z, i) => {
+    const current = existing.get(z.id);
+    return !admin && current?.zaehlernummerD4d && z.nummer !== current.zaehlernummerD4d ? [{ path: ["zaehler", String(i), "nummer"], message: D4D_NUMMER_FIXED }] : [];
+  });
+  if (fixed.length > 0) throw new ApiError("validation", D4D_NUMMER_FIXED, fixed);
+
   for (const z of d.zaehler) {
     const fields = { art: LABEL_TO_ART[z.art], einbaudatum: nullIfEmpty(z.einbaudatum) };
     const current = existing.get(z.id);
+    const numberField = numberFieldOf(current, admin);
+    // A landlord cannot send the D4D number at all, not even unchanged.
+    const number = numberField === "zaehlernummerD4d" && !admin ? {} : { [numberField]: z.nummer };
     if (current) {
       existing.delete(z.id);
-      const numberField = current.zaehlernummerD4d || !current.zaehlernummerAlt ? "zaehlernummerD4d" : "zaehlernummerAlt";
-      await patch(`/projekte/${pid}/zaehler/${z.id}`, { ...fields, [numberField]: z.nummer });
+      await patch(`/projekte/${pid}/zaehler/${z.id}`, { ...fields, ...number });
     } else {
-      await post(`/projekte/${pid}/zaehler`, { ...fields, zaehlernummerD4d: z.nummer });
+      await post(`/projekte/${pid}/zaehler`, { ...fields, ...number });
     }
   }
   for (const removed of existing.values()) await request("DELETE", `/projekte/${pid}/zaehler/${removed.id}`);

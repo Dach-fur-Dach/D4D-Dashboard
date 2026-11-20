@@ -9,8 +9,8 @@ import {
   stromvertragCreateInput,
   stromvertragUpdateInput,
   wohnungInput,
-  zaehlerCreateInput,
-  zaehlerUpdateInput,
+  zaehlerAdminCreateInput,
+  zaehlerAdminUpdateInput,
 } from "../validation/inputs";
 import { demoLoginInput } from "../routes/demo";
 import { pageQuery } from "../validation/pagination";
@@ -48,8 +48,8 @@ const ROUTES: RouteSpec[] = [
   { method: "patch", path: `${P}/wohnungen/:wohnungId`, access: "kunde, admin", summary: "Rename a Wohnung", body: wohnungInput, response: schemas.wohnung },
   { method: "delete", path: `${P}/wohnungen/:wohnungId`, access: "kunde, admin", summary: "Delete a Wohnung (409 while contracts exist)", status: 204 },
   { method: "get", path: `${P}/zaehler`, access: "kunde, admin", summary: "Zähler of the Projekt", response: list(schemas.zaehler) },
-  { method: "post", path: `${P}/zaehler`, access: "kunde, admin", summary: "Add a Zähler", body: zaehlerCreateInput, response: schemas.zaehler, status: 201 },
-  { method: "patch", path: `${P}/zaehler/:zaehlerId`, access: "kunde, admin", summary: "Change a Zähler", body: zaehlerUpdateInput, response: schemas.zaehler },
+  { method: "post", path: `${P}/zaehler`, access: "kunde, admin", summary: "Add a Zähler. A kunde may not send zaehlernummerD4d or melo", body: zaehlerAdminCreateInput, response: schemas.zaehler, status: 201 },
+  { method: "patch", path: `${P}/zaehler/:zaehlerId`, access: "kunde, admin", summary: "Change a Zähler. A kunde may not send zaehlernummerD4d or melo", body: zaehlerAdminUpdateInput, response: schemas.zaehler },
   { method: "delete", path: `${P}/zaehler/:zaehlerId`, access: "kunde, admin", summary: "Delete a Zähler", status: 204 },
   { method: "get", path: `${P}/stromvertraege`, access: "kunde, admin", summary: "Stromverträge of the Projekt", response: list(schemas.stromvertrag) },
   { method: "post", path: `${P}/stromvertraege`, access: "kunde, admin", summary: "Add a Stromvertrag (missing prices come from the Projekt)", body: stromvertragCreateInput, response: schemas.stromvertrag, status: 201 },
