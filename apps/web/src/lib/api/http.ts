@@ -14,7 +14,7 @@ import {
   type WeitererZaehler,
   type ZaehlerArt,
 } from "@d4d/shared";
-import { SESSION_COOKIE, type Session } from "@/lib/session";
+import { cookieAttributes, SESSION_COOKIE, type Session } from "@/lib/session";
 import { ApiError } from "./errors";
 import type { Api, LoginResult } from "./index";
 import { HTTP_DEMO_ACCOUNTS } from "./http-demo-accounts";
@@ -123,7 +123,7 @@ function readCookie(name: string): string | undefined {
 }
 
 function writeCookie(name: string, value: string | null) {
-  document.cookie = value ? `${name}=${encodeURIComponent(value)}; path=/; SameSite=Lax` : `${name}=; path=/; max-age=0; SameSite=Lax`;
+  document.cookie = value ? `${name}=${encodeURIComponent(value)}${cookieAttributes()}` : `${name}=${cookieAttributes(0)}`;
 }
 
 const MESSAGES: Record<number, [ApiError["code"], string]> = {
