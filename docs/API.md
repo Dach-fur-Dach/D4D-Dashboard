@@ -120,7 +120,7 @@ Every error body is `{ "error": "<code>" }`, plus `issues` (an array of `{ path,
 
 ## 4. Rate limits
 
-Every request on the API router (`/api/v1` and `/api`) passes one in-process limiter (`apps/api/src/http/rate-limit.ts`, applied in `app.ts`) before authentication. Each client has a token bucket per policy: up to `MAX` requests at once, refilled at `MAX` per window. A client is the verified user id when the bearer token is valid, otherwise the client IP. An invalid token counts against the IP.
+Every request on the API router (`/api/v1` and `/api`) passes one in-process limiter (`apps/api/src/http/rate-limit.ts`, applied in `app.ts`) before authentication. Each client has a token bucket per policy: up to `MAX` requests at once, refilled at `MAX` per window. A client is the verified user id when the bearer token is valid, otherwise the client IP (IPv6 by its /64 prefix). An invalid token counts against the IP. The strict policy charges the IP as well as the user, so several accounts behind one client do not multiply its limit.
 
 | Policy | Routes | Default | Config |
 |---|---|---|---|
@@ -130,8 +130,8 @@ Every request on the API router (`/api/v1` and `/api`) passes one in-process lim
 | none | `GET /health` (outside the prefix) | Not limited | |
 
 - Every limited response carries `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` (seconds until the bucket is full). A refused request gets `429 {"error":"rate_limited"}` and `Retry-After` (seconds). CORS exposes these headers to the web origin.
-- `/api` and `/api/v1` share the buckets. Paths are matched case-insensitively and without a trailing slash, as Express routes them.
-- Memory is bounded: each policy tracks at most `RATE_LIMIT_MAX_KEYS` clients (default 10,000) and drops the least recently used one beyond that. A timer removes buckets that have refilled.
+- `/api` and `/api/v1` share the buckets, and a request is charged once even when it falls through from `/api/v1` to the alias. Paths are matched case-insensitively and without a trailing slash, as Express routes them.
+- Memory is bounded: each policy tracks at most `RATE_LIMIT_MAX_KEYS` clients (default 10,000) A timer, and a sweep at the cap, remove buckets that have refilled. If none has, new clients share one overflow bucket until the next sweep. A drained bucket is never evicted, so spraying fresh IPs does not reset a client's own limit.
 - The client IP is `req.ip`, which reads `X-Forwarded-For` only as far as `TRUST_PROXY` allows. `TRUST_PROXY` must equal the number of proxies in front of the API (Render: 1, Caddy on the VPS: 1). Set too high, clients spoof their IP with `X-Forwarded-For`; set too low, every client shares the proxy's bucket.
 - Each API process limits on its own: with N replicas a client gets up to N times the limit. A global limit belongs at the edge (Caddy, a CDN) or in a shared store such as Redis later; the scaling doc covers that. Load tests from a single client need higher limits in their config.
 

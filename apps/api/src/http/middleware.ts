@@ -59,7 +59,7 @@ export function requestLog(logger: Logger): RequestHandler {
 }
 
 /**
- * Rate limits are applied by path in rate-limit.ts. This no-op keeps the two old call sites in routes/kunde.ts and
+ * @deprecated Does nothing. Rate limits are applied by path in rate-limit.ts; add new limited routes there. This no-op keeps the two old call sites in routes/kunde.ts and
  * routes/demo.ts compiling until a follow-up removes them; routes/ is changed in a parallel PR right now.
  */
 export function rateLimit(_options: { windowMs: number; max: number }): RequestHandler {

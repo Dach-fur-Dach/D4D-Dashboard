@@ -7,7 +7,7 @@ import { createTokenVerifier, signLocalToken } from "../src/auth/token";
 import { loadConfig } from "../src/config";
 import { createDb } from "../src/db/client";
 import { DEMO_PERSONAS } from "../src/db/demo-personas";
-import { createTokenBuckets, policyFor } from "../src/http/rate-limit";
+import { clientIp, createTokenBuckets, policyFor } from "../src/http/rate-limit";
 
 const SECRET = "test-secret-test-secret-test-secret-1234";
 const { db, pool } = createDb(process.env.DATABASE_URL ?? "");
@@ -66,15 +66,17 @@ describe("token buckets", () => {
     assert.equal(buckets.take("b").allowed, true);
   });
 
-  test("the key cap evicts the least recently used key", () => {
-    const buckets = createTokenBuckets({ max: 1, windowMs: 60_000, maxKeys: 2 });
+  test("at the key cap, refilled buckets make room; otherwise new keys share one overflow bucket", () => {
+    let now = 0;
+    const buckets = createTokenBuckets({ max: 1, windowMs: 1000, maxKeys: 2, now: () => now });
     buckets.take("a");
     buckets.take("b");
-    buckets.take("a");
-    buckets.take("c");
-    assert.equal(buckets.size, 2);
-    assert.equal(buckets.take("a").allowed, false, "a was used recently and stays");
-    assert.equal(buckets.take("b").allowed, true, "b was evicted, so it starts with a full bucket");
+    assert.equal(buckets.take("c").allowed, true, "c is the first client in the overflow bucket");
+    assert.equal(buckets.take("d").allowed, false, "d shares the drained overflow bucket");
+    assert.equal(buckets.take("a").allowed, false, "a was not evicted, so its drained bucket stays");
+    now = 2000;
+    assert.equal(buckets.take("e").allowed, true, "the sweep dropped the refilled buckets");
+    assert.ok(buckets.size <= 3);
   });
 
   test("sweep drops keys whose bucket has refilled", () => {
@@ -109,6 +111,21 @@ describe("policy by path", () => {
   }
 });
 
+describe("client ip", () => {
+  for (const [ip, key] of [
+    ["203.0.113.7", "203.0.113.7"],
+    ["::ffff:203.0.113.7", "::ffff:203.0.113.7"],
+    ["2001:db8:1:2:3:4:5:6", "2001:db8:1:2::/64"],
+    ["2001:db8:1:2::9", "2001:db8:1:2::/64"],
+    ["2001:db8::1", "2001:db8:0:0::/64"],
+    ["fe80::1%eth0", "fe80:0:0:0::/64"],
+  ] as const) {
+    test(`${ip} is keyed as ${key}`, () => {
+      assert.equal(clientIp(ip), key);
+    });
+  }
+});
+
 describe("rate limited API", () => {
   test("headers on every limited response, then 429 rate_limited with Retry-After", async () => {
     const { call } = startApi({ RATE_LIMIT_API_MAX: "2" });
@@ -130,6 +147,14 @@ describe("rate limited API", () => {
     await call("GET", "/api/v1/me");
     await call("GET", "/api/me");
     assert.equal((await call("GET", "/api/v1/me")).status, 429);
+  });
+
+  test("an unknown path under /api/v1 is charged once, not again by the /api alias", async () => {
+    const { call } = startApi({ RATE_LIMIT_API_MAX: "2" });
+    const first = await call("GET", "/api/v1/does-not-exist");
+    assert.equal(first.status, 404);
+    assert.equal(first.headers.get("ratelimit-remaining"), "1");
+    assert.equal((await call("GET", "/api/v1/does-not-exist")).status, 404);
   });
 
   test("/health is not limited", async () => {
@@ -203,20 +228,30 @@ describe("rate limited API", () => {
     assert.equal((await call("GET", "/api/v1/me")).status, 401, "the general bucket is separate");
   });
 
+  test("account linking charges the IP too, so several accounts cannot multiply the strict limit", async () => {
+    const { call, config } = startApi({ RATE_LIMIT_STRICT_MAX: "2" });
+    const fromUser = async (persona: keyof typeof DEMO_PERSONAS) =>
+      (await call("POST", "/api/v1/konto/verknuepfen", { authorization: await tokenOf(persona, config) })).status;
+    assert.notEqual(await fromUser("mueller"), 429);
+    assert.notEqual(await fromUser("berger"), 429);
+    assert.equal(await fromUser("admin"), 429, "the IP bucket is empty although admin's user bucket is full");
+  });
+
   test("the demo login shares the strict limit policy", async () => {
     const { call } = startApi({ RATE_LIMIT_STRICT_MAX: "1" });
     assert.equal((await call("POST", "/api/v1/demo/login")).status, 400);
     assert.equal((await call("POST", "/api/v1/demo/login")).status, 429);
   });
 
-  test("the key cap evicts old clients instead of growing", async () => {
+  test("the key cap does not let a client reset its drained bucket by spraying new IPs", async () => {
     const { call } = startApi({ RATE_LIMIT_API_MAX: "1", RATE_LIMIT_MAX_KEYS: "2", TRUST_PROXY: "1" });
     const from = (ip: string) => call("GET", "/api/v1/me", { "x-forwarded-for": ip });
     assert.equal((await from("198.51.100.1")).status, 401);
     assert.equal((await from("198.51.100.1")).status, 429);
     await from("198.51.100.2");
     await from("198.51.100.3");
-    assert.equal((await from("198.51.100.1")).status, 401, "the oldest key was evicted");
+    await from("198.51.100.4");
+    assert.equal((await from("198.51.100.1")).status, 429, "the drained bucket was kept");
   });
 });
 
