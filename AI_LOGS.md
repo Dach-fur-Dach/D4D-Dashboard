@@ -6,6 +6,7 @@ Earlier entries from the pre-monorepo Portal repository are not carried over. Th
 
 | Date | Entry | Human | Agent | Status | Review needed |
 |---|---|---|---|---|---|
+| 2026-11-20 | [structured-logs](ai-docs/2026-11-20_1325_structured-logs.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: new dependency pino, request id handling, middleware order |
 | 2026-11-20 | [stack-threat-model-runbook](ai-docs/2026-11-20_1242_stack-threat-model-runbook.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: open security items O1 to O10; console steps not checked in the consoles; PITR not drilled |
 | 2026-11-20 | [docker-compose](ai-docs/2026-11-20_1242_docker-compose.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: CommonJS API build, CI workflow change, not checked against a real database |
 | 2026-11-20 | [authz-matrix-test](ai-docs/2026-11-20_1243_authz-matrix-test.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: expected outcome per route; separate test database in the container; bug #15 (meter number probe) open |
