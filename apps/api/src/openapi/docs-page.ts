@@ -28,9 +28,10 @@ export const DOCS_HTML = `<!doctype html>
 /** Only for the docs page: the API sends no CSP elsewhere because it serves JSON only. */
 export const DOCS_CSP = [
   "default-src 'none'",
-  `script-src https://cdnjs.cloudflare.com 'sha256-${INIT_SHA}'`,
+  // The exact Swagger UI folder, not all of cdnjs: other libraries there could be loaded as script gadgets.
+  `script-src ${SWAGGER_UI}/ 'sha256-${INIT_SHA}'`,
   // Swagger UI sets inline styles on its elements at runtime.
-  "style-src https://cdnjs.cloudflare.com 'unsafe-inline'",
+  `style-src ${SWAGGER_UI}/ 'unsafe-inline'`,
   "img-src 'self' data:",
   "connect-src 'self'",
   "base-uri 'none'",
