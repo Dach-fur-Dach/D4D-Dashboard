@@ -29,10 +29,8 @@ export function LoginView() {
   const accounts = httpMode ? HTTP_DEMO_ACCOUNTS : DEMO_ACCOUNTS;
 
   function go(path: string) {
-    const next = params.get("next");
-    // Only paths on this site: "//host" and "/\\host" would leave it.
-    const sameSite = next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\");
-    router.replace(sameSite && path !== "/admin/2fa" ? next : path);
+    const next = sameSitePath(params.get("next"));
+    router.replace(next && path !== "/admin/2fa" ? next : path);
     router.refresh();
   }
 
@@ -198,4 +196,14 @@ export function LoginView() {
       </div>
     </main>
   );
+}
+
+/**
+ * Only a path on this site. Resolving with the URL parser catches what prefix checks miss: browsers drop tabs and
+ * newlines and read "\\" as "/", so "/\t/host" or "/\\host" would become "//host" and leave the site.
+ */
+function sameSitePath(next: string | null): string | null {
+  if (!next?.startsWith("/")) return null;
+  const url = new URL(next, window.location.origin);
+  return url.origin === window.location.origin ? `${url.pathname}${url.search}${url.hash}` : null;
 }
