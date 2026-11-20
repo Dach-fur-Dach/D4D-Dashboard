@@ -17,10 +17,12 @@ grep -qE "$re" <<<"$subject" || fail "subject does not match the gitmoji + conve
 grep -q '—' <<<"$msg" && fail "em dash found (use colons, commas or separate sentences)"
 
 if [ "$mode" != "--ci" ] && [ "${CLAUDECODE:-}" = "1" ]; then
-  grep -qE '^Co-Authored-By: [A-Za-z0-9-]+$' <<<"$msg" \
-    || fail "AI-driven commit needs 'Co-Authored-By: <GitHub username>' (no tool name, no email)"
+  grep -qE '^Authored-By: [A-Za-z0-9-]+$' <<<"$msg" \
+    || fail "AI-driven commit needs 'Authored-By: <GitHub username>' (no tool name, no email, not Co-Authored-By)"
+  grep -qE '^Co-Authored-By:' <<<"$msg" \
+    && fail "use 'Authored-By: <GitHub username>', not Co-Authored-By (AGENTS.md Section 10)"
 fi
 
-if grep -qiE '^Co-Authored-By:.*(claude|anthropic)|noreply@anthropic\.com|Generated with .*Claude' <<<"$msg"; then
-  fail "AI tool attribution found: remove the Claude/Anthropic co-author line (AGENTS.md Section 10)"
+if grep -qiE '^(Co-)?Authored-By:.*(claude|anthropic)|noreply@anthropic\.com|Generated with .*Claude' <<<"$msg"; then
+  fail "AI tool attribution found: remove the Claude/Anthropic line (AGENTS.md Section 10)"
 fi

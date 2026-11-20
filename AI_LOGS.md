@@ -6,6 +6,7 @@ Earlier entries from the pre-monorepo Portal repository are not carried over. Th
 
 | Date | Entry | Human | Agent | Status | Review needed |
 |---|---|---|---|---|---|
+| 2026-11-20 | [authored-by-trailer](ai-docs/2026-11-20_1303_authored-by-trailer.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: commit-msg hook and PR check rules, AGENTS.md change |
 | 2026-11-20 | [ci-run-api-tests](ai-docs/2026-11-20_1143_ci-run-api-tests.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: new CI job (workflow change) |
 | 2026-11-18 | [admin-readable-sections](ai-docs/2026-11-18_1716_admin-readable-sections.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: not checked in http mode with real data |
 | 2026-11-18 | [dev-deploy-render-vercel](ai-docs/2026-11-18_1700_dev-deploy-render-vercel.md) | P1a6 | Claude Code (Opus 5.5) | Partially done | Yes: hosting deviates from Hetzner (#5); real data on a public deployment; not deployed by Claude |

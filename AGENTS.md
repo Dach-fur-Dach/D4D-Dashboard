@@ -168,10 +168,10 @@ Use the shortcode text (`:sparkles:`), not a raw emoji character.
 **Authorship trailer (mandatory for every AI-driven commit):**
 
 ```
-Co-Authored-By: <GitHub username>
+Authored-By: <GitHub username>
 ```
 
-Example: `Co-Authored-By: P1a6`. Use the human's GitHub username only: no tool name, no email address. Do not add the AI tool's own attribution trailer (for example `Co-Authored-By: Claude ...`). Which tool did the work is recorded in the `ai-docs/` entry.
+Example: `Authored-By: P1a6`. Use the human's GitHub username only: no tool name, no email address, and not `Co-Authored-By`. Do not add any AI tool attribution (a co-author line naming the tool, a "Generated with" footer) to commits, merge commits, PR titles or bodies, or branch names. Which tool did the work is recorded in the `ai-docs/` entry.
 
 **[enforced]** The commit-msg hook checks the format on every commit and requires the trailer when it detects Claude Code (`CLAUDECODE=1`). CI checks the format of every commit in a PR.
 
@@ -184,7 +184,7 @@ Zaehler list was filtering by the id in the query string, letting
 one kunde read another's data. Now scoped to session.uid.
 
 Closes #14
-Co-Authored-By: P1a6
+Authored-By: P1a6
 ```
 
 ## 11. Branches and pull requests
@@ -216,7 +216,7 @@ Examples: `frontend/meine-daten-price-cards`, `frontend/12-faq-accordion`, `back
 
 - Tools that create their own branch names (Claude Code worktrees, Cursor, Lovable) must be renamed to this form before the first push: `git branch -m <new-name>`.
 - One branch per task, branched from the latest `dev`. Rebase or merge `dev` before opening the PR.
-- Each commit follows Section 10, with the trailer `Co-Authored-By: <your GitHub username>` and no Claude co-author line.
+- Each commit follows Section 10, with the trailer `Authored-By: <your GitHub username>` and no AI tool attribution.
 - Open a PR into `dev` with the PR template filled in. A frontend-lane PR must not touch backend-lane paths (Section 4).
 - Releases: `@P1a6` opens a PR from `dev` into `main` and merges it. `dev` is the only allowed head branch for a PR into `main`.
 - Never force-push `dev` or `main`.
