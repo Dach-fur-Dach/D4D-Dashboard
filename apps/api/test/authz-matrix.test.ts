@@ -43,6 +43,16 @@ let dropDatabase: () => Promise<void>;
 const tokens: Partial<Record<PrincipalName, string>> = {};
 const ids = { kundeA: "", kundeB: "", projektA: "", projektB: "" };
 
+/** Every /api route also answers under /api/v1 (the same router). The matrix runs on both, so neither mount can lose a guard. */
+const PREFIXES = ["/api", "/api/v1"] as const;
+const underPrefix = (path: string, prefix: string) => (path.startsWith("/api/") ? `${prefix}${path.slice("/api".length)}` : path);
+/** "METHOD /api/x" as registered under each prefix; routes outside /api (health) once. */
+const withAllPrefixes = (routes: string[]) =>
+  routes.flatMap((r) => {
+    const [method, path] = r.split(" ");
+    return path.startsWith("/api/") ? PREFIXES.map((prefix) => `${method} ${underPrefix(path, prefix)}`) : [r];
+  });
+
 let counter = 0;
 const unique = (prefix: string) => `${prefix} ${++counter}`;
 
@@ -177,6 +187,8 @@ const ROUTES: RouteCase[] = [
 
   /* ---------- demo logins (mounted only when DEMO_LOGINS=true, which production refuses) ---------- */
   { route: "GET /api/demo/personas", expected: everyone(200), call: async () => ({ path: "/api/demo/personas" }) },
+  { route: "GET /api/openapi.json", expected: everyone(200), call: async () => ({ path: "/api/openapi.json" }) },
+  { route: "GET /api/docs", expected: everyone(200), call: async () => ({ path: "/api/docs" }) },
   { route: "POST /api/demo/login", expected: everyone(200), call: async () => ({ path: "/api/demo/login", body: { persona: "berger" } }) },
 ];
 
@@ -187,7 +199,8 @@ async function send(method: string, path: string, auth?: string, body?: unknown)
     body: body ? JSON.stringify(body) : undefined,
   });
   const text = await res.text();
-  return { status: res.status, body: text ? JSON.parse(text) : null };
+  const isJson = res.headers.get("content-type")?.includes("application/json");
+  return { status: res.status, body: text && isJson ? JSON.parse(text) : null };
 }
 
 /** Every base table of the public schema plus auth.users, read in before(), so a new table is covered without an edit. */
@@ -262,19 +275,22 @@ after(async () => {
 });
 
 describe("authorization matrix", () => {
-  for (const c of ROUTES) {
-    const [method] = c.route.split(" ");
-    describe(c.route, () => {
-      for (const who of PRINCIPALS) {
-        test(`${who}: ${c.expected[who]}`, async () => {
-          const { path, body } = await c.call();
-          const before = await snapshot();
-          const res = await send(method, path, tokens[who], body);
-          await assertOutcome(res, c.expected[who]);
-          if (res.status >= 400) assert.equal(await snapshot(), before, "a refused request changed data");
-        });
-      }
-    });
+  for (const prefix of PREFIXES) {
+    for (const c of ROUTES) {
+      const [method, routePath] = c.route.split(" ");
+      if (prefix !== "/api" && !routePath.startsWith("/api/")) continue;
+      describe(`${method} ${underPrefix(routePath, prefix)}`, () => {
+        for (const who of PRINCIPALS) {
+          test(`${who}: ${c.expected[who]}`, async () => {
+            const { path, body } = await c.call();
+            const before = await snapshot();
+            const res = await send(method, underPrefix(path, prefix), tokens[who], body);
+            await assertOutcome(res, c.expected[who]);
+            if (res.status >= 400) assert.equal(await snapshot(), before, "a refused request changed data");
+          });
+        }
+      });
+    }
   }
 });
 
@@ -391,7 +407,9 @@ type Layer = { route?: { path: string; methods: Record<string, boolean> }; handl
 
 function mountPath(layer: Layer): string {
   if (layer.match("/")) return "";
-  if (layer.match("/api")) return "/api";
+  // Mounts match by prefix, so the /api layer also matches /api/v1. A path outside /api/v1 tells them apart.
+  if (layer.match("/api/guard-probe")) return "/api";
+  if (layer.match("/api/v1")) return "/api/v1";
   throw new Error("A router is mounted at a path this guard does not know. Add it to mountPath().");
 }
 
@@ -415,12 +433,12 @@ function registeredRoutes(app: Express): string[] {
 
 test("every registered route is in the matrix, and the matrix lists no route that does not exist", () => {
   const app = createApp(config, db, createTokenVerifier(config));
-  assert.deepEqual(registeredRoutes(app).sort(), ROUTES.map((r) => r.route).sort());
+  assert.deepEqual(registeredRoutes(app).sort(), withAllPrefixes(ROUTES.map((r) => r.route)).sort());
 });
 
 test("without DEMO_LOGINS the demo routes are not registered", () => {
   const withoutDemo = { ...config, DEMO_LOGINS: false };
   const app = createApp(withoutDemo, db, createTokenVerifier(withoutDemo));
-  const expected = ROUTES.map((r) => r.route).filter((r) => !r.includes(" /api/demo/"));
+  const expected = withAllPrefixes(ROUTES.map((r) => r.route).filter((r) => !r.includes(" /api/demo/")));
   assert.deepEqual(registeredRoutes(app).sort(), expected.sort());
 });
