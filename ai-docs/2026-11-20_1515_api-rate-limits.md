@@ -21,6 +21,7 @@ Every request on the API router (`/api/v1` and `/api`) now passes one token-buck
 | `apps/api/test/rate-limit.test.ts` | added | Bucket unit tests with a fake clock, policy table, HTTP tests |
 | `docs/API.md` | modified | Section 4 policy table, `rate_limited` in the catalogue (replaces `too_many_requests`) |
 | `load/README.md` | modified | API start command raises `RATE_LIMIT_API_MAX` (added after rebasing onto the k6 PR #38) |
+| `docs/SCALING.md` | modified | Current state and Section 6.1 now describe the built limiter (added after rebasing onto #39) |
 | `docs/THREAT-MODEL.md`, `docs/DEPENDENCIES.md` | modified | Stale `rateLimit()` references, O5 narrowed |
 | `ai-docs/2026-11-20_1515_api-rate-limits.md`, `AI_LOGS.md` | added / modified | This log |
 
