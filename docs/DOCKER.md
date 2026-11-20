@@ -6,6 +6,7 @@ The production-like stack for the Hetzner VPS (`AGENTS.md` Section 5): `api`, `w
 
 | Service | Image | Notes |
 |---|---|---|
+| `migrate` | `apps/api/Dockerfile`, target `migrate` | One-shot: `npx drizzle-kit migrate`, then exits. `api` waits for it to succeed. Reads `DATABASE_URL` (owner role) from `.env.migrate` only, see below |
 | `api` | `apps/api/Dockerfile` | Compiled with `tsc` (`npm run build -w @d4d/api`), runs `node dist/server.js` as user `node`. Health check `GET /health` |
 | `web` | `apps/web/Dockerfile` | Next.js standalone output, runs as user `node`. `NEXT_PUBLIC_*` values are build args, so changing them needs a rebuild |
 | `redis` | `redis:7.4-alpine` | Cache only, default settings, no volume. Nothing uses it yet |
@@ -13,10 +14,22 @@ The production-like stack for the Hetzner VPS (`AGENTS.md` Section 5): `api`, `w
 
 `caddy` starts once the other three report healthy. There is no `worker` service yet; the BullMQ worker adds its own service and Dockerfile target when it exists.
 
+## Migrations
+
+`migrate` applies pending migrations from `apps/api/drizzle/` before `api` starts. It uses the owner connection string, which the API itself must never hold (`docs/RUNBOOK.md` Section 2.1), so it lives in a second file that only `migrate` reads. In production that is the owner role over the Supabase session pooler (port 5432), never the transaction pooler. Before the first run against Supabase, do the journal check in `docs/DATABASE.md` Section 10, Step 1.
+
+```bash
+printf 'DATABASE_URL=%s\n' 'postgres://postgres:postgres@host.docker.internal:54329/postgres' > .env.migrate   # local; mode 600 on a server
+docker compose run --rm migrate     # apply migrations on their own, without starting the stack
+```
+
+Without `.env.migrate`, `migrate` exits with an error and `api` does not start: the stack refuses to run against a database it could not migrate.
+
 ## Run it locally
 
 ```bash
 cp .env.example .env        # then edit; never commit .env
+# and .env.migrate, see Migrations above
 docker compose up --build -d --wait
 curl -k https://localhost/api/health    # {"ok":true}
 curl -kI https://localhost/              # 307 to /login
