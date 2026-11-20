@@ -29,7 +29,7 @@ export function createGuards(db: Db, verifyToken: VerifyToken) {
         const claims = await authenticate(req.get("authorization"));
         const principal = await loadPrincipal(db, claims);
         if (!principal || !roles.includes(principal.role)) {
-          console.warn(`authz denied: role=${principal?.role ?? "none"} path=${req.baseUrl}${req.route?.path ?? ""}`);
+          console.warn(`authz denied: role=${principal?.role ?? "none"} path=${req.baseUrl}${(req.route as { path?: string } | undefined)?.path ?? ""}`);
           throw forbidden();
         }
         if (principal.role === "admin" && !principal.aal2) throw new HttpError(403, "mfa_required");

@@ -17,6 +17,7 @@ export interface SheetRow {
 }
 
 /** NUL and other control characters (line breaks and tabs are allowed) have no place in sheet data and would cut the SQL short. */
+// eslint-disable-next-line no-control-regex -- matching control characters is the point of this pattern.
 const CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 
 export const tabName =(source: Source, table: Table) => (source === "zf" ? `ZF_${table}` : table);

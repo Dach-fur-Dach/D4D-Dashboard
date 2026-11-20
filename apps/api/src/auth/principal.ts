@@ -14,6 +14,7 @@ export type Principal = { userId: string; email: string | null; aal2: boolean } 
 );
 
 declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace -- Express request typing is only extendable through declaration merging into its global namespace.
   namespace Express {
     interface Request {
       claims?: TokenClaims;

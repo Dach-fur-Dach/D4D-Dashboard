@@ -63,6 +63,6 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
     res.status(status).json({ error: "bad_request" });
     return;
   }
-  console.error(`unhandled: ${req.method} ${req.baseUrl}${req.route?.path ?? ""}`, err instanceof Error ? err.name : "unknown");
+  console.error(`unhandled: ${req.method} ${req.baseUrl}${(req.route as { path?: string } | undefined)?.path ?? ""}`, err instanceof Error ? err.name : "unknown");
   res.status(500).json({ error: "internal" });
 };
