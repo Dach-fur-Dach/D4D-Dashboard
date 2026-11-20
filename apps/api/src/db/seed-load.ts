@@ -1,6 +1,5 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
-import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
 import { sql } from "drizzle-orm";
 import { signLocalToken } from "../auth/token";
 import { loadConfig } from "../config";
@@ -18,7 +17,8 @@ const WOHNUNGEN_PER_PROJEKT = 20;
 const BATCH = 1000;
 const TOKEN_TTL_SECONDS = 8 * 3600;
 const LOAD_EMAIL_DOMAIN = "load.example.test";
-const TOKENS_FILE = fileURLToPath(new URL("../../../../load/out/tokens.json", import.meta.url));
+// Relative to apps/api, where `npm run -w @d4d/api` runs. Not import.meta: the production build compiles to CommonJS.
+const TOKENS_FILE = resolve(process.env.LOAD_TOKENS_FILE ?? "../../load/out/tokens.json");
 
 const config = loadConfig();
 const { db, pool } = createDb(config.DATABASE_URL);
