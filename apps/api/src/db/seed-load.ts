@@ -1,5 +1,5 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname, resolve, sep } from "node:path";
 import { sql } from "drizzle-orm";
 import { signLocalToken } from "../auth/token";
 import { loadConfig } from "../config";
@@ -64,7 +64,19 @@ async function insertInBatches<T>(rows: T[], insert: (batch: T[]) => Promise<unk
   for (let i = 0; i < rows.length; i += BATCH) await insert(rows.slice(i, i + BATCH));
 }
 
-async function assertNotSeededYet() {
+/** The token file holds signed admin tokens, so it may only go to the gitignored load/out folder. */
+function assertTokensFileIgnored() {
+  const outDir = dirname(TOKENS_FILE);
+  // run.sh next to out/ proves this is the repo's load folder, whose .gitignore covers out/.
+  if (!outDir.endsWith(`${sep}load${sep}out`) || !existsSync(resolve(outDir, "..", "run.sh"))) {
+    throw new Error(`Refusing to write tokens to ${TOKENS_FILE}: run through npm -w @d4d/api, or point LOAD_TOKENS_FILE into load/out`);
+  }
+}
+
+async function assertSafeToSeed() {
+  // Tokens are signed with SUPABASE_JWT_SECRET; production must never hand its secret to this script.
+  if (config.NODE_ENV === "production") throw new Error("Refusing to run with NODE_ENV=production");
+  assertTokensFileIgnored();
   assertLocalDatabaseUrl(config.DATABASE_URL);
   const [{ n }] = await db
     .execute<{ n: number }>(sql`select count(*)::int as n from kunde where email like ${"%@" + LOAD_EMAIL_DOMAIN}`)
@@ -248,7 +260,7 @@ async function writeTokens(users: Awaited<ReturnType<typeof seedLogins>>, kunden
 }
 
 async function seedLoad() {
-  await assertNotSeededYet();
+  await assertSafeToSeed();
   const loginCount = Number(process.env.LOAD_KUNDE_LOGINS ?? 50);
   const started = performance.now();
 
