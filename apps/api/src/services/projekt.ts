@@ -1,7 +1,7 @@
 import { asc, desc, eq, sql } from "drizzle-orm";
 import type { Principal } from "../auth/principal";
 import type { Db } from "../db/client";
-import { kunde, projekt, wohnung, zaehler } from "../db/schema";
+import { kunde, projekt, vertragsstatus, wohnung, zaehler } from "../db/schema";
 import { notFound } from "../http/errors";
 import { changedFields } from "../validation/fields";
 import type { ProjektCreateInput, ProjektUpdateInput } from "../validation/inputs";
@@ -35,8 +35,49 @@ export const kundeSummaryColumns = {
   konto: kontoStatus,
 };
 
-export function listProjekteOfKunde(db: Db, kundeId: string) {
-  return db.select(summaryColumns).from(projekt).where(eq(projekt.kundeId, kundeId)).orderBy(asc(projekt.createdAt));
+type Vertragsstatus = (typeof vertragsstatus.enumValues)[number];
+const STATUS_ORDER: readonly Vertragsstatus[] = vertragsstatus.enumValues;
+
+/**
+ * What a kunde learns about the Vertragsstatus: the journey step the Dashboard shows (1 to 6, null while unset) and
+ * whether the portal sections are open. The raw value stays with D4D staff (docs/ARCHITECTURE.md, threat model O4).
+ */
+export function journeyOf(status: Vertragsstatus | null) {
+  const index = status === null ? -1 : STATUS_ORDER.indexOf(status);
+  return { schritt: index < 0 ? null : index + 1, portalFreigeschaltet: index >= STATUS_ORDER.indexOf("kundenportal") };
+}
+
+type ProjektRow = typeof projekt.$inferSelect;
+
+/** Allowlist: a column added to projekt stays hidden from kunden until it is named here. */
+export function toKundeProjekt(row: ProjektRow) {
+  return {
+    id: row.id,
+    kundeId: row.kundeId,
+    projektname: row.projektname,
+    objektStrasse: row.objektStrasse,
+    objektHausnummer: row.objektHausnummer,
+    objektPlz: row.objektPlz,
+    objektOrt: row.objektOrt,
+    grundgebuehrDefault: row.grundgebuehrDefault,
+    pvArbeitspreisDefault: row.pvArbeitspreisDefault,
+    reststrompreisDefault: row.reststrompreisDefault,
+    abschlagDefault: row.abschlagDefault,
+    oekostrom: row.oekostrom,
+    reststromAnbieter: row.reststromAnbieter,
+    reststromTarif: row.reststromTarif,
+    startdatum: row.startdatum,
+    netzbetreiber: row.netzbetreiber,
+    kundeNotiz: row.kundeNotiz,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    ...journeyOf(row.vertragsstatus),
+  };
+}
+
+export async function listProjekteOfKunde(db: Db, kundeId: string) {
+  const rows = await db.select(summaryColumns).from(projekt).where(eq(projekt.kundeId, kundeId)).orderBy(asc(projekt.createdAt));
+  return rows.map(({ vertragsstatus: status, ...rest }) => ({ ...rest, ...journeyOf(status) }));
 }
 
 const adminSummaryColumns = { ...summaryColumns, kundeId: kunde.id, ...kundeSummaryColumns };

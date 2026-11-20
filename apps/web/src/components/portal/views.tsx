@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, FileCheck2, Upload } from "lucide-react";
-import { isPortalUnlocked, projektProgress, type KundeProjekt } from "@d4d/shared";
+import { projektProgress, type KundeProjekt } from "@d4d/shared";
 import { cn, formatDate, formatDateTime, formatDecimal } from "@/lib/utils";
 import { useActiveProjekt } from "@/components/active-projekt";
 import { Badge } from "@/components/ui/badge";
@@ -50,7 +50,7 @@ const zaehlerCount = (p: KundeProjekt) => p.mieter.filter((m) => meterNumber(m.z
 
 export function OverviewStats({ projekt }: { projekt: KundeProjekt }) {
   const progress = projektProgress(projekt);
-  const unlocked = isPortalUnlocked(projekt.vertragsstatus);
+  const unlocked = projekt.portalFreigeschaltet;
   return (
     <div className="grid gap-5 sm:grid-cols-3">
       <Stat label="Wohneinheiten" value={projekt.mieter.length} href={unlocked ? "/wohneinheiten" : undefined} />

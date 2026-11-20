@@ -1,4 +1,5 @@
 import {
+  isPortalUnlocked,
   invitationInputSchema,
   projektProgress,
   registrationSchema,
@@ -295,7 +296,13 @@ export const mockApi: Api = {
       const s = need();
       return loadDb()
         .projekte.filter((p) => p.ownerUserId === s.uid)
-        .map((p) => ({ id: p.id, objekt: objektLabel(p), vertragsstatus: p.vertragsstatus, progress: projektProgress(p) }));
+        .map((p) => ({
+          id: p.id,
+          objekt: objektLabel(p),
+          vertragsstatus: p.vertragsstatus,
+          portalFreigeschaltet: isPortalUnlocked(p.vertragsstatus),
+          progress: projektProgress(p),
+        }));
     },
 
     async mine(id) {

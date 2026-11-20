@@ -1,10 +1,11 @@
 import {
   projektProgress,
+  toKundeView,
+  VERTRAGSSTATUS,
   ZAEHLER_ARTEN,
   type AuditEntry,
   type ChatMessage,
   type KontoStatus,
-  type KundeProjekt,
   type Mieter,
   type Projekt,
   type ProjektListItem,
@@ -54,7 +55,10 @@ interface ApiProjekt {
   objektHausnummer: string | null;
   objektPlz: string | null;
   objektOrt: string | null;
-  vertragsstatus: Projekt["vertragsstatus"] | null;
+  /** Admins only. A kunde gets `schritt` and `portalFreigeschaltet` instead (threat model O4). */
+  vertragsstatus?: Projekt["vertragsstatus"] | null;
+  schritt?: number | null;
+  portalFreigeschaltet?: boolean;
   grundgebuehrDefault: number | null;
   pvArbeitspreisDefault: number | null;
   reststrompreisDefault: number | null;
@@ -233,12 +237,18 @@ function toWeitereZaehler(zaehler: ApiZaehler[]): WeitererZaehler[] {
     .map((z) => ({ id: z.id, art: ART_TO_LABEL[z.art], nummer: text(z.zaehlernummerD4d ?? z.zaehlernummerAlt), einbaudatum: text(z.einbaudatum) }));
 }
 
+/** The admin row has the status; a kunde row only the journey step, which the Dashboard stepper shows. */
+function statusOf(p: ApiProjekt): Projekt["vertragsstatus"] {
+  if (p.vertragsstatus !== undefined) return p.vertragsstatus;
+  return p.schritt ? (VERTRAGSSTATUS[p.schritt - 1] ?? null) : null;
+}
+
 function toProjekt(parts: ProjektParts): Projekt {
   const { projekt: p, kunde: k } = parts;
   return {
     id: p.id,
     ownerUserId: p.kundeId,
-    vertragsstatus: p.vertragsstatus,
+    vertragsstatus: statusOf(p),
     basisdaten: {
       objektadresse: { strasse: text(p.objektStrasse), hausnummer: text(p.objektHausnummer), plz: text(p.objektPlz), ort: text(p.objektOrt) },
       kontakt: { vorname: text(k.vorname), nachname: text(k.nachname), email: text(k.email), telefon: text(k.telefon) },
@@ -264,8 +274,10 @@ function toProjekt(parts: ProjektParts): Projekt {
   };
 }
 
-function toKundeProjekt(p: Projekt): KundeProjekt {
-  return { ...p, bemerkung: { kundeNotiz: p.bemerkung.kundeNotiz } };
+/** The unlock flag comes from the API, never from the derived step. */
+async function loadKundeProjekt(id: string) {
+  const parts = await loadParts(id, false);
+  return { ...toKundeView(toProjekt(parts)), portalFreigeschaltet: parts.projekt.portalFreigeschaltet === true };
 }
 
 const objektLabel = (p: ApiProjekt) =>
@@ -548,7 +560,7 @@ function toProjektListe(u: ApiUebersicht): ProjektListItem[] {
       objekt: objektLabel(r),
       vermieterName: text(r.kundeName),
       vermieterEmail: text(r.kundeEmail),
-      vertragsstatus: r.vertragsstatus,
+      vertragsstatus: statusOf(r),
       progress: projektProgress(p),
       konto: r.konto,
       mieterCount: p.mieter.length,
@@ -601,26 +613,30 @@ export const httpApi: Api = {
     async listMine() {
       const list = await get<ApiProjekt[]>("/projekte");
       return Promise.all(
-        list.map(async (p) => ({ id: p.id, objekt: objektLabel(p), vertragsstatus: p.vertragsstatus, progress: projektProgress(await loadFull(p.id)) })),
+        list.map(async (p) => ({
+          id: p.id,
+          objekt: objektLabel(p),
+          vertragsstatus: statusOf(p),
+          portalFreigeschaltet: p.portalFreigeschaltet === true,
+          progress: projektProgress(await loadFull(p.id)),
+        })),
       );
     },
     async mine(id) {
       const projektId = id ?? (await get<ApiProjekt[]>("/projekte"))[0]?.id;
       if (!projektId) throw new ApiError("notfound", "Für Ihr Konto ist noch kein Projekt hinterlegt.");
-      return toKundeProjekt(await loadFull(projektId));
+      return loadKundeProjekt(projektId);
     },
     async list() {
       return toProjektListe(await get<ApiUebersicht>("/admin/uebersicht"));
     },
     async get(id) {
-      const p = await loadFull(id);
-      return isAdmin() ? p : toKundeProjekt(p);
+      return isAdmin() ? loadFull(id) : loadKundeProjekt(id);
     },
     async saveSection(id, key, data) {
       const admin = isAdmin();
       await SAVERS[key](await loadParts(id, admin), data as never, admin);
-      const p = await loadFull(id);
-      return admin ? p : toKundeProjekt(p);
+      return admin ? loadFull(id) : loadKundeProjekt(id);
     },
     async setStatus(id, status) {
       await patch(`/projekte/${id}`, { vertragsstatus: status });

@@ -171,8 +171,11 @@ export interface Projekt {
   updatedAt: string;
 }
 
-/** What a kunde session may ever receive: no interneNotiz, built by allowlist. */
-export type KundeProjekt = Omit<Projekt, "bemerkung"> & { bemerkung: { kundeNotiz: string } };
+/**
+ * What a kunde session may ever receive: no interneNotiz, built by allowlist. `vertragsstatus` here is only the journey
+ * step the Dashboard shows (the API sends a step number, not the status); `portalFreigeschaltet` gates the sections.
+ */
+export type KundeProjekt = Omit<Projekt, "bemerkung"> & { bemerkung: { kundeNotiz: string }; portalFreigeschaltet: boolean };
 
 export function toKundeView(p: Projekt): KundeProjekt {
   return {
@@ -186,6 +189,7 @@ export function toKundeView(p: Projekt): KundeProjekt {
     steuer: p.steuer,
     bemerkung: { kundeNotiz: p.bemerkung.kundeNotiz },
     updatedAt: p.updatedAt,
+    portalFreigeschaltet: isPortalUnlocked(p.vertragsstatus),
   };
 }
 
@@ -277,6 +281,7 @@ export interface ProjektSummary {
   id: string;
   objekt: string;
   vertragsstatus: Vertragsstatus | null;
+  portalFreigeschaltet: boolean;
   progress: ProjektProgress;
 }
 
