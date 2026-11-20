@@ -199,11 +199,13 @@ export function LoginView() {
 }
 
 /**
- * Only a path on this site. Resolving with the URL parser catches what prefix checks miss: browsers drop tabs and
- * newlines and read "\\" as "/", so "/\t/host" or "/\\host" would become "//host" and leave the site.
+ * Only a path on this site. The URL parser drops tabs and newlines, reads "\\" as "/" and resolves dot segments, so
+ * "/\t/host", "/\\host" and "/.//host" are all checked as the browser will read them. A resolved path that still
+ * starts with "//" would be protocol-relative when handed to the router, so it is refused too.
  */
 function sameSitePath(next: string | null): string | null {
   if (!next?.startsWith("/")) return null;
   const url = new URL(next, window.location.origin);
-  return url.origin === window.location.origin ? `${url.pathname}${url.search}${url.hash}` : null;
+  if (url.origin !== window.location.origin || url.pathname.startsWith("//")) return null;
+  return `${url.pathname}${url.search}${url.hash}`;
 }

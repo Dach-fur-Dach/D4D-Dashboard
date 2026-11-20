@@ -7,8 +7,10 @@ const dev = process.env.NODE_ENV !== "production";
 
 /** Origins the browser may call: the Express API and Supabase Auth (HTTPS and its realtime websocket). */
 function connectSources(): string[] {
-  // Same fallback as apps/web/src/lib/api/http.ts.
-  const sources = ["'self'", new URL(process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000").origin];
+  // Same fallback as apps/web/src/lib/api/http.ts. A relative API URL is same-origin and covered by 'self'.
+  const sources = ["'self'"];
+  const api = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+  if (URL.canParse(api)) sources.push(new URL(api).origin);
   const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL;
   if (supabase) {
     const { host, origin } = new URL(supabase);
