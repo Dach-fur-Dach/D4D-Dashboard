@@ -6,7 +6,7 @@ import { DEMO_PERSONAS } from "../db/demo-personas";
 import { allowPublic } from "../http/guards";
 import { rateLimit } from "../http/middleware";
 
-const demoLoginInput = z.object({ persona: z.enum(["admin", "mueller", "berger"]) }).strict();
+export const demoLoginInput = z.object({ persona: z.enum(["admin", "mueller", "berger"]) }).strict();
 
 /**
  * One-click sign-in for the three seeded demo users, so the team can follow the data without Supabase.

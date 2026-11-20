@@ -12,6 +12,7 @@ import {
   zaehlerCreateInput,
   zaehlerUpdateInput,
 } from "../validation/inputs";
+import { demoLoginInput } from "../routes/demo";
 import { pageQuery } from "../validation/pagination";
 import { pageOf, schemas } from "./schemas";
 
@@ -71,7 +72,7 @@ const ROUTES: RouteSpec[] = [
 
 const DEMO_ROUTES: RouteSpec[] = [
   { method: "get", path: "/demo/personas", access: "public", summary: "Seeded demo users (only with DEMO_LOGINS=true)", response: list(schemas.demoPersona) },
-  { method: "post", path: "/demo/login", access: "public", summary: "Local token for a demo user (only with DEMO_LOGINS=true)", body: z.object({ persona: z.enum(["admin", "mueller", "berger"]) }), response: schemas.token },
+  { method: "post", path: "/demo/login", access: "public", summary: "Local token for a demo user (only with DEMO_LOGINS=true)", body: demoLoginInput, response: schemas.token },
 ];
 
 export const API_PREFIX = "/api/v1";
