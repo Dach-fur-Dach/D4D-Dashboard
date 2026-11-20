@@ -14,7 +14,9 @@ Rule: add a package only when the standard library or a few lines of our own cod
 | `jose` | runtime | Verifies Supabase JWTs (JWKS or HS256), signs local demo tokens. No dependencies of its own | `@supabase/supabase-js` (much larger, would only verify tokens), `jsonwebtoken` (no JWKS) |
 | `zod` | runtime | Request validation, locked decision | |
 | `@d4d/shared` | runtime | Workspace package | |
+| `pino` | runtime | Structured JSON logs with redaction (approved 2026-11-20, #17). `^10.4.0`, a release older than two weeks when added. `src/http/logger.ts`, request lines from `requestLog()` | `console.log` lines (not machine-readable, no request id), `pino-http` (logs URL and headers by default, would need more overrides than our 20-line middleware), `winston` (larger, no built-in redaction) |
 | `drizzle-kit` | dev | Generates and applies migrations | |
+| `pino-pretty` | dev | Readable log output for `npm run dev` only, piped in the script, never imported. `^13.2.0`, older than two weeks when added | Reading raw JSON locally |
 | `tsx` | dev | Runs TypeScript directly in dev, tests and seed | A build step with `tsc` |
 | `typescript`, `@types/node`, `@types/pg`, `@types/express` | dev | Types | |
 | `eslint`, `@eslint/js`, `typescript-eslint` | dev | `npm run lint`: recommended and type-aware rules for `src`, `no-explicit-any` as an error (approved 2026-11-20, #11). Versions older than two weeks when added: eslint 10.14.0, @eslint/js 10.0.1, typescript-eslint 8.72.1 | `tsc` alone (no unsafe-`any` or unused-variable checks), Biome (no type-aware rules) |
@@ -25,7 +27,7 @@ Deliberately not added, with what does the job instead:
 |---|---|
 | `cors` | `src/http/middleware.ts` `cors()`, 15 lines, one fixed origin |
 | `helmet` | `securityHeaders` in the same file. The API serves JSON only |
-| `morgan`, `pino` | `requestLog`, logs the route pattern only so tokens in URLs never reach logs |
+| `morgan`, `pino-http` | `requestLog()`, logs the route pattern only so tokens in URLs never reach logs |
 | `express-rate-limit` | `rateLimit()`, in memory. Replace with a Redis store when a second API process runs |
 | `dotenv` | Node's `--env-file` flag |
 | `supertest`, `jest`, `vitest` | `node:test` plus `fetch` against a real server |
