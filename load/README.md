@@ -30,10 +30,10 @@ Needs Docker. Run from the repo root. The ports avoid the defaults so a load run
 
    It refuses a non-local `DATABASE_URL` (also a `?host=` in its query string), `NODE_ENV=production`, a token path outside `load/out/`, and a database that already has load data. A local SSH tunnel to a hosted database would still look local: never point it at one. To start over, repeat step 1.
 
-3. API against that database, in a second terminal. Use the same `SUPABASE_JWT_SECRET` as in step 2, otherwise every request gets 401. `LOG_LEVEL=warn` turns the per-request log line off, so logging does not distort the numbers.
+3. API against that database, in a second terminal. Use the same `SUPABASE_JWT_SECRET` as in step 2, otherwise every request gets 401. `LOG_LEVEL=warn` turns the per-request log line off, so logging does not distort the numbers. `RATE_LIMIT_API_MAX` is raised because the default (300 per minute per user, `docs/API.md` Section 4) would answer 429 to the load-test logins.
 
    ```bash
-   cd apps/api && NODE_ENV=development PORT=4055 DATABASE_URL=postgres://postgres:postgres@localhost:54355/postgres LOG_LEVEL=warn SUPABASE_JWT_SECRET=local-load-test-secret-0123456789abcdef npx tsx src/server.ts
+   cd apps/api && NODE_ENV=development PORT=4055 DATABASE_URL=postgres://postgres:postgres@localhost:54355/postgres LOG_LEVEL=warn RATE_LIMIT_API_MAX=1000000 SUPABASE_JWT_SECRET=local-load-test-secret-0123456789abcdef npx tsx src/server.ts
    ```
 
 4. One script at a time, about 2 minutes each:

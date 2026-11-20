@@ -7,6 +7,7 @@ import { errorHandler, notFound } from "./http/errors";
 import { allowPublic, createGuards, projektAccess } from "./http/guards";
 import { createLogger, type Logger } from "./http/logger";
 import { cors, requestLog, securityHeaders } from "./http/middleware";
+import { rateLimits } from "./http/rate-limit";
 import { API_PREFIX, buildOpenApiDocument } from "./openapi/document";
 import { adminRoutes } from "./routes/admin";
 import { demoRoutes } from "./routes/demo";
@@ -14,7 +15,7 @@ import { docsRoutes } from "./routes/docs";
 import { kundeRoutes } from "./routes/kunde";
 import { projektRoutes } from "./routes/projekt";
 
-/** Order on every request: logging with the request id, CORS, headers, body parsing, then per route: authentication, role, ownership, validation, handler. */
+/** Order on every request: logging with the request id, CORS, headers, body parsing, rate limit (API router only), then per route: authentication, role, ownership, validation, handler. */
 export function createApp(
   config: Config,
   db: Db,
@@ -34,6 +35,7 @@ export function createApp(
   });
 
   const api = express.Router();
+  api.use(rateLimits(config, verifyToken));
   api.use(kundeRoutes(deps), projektRoutes(deps), adminRoutes(deps));
   if (config.DEMO_LOGINS) api.use(demoRoutes(deps));
   api.use(docsRoutes(buildOpenApiDocument({ demoLogins: config.DEMO_LOGINS })));

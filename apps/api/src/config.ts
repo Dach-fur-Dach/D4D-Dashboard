@@ -17,8 +17,17 @@ const envSchema = z
       .enum(["true", "false"])
       .default("false")
       .transform((v) => v === "true"),
-    /** Number of reverse proxies in front of the API, so rate limiting sees the real client IP. */
+    /** Number of reverse proxies in front of the API, so rate limiting sees the real client IP. Must match the real hop count, or clients can spoof their IP with X-Forwarded-For. */
     TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+    /** Rate limits: token buckets per client, see docs/API.md Section 4. Each API process counts on its own. */
+    RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(60),
+    RATE_LIMIT_API_MAX: z.coerce.number().int().positive().default(300),
+    RATE_LIMIT_DOCS_MAX: z.coerce.number().int().positive().default(600),
+    /** Account linking and demo login: slower refill, because they probe emails or mint tokens. */
+    RATE_LIMIT_STRICT_WINDOW_SECONDS: z.coerce.number().int().positive().default(900),
+    RATE_LIMIT_STRICT_MAX: z.coerce.number().int().positive().default(30),
+    /** Clients tracked per policy before the least recently used one is dropped. Bounds memory. */
+    RATE_LIMIT_MAX_KEYS: z.coerce.number().int().positive().default(10_000),
     /** Unset: silent in tests, info everywhere else. */
     LOG_LEVEL: z.enum(LOG_LEVELS).optional(),
   })
