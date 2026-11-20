@@ -1,6 +1,8 @@
 # D4D Portal: API
 
-> Express API in `apps/api`. Every route below `/api` except the marked public ones needs a Supabase access token (`Authorization: Bearer <jwt>`). The role comes from the `profile` table, never from the token. Admins additionally need an MFA session (`aal2`).
+> Express API in `apps/api`. Every route below `/api/v1` except the marked public ones needs a Supabase access token (`Authorization: Bearer <jwt>`). The role comes from the `profile` table, never from the token. Admins additionally need an MFA session (`aal2`).
+
+The machine-readable contract is generated from the Zod schemas at startup: `GET /api/v1/openapi.json` (OpenAPI 3.1, public) and a Swagger UI at `/api/v1/docs`. Both also answer under `/api`. Source: `apps/api/src/openapi/`. A test fails when a registered route is missing from the document.
 
 ## 1. Running it locally
 
@@ -20,6 +22,26 @@ curl -s -X POST localhost:4000/api/demo/login -H 'content-type: application/json
 Personas: `admin` (D4D Admin, MFA), `mueller` (Klaus Müller, one building, portal live, tenant change in WE 3), `berger` (Berger Hausverwaltung GmbH, VAT registered, two buildings, one GGV with Summenzähler). The seed also creates Jonas Schmidt, a new customer with no login yet; signing up with `jonas.schmidt@example.test` links the account.
 
 ## 2. Routes
+
+### Versioning
+
+Every route answers under `/api/v1` and, unchanged, under the unversioned `/api`. The tables below write `/api/...`; replace it with `/api/v1/...` in new clients.
+
+Deprecation plan for the unversioned `/api`:
+
+1. Now: both prefixes are the same router. New clients and docs use `/api/v1`.
+2. Next: the web http client (`apps/web/src/lib/api/http.ts`, `BASE`) moves to `/api/v1` in its own PR, once this API is deployed.
+3. Then: `/api` answers with a `Deprecation` header and its traffic is checked in the request log.
+4. Last: `/api` is removed, earliest one release after step 3 with no `/api` traffic left. A breaking change after that gets `/api/v2` while `/api/v1` keeps working.
+
+### Pagination
+
+`GET /api/admin/projekte` and `GET /api/admin/projekte/:projektId/audit` page with a cursor:
+
+- Without `limit` and `cursor` they answer as before: a plain array (the audit route: the newest 200 entries).
+- With `limit` (1 to 200, default 50) or `cursor` they answer `{ "items": [...], "nextCursor": "..." }`. Pass `nextCursor` as `cursor` to get the next page; it is `null` on the last page.
+- The cursor is opaque (base64url of the last row's sort timestamp and id). A cursor that does not decode is `400 validation`.
+- Order is stable: audit entries newest first by `at`, then `id`; Projekte newest first by creation time, then `id` (the unpaginated Projekt list stays ordered by `updated_at`, which would move rows between pages).
 
 Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies take only the fields to change and reject unknown fields.
 
@@ -54,9 +76,18 @@ Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies ta
 | GET, POST | `/api/admin/kunden` | List with account status, create |
 | GET, PATCH | `/api/admin/kunden/:kundeId` | Read, change |
 | POST | `/api/admin/kunden/:kundeId/projekte` | New building for a Kunde |
-| GET | `/api/admin/projekte` | All buildings with Kunde and account status |
+| GET | `/api/admin/projekte` | All buildings with Kunde and account status. Paginated with `limit` / `cursor` |
 | GET | `/api/admin/uebersicht` | Every Projekt with its Kunde, Wohnungen, Zähler and Stromverträge in one response (five queries), for the admin overview |
-| GET | `/api/admin/projekte/:projektId/audit` | Last 200 changes |
+| GET | `/api/admin/projekte/:projektId/audit` | Changes, newest first: the last 200, or paginated with `limit` / `cursor` |
+
+### Public
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/health` | Liveness check, outside the API prefix |
+| GET | `/api/openapi.json` | The OpenAPI 3.1 document |
+| GET | `/api/docs` | Swagger UI (pinned from cdnjs with subresource integrity, a CSP scoped to this page) |
+| GET | `/api/demo/personas`, POST `/api/demo/login` | Demo logins, only with `DEMO_LOGINS=true` |
 
 ### Account linking
 
@@ -68,15 +99,24 @@ An admin creates the Kunde first. The landlord then signs up with Supabase (pass
 
 ## 3. Errors
 
-| Status | `error` | Meaning |
-|---|---|---|
-| 400 | `validation` | Body failed Zod validation, `issues` lists path and German message |
-| 400 | `invalid` | A database rule rejected the values, `constraint` names it |
-| 401 | `unauthorized` | No token, or not a valid Supabase token |
-| 403 | `forbidden` / `mfa_required` | Wrong role, or admin session without MFA |
-| 404 | `not_found` | Missing, or belongs to someone else (indistinguishable on purpose) |
-| 409 | `conflict` / `in_use` / named code | Duplicate, still referenced, or a state rule (`anonymisiert`, `vertrag_laeuft_noch`, `bereits_registriert`) |
-| 429 | `too_many_requests` | Rate limit on the account linking route |
+Every error body is `{ "error": "<code>" }`, plus `issues` (an array of `{ path, message }`, German messages) or `constraint` where the table says so. This table is the complete catalogue: `apps/api/test/versioned-api.test.ts` fails when `src/` can return a code that is missing here.
+
+| Status | `error` | Meaning | Extra fields |
+|---|---|---|---|
+| 400 | `validation` | Body or query failed Zod validation, including a `limit` out of range or a cursor that does not decode | `issues` |
+| 400 | `invalid` | A database rule rejected the values | `constraint` (name of the rule) |
+| 400, 413, 415 | `bad_request` | The request itself is unreadable: malformed JSON (400), a body over 100 kB (413), an unsupported encoding (415). The status is the parser's | None |
+| 401 | `unauthorized` | No token, or not a valid Supabase token | None |
+| 403 | `forbidden` | Signed in, but the role may not use this route | None |
+| 403 | `mfa_required` | Admin session without MFA (`aal2`) | None |
+| 404 | `not_found` | Missing, or belongs to someone else (indistinguishable on purpose) | None |
+| 409 | `conflict` | Duplicate of a unique value (no detail, so existence cannot be probed) | None |
+| 409 | `in_use` | Still referenced by another row, or the referenced row does not exist | None |
+| 409 | `anonymisiert` | The Stromvertrag is anonymised and can no longer change | None |
+| 409 | `vertrag_laeuft_noch` | Anonymising needs an ended Stromvertrag | None |
+| 409 | `bereits_registriert` | The Kunde or the login is already linked | None |
+| 429 | `too_many_requests` | Rate limit (account linking, demo login) | None |
+| 500 | `internal` | Unexpected error; details are only in the server log | None |
 
 ## 4. Not built yet
 
