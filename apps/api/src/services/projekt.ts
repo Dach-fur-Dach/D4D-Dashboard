@@ -5,8 +5,10 @@ import { kunde, projekt, wohnung, zaehler } from "../db/schema";
 import { notFound } from "../http/errors";
 import { changedFields } from "../validation/fields";
 import type { ProjektCreateInput, ProjektUpdateInput } from "../validation/inputs";
+import type { PageRequest } from "../validation/pagination";
 import { writeAudit } from "./audit";
 import { kontoStatus } from "./kunde";
+import { olderThan, sortKeyOf, toPage } from "./page";
 
 const counts = {
   wohnungCount: sql<number>`(select count(*)::int from ${wohnung} w where w.projekt_id = ${projekt.id})`,
@@ -37,16 +39,26 @@ export function listProjekteOfKunde(db: Db, kundeId: string) {
   return db.select(summaryColumns).from(projekt).where(eq(projekt.kundeId, kundeId)).orderBy(asc(projekt.createdAt));
 }
 
+const adminSummaryColumns = { ...summaryColumns, kundeId: kunde.id, ...kundeSummaryColumns };
+
 export function listAllProjekte(db: Db) {
   return db
-    .select({
-      ...summaryColumns,
-      kundeId: kunde.id,
-      ...kundeSummaryColumns,
-    })
+    .select(adminSummaryColumns)
     .from(projekt)
     .innerJoin(kunde, eq(kunde.id, projekt.kundeId))
-    .orderBy(desc(projekt.updatedAt));
+    .orderBy(desc(projekt.updatedAt), desc(projekt.id));
+}
+
+/** Pages by creation, newest first: updated_at would move rows between pages while an admin edits them. */
+export async function pageAllProjekte(db: Db, page: PageRequest) {
+  const rows = await db
+    .select({ ...adminSummaryColumns, sortKey: sortKeyOf(projekt.createdAt) })
+    .from(projekt)
+    .innerJoin(kunde, eq(kunde.id, projekt.kundeId))
+    .where(olderThan(projekt.createdAt, projekt.id, page.cursor))
+    .orderBy(desc(projekt.createdAt), desc(projekt.id))
+    .limit(page.limit + 1);
+  return toPage(rows, page.limit);
 }
 
 /** Only the projekt table, no joins. */

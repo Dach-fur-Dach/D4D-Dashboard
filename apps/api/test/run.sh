@@ -11,4 +11,5 @@ trap 'docker rm -f "$LOCAL_DB_NAME" >/dev/null 2>&1 || true' EXIT
 
 bash db/local.sh >/dev/null
 export DATABASE_URL="postgres://postgres:postgres@localhost:${LOCAL_DB_PORT}/postgres"
-npx tsx --test "$@" test/*.test.ts
+# One file at a time: the files share this database and some assert row counts.
+npx tsx --test --test-concurrency=1 "$@" test/*.test.ts

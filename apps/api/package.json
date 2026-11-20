@@ -17,6 +17,7 @@
     "db:test": "bash db/test.sh"
   },
   "dependencies": {
+    "@asteasolutions/zod-to-openapi": "7.3.4",
     "@d4d/shared": "*",
     "drizzle-orm": "^0.45.4",
     "express": "^5.3.0",

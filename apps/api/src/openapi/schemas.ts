@@ -1,0 +1,74 @@
+import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
+import { z } from "zod";
+import { auditAktion, auditEntitaet, userRole } from "../db/schema";
+
+extendZodWithOpenApi(z);
+
+const id = z.string().uuid();
+const timestamp = z.string().datetime({ offset: true });
+
+/** Database rows the API returns as they are. Their columns are documented in docs/DATABASE.md, not repeated here. */
+const row = (name: string, table: string, extra: z.ZodRawShape = {}) =>
+  z.object({ id, ...extra }).passthrough().openapi(name, { description: `A row of \`${table}\`, columns as in docs/DATABASE.md` });
+
+export const schemas = {
+  error: z
+    .object({
+      error: z.string().openapi({ description: "Code from the catalogue in docs/API.md Section 3" }),
+      issues: z.array(z.object({ path: z.string(), message: z.string() })).optional(),
+      constraint: z.string().optional(),
+    })
+    .openapi("Error"),
+  kunde: row("Kunde", "kunde"),
+  kundeListItem: row("KundeListItem", "kunde", { konto: z.enum(["aktiv", "keine_einladung"]) }),
+  projekt: row("Projekt", "projekt"),
+  projektSummary: row("ProjektSummary", "projekt", { wohnungCount: z.number().int(), zaehlerCount: z.number().int() }),
+  wohnung: row("Wohnung", "wohnung"),
+  zaehler: row("Zaehler", "zaehler"),
+  stromvertrag: row("Stromvertrag", "stromvertrag"),
+  abrechnung: row("Abrechnung", "abrechnung"),
+  uebersicht: z
+    .object({
+      projekte: z.array(z.object({ id }).passthrough()),
+      kunden: z.array(z.object({ id }).passthrough()),
+      wohnungen: z.array(z.object({ id }).passthrough()),
+      zaehler: z.array(z.object({ id }).passthrough()),
+      stromvertraege: z.array(z.object({ id }).passthrough()),
+    })
+    .openapi("Uebersicht"),
+  auditEntry: z
+    .object({
+      id,
+      at: timestamp,
+      entitaet: z.enum(auditEntitaet.enumValues),
+      entitaetId: id,
+      projektId: id.nullable(),
+      aktion: z.enum(auditAktion.enumValues),
+      actorUserId: id.nullable(),
+      actorEmail: z.string(),
+      actorRole: z.enum(userRole.enumValues),
+      changes: z.array(z.string()).openapi({ description: "Field names only, never values" }),
+    })
+    .openapi("AuditEntry"),
+  me: z
+    .object({
+      userId: id,
+      email: z.string().nullable(),
+      role: z.enum(userRole.enumValues),
+      mfa: z.boolean(),
+      kunde: z.object({ id }).passthrough().nullable(),
+    })
+    .openapi("Me"),
+  demoPersona: z.object({ persona: z.string(), label: z.string(), email: z.string(), role: z.enum(userRole.enumValues) }).openapi("DemoPersona"),
+  token: z.object({ accessToken: z.string(), tokenType: z.literal("bearer"), expiresIn: z.number().int() }).openapi("Token"),
+  health: z.object({ ok: z.literal(true) }).openapi("Health"),
+};
+
+/** The shape a list route answers with when the request carries `limit` or `cursor`. */
+export const pageOf = (name: string, item: z.ZodTypeAny) =>
+  z
+    .object({
+      items: z.array(item),
+      nextCursor: z.string().nullable().openapi({ description: "Pass as `cursor` for the next page; null on the last page" }),
+    })
+    .openapi(name);

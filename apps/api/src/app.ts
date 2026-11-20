@@ -7,8 +7,10 @@ import { errorHandler, notFound } from "./http/errors";
 import { allowPublic, createGuards, projektAccess } from "./http/guards";
 import { createLogger, type Logger } from "./http/logger";
 import { cors, requestLog, securityHeaders } from "./http/middleware";
+import { API_PREFIX, buildOpenApiDocument } from "./openapi/document";
 import { adminRoutes } from "./routes/admin";
 import { demoRoutes } from "./routes/demo";
+import { docsRoutes } from "./routes/docs";
 import { kundeRoutes } from "./routes/kunde";
 import { projektRoutes } from "./routes/projekt";
 
@@ -34,6 +36,9 @@ export function createApp(
   const api = express.Router();
   api.use(kundeRoutes(deps), projektRoutes(deps), adminRoutes(deps));
   if (config.DEMO_LOGINS) api.use(demoRoutes(deps));
+  api.use(docsRoutes(buildOpenApiDocument({ demoLogins: config.DEMO_LOGINS })));
+  app.use(API_PREFIX, api);
+  // Unversioned alias for clients built before /api/v1 (the deployed web app). Deprecated, see docs/API.md.
   app.use("/api", api);
 
   app.use(() => {

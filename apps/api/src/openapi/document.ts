@@ -1,0 +1,139 @@
+import { OpenApiGeneratorV31, OpenAPIRegistry, type ResponseConfig, type RouteConfig } from "@asteasolutions/zod-to-openapi";
+import { z } from "zod";
+import {
+  kundeAdminUpdateInput,
+  kundeCreateInput,
+  kundeSelfUpdateInput,
+  projektAdminUpdateInput,
+  projektCreateInput,
+  stromvertragCreateInput,
+  stromvertragUpdateInput,
+  wohnungInput,
+  zaehlerCreateInput,
+  zaehlerUpdateInput,
+} from "../validation/inputs";
+import { demoLoginInput } from "../routes/demo";
+import { pageQuery } from "../validation/pagination";
+import { pageOf, schemas } from "./schemas";
+
+type Access = "public" | "signed in" | "kunde" | "admin" | "kunde, admin";
+
+type RouteSpec = {
+  method: RouteConfig["method"];
+  /** Express style (`:projektId`), relative to the API prefix unless it starts with `/health`. */
+  path: string;
+  access: Access;
+  summary: string;
+  body?: z.ZodTypeAny;
+  /** Set on list routes that page when `limit` or `cursor` is given: the unpaginated item and the page object. */
+  paged?: { item: z.ZodTypeAny; page: z.ZodTypeAny };
+  response?: z.ZodTypeAny;
+  status?: 200 | 201 | 204;
+};
+
+const P = "/projekte/:projektId";
+const list = (item: z.ZodTypeAny) => z.array(item);
+
+const ROUTES: RouteSpec[] = [
+  { method: "get", path: "/me", access: "kunde, admin", summary: "Role, MFA state, own Kunde record", response: schemas.me },
+  { method: "get", path: "/kunde", access: "kunde", summary: "Own contact, billing address, tax status", response: schemas.kunde },
+  { method: "patch", path: "/kunde", access: "kunde", summary: "Change own Kunde (not the email)", body: kundeSelfUpdateInput, response: schemas.kunde },
+  { method: "get", path: "/projekte", access: "kunde", summary: "Own buildings with counts", response: list(schemas.projektSummary) },
+  { method: "post", path: "/konto/verknuepfen", access: "signed in", summary: "Link a new login to the Kunde with the same email", response: schemas.kunde, status: 201 },
+
+  { method: "get", path: P, access: "kunde, admin", summary: "One Projekt", response: schemas.projekt },
+  { method: "patch", path: P, access: "kunde, admin", summary: "Change a Projekt. A kunde may send a subset of these fields only", body: projektAdminUpdateInput, response: schemas.projekt },
+  { method: "get", path: `${P}/wohnungen`, access: "kunde, admin", summary: "Wohnungen of the Projekt", response: list(schemas.wohnung) },
+  { method: "post", path: `${P}/wohnungen`, access: "kunde, admin", summary: "Add a Wohnung", body: wohnungInput, response: schemas.wohnung, status: 201 },
+  { method: "patch", path: `${P}/wohnungen/:wohnungId`, access: "kunde, admin", summary: "Rename a Wohnung", body: wohnungInput, response: schemas.wohnung },
+  { method: "delete", path: `${P}/wohnungen/:wohnungId`, access: "kunde, admin", summary: "Delete a Wohnung (409 while contracts exist)", status: 204 },
+  { method: "get", path: `${P}/zaehler`, access: "kunde, admin", summary: "Zähler of the Projekt", response: list(schemas.zaehler) },
+  { method: "post", path: `${P}/zaehler`, access: "kunde, admin", summary: "Add a Zähler", body: zaehlerCreateInput, response: schemas.zaehler, status: 201 },
+  { method: "patch", path: `${P}/zaehler/:zaehlerId`, access: "kunde, admin", summary: "Change a Zähler", body: zaehlerUpdateInput, response: schemas.zaehler },
+  { method: "delete", path: `${P}/zaehler/:zaehlerId`, access: "kunde, admin", summary: "Delete a Zähler", status: 204 },
+  { method: "get", path: `${P}/stromvertraege`, access: "kunde, admin", summary: "Stromverträge of the Projekt", response: list(schemas.stromvertrag) },
+  { method: "post", path: `${P}/stromvertraege`, access: "kunde, admin", summary: "Add a Stromvertrag (missing prices come from the Projekt)", body: stromvertragCreateInput, response: schemas.stromvertrag, status: 201 },
+  { method: "patch", path: `${P}/stromvertraege/:vertragId`, access: "kunde, admin", summary: "Change or end a Stromvertrag", body: stromvertragUpdateInput, response: schemas.stromvertrag },
+  { method: "post", path: `${P}/stromvertraege/:vertragId/anonymisieren`, access: "admin", summary: "Anonymise an ended Stromvertrag", response: schemas.stromvertrag },
+  { method: "get", path: `${P}/abrechnungen`, access: "kunde, admin", summary: "Annual invoices", response: list(schemas.abrechnung) },
+
+  { method: "get", path: "/admin/kunden", access: "admin", summary: "All Kunden with account status", response: list(schemas.kundeListItem) },
+  { method: "post", path: "/admin/kunden", access: "admin", summary: "Create a Kunde", body: kundeCreateInput, response: schemas.kunde, status: 201 },
+  { method: "get", path: "/admin/kunden/:kundeId", access: "admin", summary: "One Kunde", response: schemas.kunde },
+  { method: "patch", path: "/admin/kunden/:kundeId", access: "admin", summary: "Change a Kunde", body: kundeAdminUpdateInput, response: schemas.kunde },
+  { method: "post", path: "/admin/kunden/:kundeId/projekte", access: "admin", summary: "New building for a Kunde", body: projektCreateInput, response: schemas.projekt, status: 201 },
+  { method: "get", path: "/admin/projekte", access: "admin", summary: "All buildings with Kunde and account status", paged: { item: schemas.projektSummary, page: pageOf("ProjektSummaryPage", schemas.projektSummary) } },
+  { method: "get", path: "/admin/uebersicht", access: "admin", summary: "Every Projekt with its rows, for the admin overview", response: schemas.uebersicht },
+  { method: "get", path: "/admin/projekte/:projektId/audit", access: "admin", summary: "Changes to a Projekt, newest first (the newest 200 when unpaginated)", paged: { item: schemas.auditEntry, page: pageOf("AuditEntryPage", schemas.auditEntry) } },
+
+  { method: "get", path: "/openapi.json", access: "public", summary: "This document" },
+  { method: "get", path: "/docs", access: "public", summary: "Swagger UI for this document" },
+];
+
+const DEMO_ROUTES: RouteSpec[] = [
+  { method: "get", path: "/demo/personas", access: "public", summary: "Seeded demo users (only with DEMO_LOGINS=true)", response: list(schemas.demoPersona) },
+  { method: "post", path: "/demo/login", access: "public", summary: "Local token for a demo user (only with DEMO_LOGINS=true)", body: demoLoginInput, response: schemas.token },
+];
+
+export const API_PREFIX = "/api/v1";
+
+function pathParams(path: string) {
+  const names = [...path.matchAll(/:(\w+)/g)].map((m) => m[1]);
+  return names.length ? z.object(Object.fromEntries(names.map((n) => [n, z.string().uuid()]))) : undefined;
+}
+
+const json = (schema: z.ZodTypeAny) => ({ "application/json": { schema } });
+
+function successResponse(route: RouteSpec): Record<string, ResponseConfig> {
+  const status = route.status ?? 200;
+  if (status === 204) return { 204: { description: "Done, no body" } };
+  if (route.paged) {
+    const { item, page } = route.paged;
+    return { 200: { description: "A plain array without `limit` and `cursor`, a page object with either", content: json(z.union([list(item), page])) } };
+  }
+  return { [status]: { description: "Success", ...(route.response ? { content: json(route.response) } : {}) } };
+}
+
+function register(registry: OpenAPIRegistry, route: RouteSpec) {
+  const isPublic = route.access === "public";
+  registry.registerPath({
+    method: route.method,
+    path: `${API_PREFIX}${route.path}`.replace(/:(\w+)/g, "{$1}"),
+    summary: route.summary,
+    description: `Access: ${route.access}`,
+    security: isPublic ? [] : [{ bearerAuth: [] }],
+    request: {
+      params: pathParams(route.path),
+      query: route.paged ? pageQuery : undefined,
+      body: route.body ? { content: json(route.body), required: true } : undefined,
+    },
+    responses: {
+      ...successResponse(route),
+      default: { description: "Error, see docs/API.md Section 3", content: json(schemas.error) },
+    },
+  });
+}
+
+/** Built once at startup. Demo routes are listed only when they are mounted. */
+export function buildOpenApiDocument(options: { demoLogins: boolean }) {
+  const registry = new OpenAPIRegistry();
+  registry.registerComponent("securitySchemes", "bearerAuth", { type: "http", scheme: "bearer", bearerFormat: "JWT" });
+  for (const route of options.demoLogins ? [...ROUTES, ...DEMO_ROUTES] : ROUTES) register(registry, route);
+  registry.registerPath({
+    method: "get",
+    path: "/health",
+    summary: "Liveness check",
+    description: "Access: public. Outside the API prefix.",
+    security: [],
+    responses: { 200: { description: "Up", content: json(schemas.health) } },
+  });
+
+  return new OpenApiGeneratorV31(registry.definitions).generateDocument({
+    openapi: "3.1.0",
+    info: {
+      title: "D4D Portal API",
+      version: "1",
+      description: "Every path also answers under the unversioned `/api` prefix, which is deprecated (docs/API.md). Errors: `{ error, issues? }`.",
+    },
+  });
+}
