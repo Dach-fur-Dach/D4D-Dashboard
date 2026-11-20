@@ -3,6 +3,10 @@ import http from "k6/http";
 import { check } from "k6";
 
 export const BASE_URL = __ENV.BASE_URL || "http://host.docker.internal:4055";
+// Same rule as run.sh, for runs that call k6 directly: never Render, Vercel or Supabase.
+if (!/^http:\/\/(localhost|127\.0\.0\.1|host\.docker\.internal):[0-9]+$/.test(BASE_URL)) {
+  throw new Error(`Refusing BASE_URL ${BASE_URL}: load tests run against a local API only`);
+}
 const PEAK_RPS = Number(__ENV.PEAK_RPS || 300);
 
 /** Written by `npm run db:seed:load -w @d4d/api`. Gitignored: the tokens are local test credentials. */

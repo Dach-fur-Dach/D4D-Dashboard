@@ -7,10 +7,12 @@ cd "$(dirname "$0")"
 SCRIPT="${1:?usage: load/run.sh <script name without .js>}"
 K6_IMAGE="grafana/k6:1.3.0"
 
-case "${BASE_URL:-http://host.docker.internal:4055}" in
-  http://host.docker.internal:*|http://localhost:*|http://127.0.0.1:*) ;;
-  *) echo "Refusing BASE_URL ${BASE_URL}: load tests run against a local API only" >&2; exit 1 ;;
-esac
+BASE_URL="${BASE_URL:-http://host.docker.internal:4055}"
+if ! [[ "$BASE_URL" =~ ^http://(localhost|127\.0\.0\.1|host\.docker\.internal):[0-9]+$ ]]; then
+  echo "Refusing BASE_URL ${BASE_URL}: load tests run against a local API only" >&2
+  exit 1
+fi
+export BASE_URL
 
 docker run --rm -i \
   -v "$PWD:/load" \

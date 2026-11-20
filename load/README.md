@@ -28,7 +28,7 @@ Needs Docker. Run from the repo root. The ports avoid the defaults so a load run
    NODE_ENV=development DATABASE_URL=postgres://postgres:postgres@localhost:54355/postgres SUPABASE_JWT_SECRET=local-load-test-secret-0123456789abcdef npm run db:seed:load -w @d4d/api
    ```
 
-   It refuses a non-local `DATABASE_URL` and a database that already has load data. To start over, repeat step 1.
+   It refuses a non-local `DATABASE_URL` (also a `?host=` in its query string), `NODE_ENV=production`, a token path outside `load/out/`, and a database that already has load data. A local SSH tunnel to a hosted database would still look local: never point it at one. To start over, repeat step 1.
 
 3. API against that database, in a second terminal. Use the same `SUPABASE_JWT_SECRET` as in step 2, otherwise every request gets 401. `LOG_LEVEL=warn` turns the per-request log line off, so logging does not distort the numbers.
 
