@@ -6,6 +6,7 @@ Earlier entries from the pre-monorepo Portal repository are not carried over. Th
 
 | Date | Entry | Human | Agent | Status | Review needed |
 |---|---|---|---|---|---|
+| 2026-11-20 | [load-seed-k6](ai-docs/2026-11-20_1504_load-seed-k6.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: seed safety checks, BASE_URL guard, admin overview fails the 300 RPS target |
 | 2026-11-20 | [openapi-v1-pagination](ai-docs/2026-11-20_1453_openapi-v1-pagination.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: public openapi docs on the real-data deployment (O11), new dependency, double mount under /api/v1 and /api |
 | 2026-11-20 | [db-indexes-migrations](ai-docs/2026-11-20_1453_db-indexes-migrations.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: index-only migration 0003 (approved in #21), journal check before applying on Supabase, Compose migrate service |
 | 2026-11-20 | [structured-logs](ai-docs/2026-11-20_1325_structured-logs.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: new dependency pino, request id handling, middleware order |

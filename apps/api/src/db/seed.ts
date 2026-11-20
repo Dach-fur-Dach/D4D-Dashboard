@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { createDb } from "./client";
 import { DEMO_PERSONAS } from "./demo-personas";
+import { assertLocalDatabaseUrl } from "./local-only";
 import { kunde, profile, projekt, stromvertrag, wohnung, zaehler } from "./schema";
 
 /**
@@ -11,10 +12,7 @@ import { kunde, profile, projekt, stromvertrag, wohnung, zaehler } from "./schem
 const { db, pool } = createDb(process.env.DATABASE_URL ?? "");
 
 async function assertLocalEmptyDatabase() {
-  const url = new URL(process.env.DATABASE_URL ?? "postgres://invalid");
-  if (!["localhost", "127.0.0.1", "::1"].includes(url.hostname)) {
-    throw new Error(`Refusing to seed ${url.hostname}: the seed writes auth.users and is for a local database only`);
-  }
+  assertLocalDatabaseUrl(process.env.DATABASE_URL);
   const [{ n }] = await db.execute<{ n: number }>(sql`select count(*)::int as n from kunde`).then((r) => r.rows);
   if (n > 0) throw new Error("Database is not empty. Recreate it with: npm run db:local -w @d4d/api");
 }
