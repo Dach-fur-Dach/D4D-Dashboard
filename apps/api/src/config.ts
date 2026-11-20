@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LOG_LEVELS } from "./http/logger";
 
 const envSchema = z
   .object({
@@ -18,6 +19,8 @@ const envSchema = z
       .transform((v) => v === "true"),
     /** Number of reverse proxies in front of the API, so rate limiting sees the real client IP. */
     TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+    /** Unset: silent in tests, info everywhere else. */
+    LOG_LEVEL: z.enum(LOG_LEVELS).optional(),
   })
   .refine((e) => Boolean(e.SUPABASE_JWKS_URL) !== Boolean(e.SUPABASE_JWT_SECRET), {
     message: "Set exactly one of SUPABASE_JWKS_URL or SUPABASE_JWT_SECRET",
@@ -31,9 +34,10 @@ const envSchema = z
   })
   .refine((e) => !e.DEMO_LOGINS || Boolean(e.SUPABASE_JWT_SECRET), {
     message: "DEMO_LOGINS needs SUPABASE_JWT_SECRET: demo tokens are signed locally",
-  });
+  })
+  .transform((e) => ({ ...e, LOG_LEVEL: e.LOG_LEVEL ?? (e.NODE_ENV === "test" ? "silent" : "info") }));
 
-export type Config = z.infer<typeof envSchema>;
+export type Config = z.output<typeof envSchema>;
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return envSchema.parse(env);

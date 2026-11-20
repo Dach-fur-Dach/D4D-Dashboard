@@ -6,6 +6,7 @@ import type { TokenClaims, VerifyToken } from "../auth/token";
 import type { Db } from "../db/client";
 import { projekt } from "../db/schema";
 import { forbidden, HttpError, notFound, unauthorized } from "./errors";
+import { routePattern } from "./logger";
 
 /** Marks a route as public on purpose. scripts/check-routes.sh accepts it in place of requireRole(). */
 export const allowPublic: RequestHandler = (_req, _res, next) => next();
@@ -29,7 +30,7 @@ export function createGuards(db: Db, verifyToken: VerifyToken) {
         const claims = await authenticate(req.get("authorization"));
         const principal = await loadPrincipal(db, claims);
         if (!principal || !roles.includes(principal.role)) {
-          console.warn(`authz denied: role=${principal?.role ?? "none"} path=${req.baseUrl}${(req.route as { path?: string } | undefined)?.path ?? ""}`);
+          req.log.warn({ role: principal?.role ?? "none", route: routePattern(req) }, "authz denied");
           throw forbidden();
         }
         if (principal.role === "admin" && !principal.aal2) throw new HttpError(403, "mfa_required");

@@ -1,5 +1,6 @@
 import type { ErrorRequestHandler } from "express";
 import { ZodError } from "zod";
+import { routePattern } from "./logger";
 
 export class HttpError extends Error {
   constructor(
@@ -63,6 +64,7 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
     res.status(status).json({ error: "bad_request" });
     return;
   }
-  console.error(`unhandled: ${req.method} ${req.baseUrl}${(req.route as { path?: string } | undefined)?.path ?? ""}`, err instanceof Error ? err.name : "unknown");
+  // Only the error name: Drizzle puts query parameters, which can be personal data, into the message.
+  req.log.error({ method: req.method, route: routePattern(req), errName: err instanceof Error ? err.name : "unknown" }, "unhandled error");
   res.status(500).json({ error: "internal" });
 };
