@@ -40,7 +40,9 @@ Every entry here should trace back to a GitHub issue labeled `needs-decision` wh
 
   **Zod vs. class-validator and Valibot:** class-validator needs classes and decorators and belongs to the NestJS style (dropped on 2026-11-09). Valibot has a smaller bundle, which matters in browsers but not on the server. Zod is already used in `packages/shared` and the web app, validates the environment (`apps/api/src/config.ts`) and token claims (`apps/api/src/auth/token.ts`) as well as request bodies (`apps/api/src/validation/inputs.ts`), and `.strict()` rejects unknown keys.
 - **Consequences:** Fastify stays the fallback if a k6 run shows the framework, not the database, limits throughput; routes would need porting, services would not. The performance statement above is an estimate: no k6 run exists yet. NestJS-style DI is not introduced; dependencies are passed explicitly through `Deps` (`apps/api/src/deps.ts`).
+
 ## Authorship trailer is Authored-By, no AI attribution anywhere
+- **Date:** 2026-11-20
 - **Status:** Decided
 - **Issue:** None (decided directly with the human)
 - **Context:** AI-driven commits ended with `Co-Authored-By: P1a6` (entry "Co-author trailer is the GitHub username only", 2026-11-17). The human wants `Authored-By: P1a6` instead, and no mention of the AI tool in commits, merge commits, PR titles or bodies, or branch names.
