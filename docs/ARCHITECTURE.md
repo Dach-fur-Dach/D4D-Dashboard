@@ -33,7 +33,8 @@ Roles: `kunde` (landlord) and `admin`. One API. Authorization is enforced by `re
 - Can see fields hidden from customers: Vertragsstatus, Interne Notiz
 
 ### Backend (self-hosted)
-- Node + Express routers mounted under `/api` in `server.ts`. Routers in `routes/`, framework-agnostic logic in `services/`
+- Node + Express routers mounted under `/api/v1` in `app.ts`, with `/api` as a deprecated alias (see `docs/DECISIONS.md` 2026-11-20 and `docs/API.md`). Routers in `routes/`, framework-agnostic logic in `services/`
+- The API publishes its OpenAPI 3.1 document at `/api/v1/openapi.json` and a Swagger UI page at `/api/v1/docs`, its only HTML page
 - Next.js has no route handlers; it only renders pages and calls this API
 - Zod validation at every route boundary
 - Auth: Supabase Auth login. The API verifies the Supabase JWT, it does not issue tokens. Admin TOTP 2FA via Supabase MFA

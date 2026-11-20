@@ -18,6 +18,19 @@ Every entry here should trace back to a GitHub issue labeled `needs-decision` wh
 
 ---
 
+## API versioned under /api/v1, OpenAPI generated from Zod, docs page served by the API
+- **Date:** 2026-11-20
+- **Status:** Decided
+- **Issue:** #18
+- **Context:** The API should serve more clients than the web app. That needs a stable versioned prefix, a machine-readable contract, paginated lists that can grow, and a list of every error code. The deployed web app calls `/api/...` and `dev` deploys on merge.
+- **Decision:**
+  - The same Express router answers under `/api/v1` and under `/api`. `/api` is a deprecated alias with a removal plan in `docs/API.md` Section 2; the web client moves to `/api/v1` in its own PR.
+  - The OpenAPI 3.1 document is generated at startup from the Zod request schemas with `@asteasolutions/zod-to-openapi` 7.3.4 (zod 3 line; approved in #18). Response rows are described by name, not column by column.
+  - The API serves `GET /api/openapi.json` and a static Swagger UI page at `GET /api/docs`, both public. This is the one HTML page the API serves: no server dependency, Swagger UI from cdnjs pinned with subresource integrity, a CSP on that route only.
+  - The admin Projekt list and the audit log page with `limit` and an opaque keyset `cursor`. Without either parameter they keep their old array response, so no client breaks.
+  - `docs/API.md` Section 3 is the error-code catalogue; a test fails when `src/` returns a code missing there.
+- **Consequences:** `docs/ARCHITECTURE.md` names both prefixes. The authz matrix runs every route under both prefixes. Whether the docs routes stay public on deployments with real data is open (threat model O11). Other list routes and `/admin/uebersicht` are not paginated yet.
+
 ## Backend stack justified: Express 5, Drizzle, Zod
 - **Date:** 2026-11-20
 - **Status:** Decided (records the existing choice, no change)
