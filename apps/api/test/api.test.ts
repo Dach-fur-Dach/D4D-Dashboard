@@ -8,6 +8,8 @@ import { createTokenVerifier, signLocalToken } from "../src/auth/token";
 import { loadConfig } from "../src/config";
 import { createDb } from "../src/db/client";
 import { DEMO_PERSONAS } from "../src/db/demo-personas";
+import { vertragsstatus } from "../src/db/schema";
+import { journeyOf } from "../src/services/projekt";
 
 const config = loadConfig({
   NODE_ENV: "test",
@@ -227,11 +229,19 @@ describe("kunde view of a Projekt", () => {
   test("GET and PATCH of one Projekt return the kunde view to a kunde", async () => {
     const got = await call("GET", `/projekte/${muellerProjekt.id}`, mueller);
     assertNoAdminFields(got.body);
-    assert.deepEqual([got.body.schritt, got.body.portalFreigeschaltet], [5, true]);
+    assert.deepEqual([got.body.schritt, got.body.schrittLabel, got.body.portalFreigeschaltet], [5, "Kundenportal", true]);
     const patched = await call("PATCH", `/projekte/${muellerProjekt.id}`, mueller, { kundeNotiz: "Bitte vorher klingeln" });
     assert.equal(patched.status, 200);
     assertNoAdminFields(patched.body);
     assert.equal(patched.body.kundeNotiz, "Bitte vorher klingeln");
+  });
+
+  test("every Vertragsstatus maps to one kunde step, and only Kundenportal and later unlock", () => {
+    const steps = vertragsstatus.enumValues.map((status) => journeyOf(status));
+    assert.deepEqual(steps.map((s) => s.schritt), [1, 2, 3, 4, 5, 6]);
+    assert.deepEqual(steps.map((s) => s.portalFreigeschaltet), [false, false, false, false, true, true]);
+    assert.deepEqual(steps.map((s) => s.schrittLabel), ["Beauftragung", "Kickoff Call", "Mieterstromverträge", "Installation", "Kundenportal", "Jahresabrechnung"]);
+    assert.deepEqual(journeyOf(null), { schritt: null, schrittLabel: null, portalFreigeschaltet: false });
   });
 
   test("an admin still gets the full row", async () => {

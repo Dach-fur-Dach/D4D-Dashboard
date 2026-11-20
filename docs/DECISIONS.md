@@ -18,6 +18,30 @@ Every entry here should trace back to a GitHub issue labeled `needs-decision` wh
 
 ---
 
+## Kunden see the journey step, not the Vertragsstatus
+- **Date:** 2026-11-20
+- **Status:** Decided
+- **Issue:** #36 (option A, chosen by the backend roadmap coordinator under P1a6's delegation)
+- **Context:** `GET /projekte` and `GET` and `PATCH /projekte/:projektId` returned the full `projekt` row to kunden, including `vertragsstatus` and the contract and metering fields that `docs/ARCHITECTURE.md` lists as hidden (threat model O4). The kunde Dashboard stepper ("Schritt N von 6") and the portal lock need some of that information.
+- **Decision:**
+  - Kunden get an allowlisted kunde view (`toKundeProjekt` in `apps/api/src/services/projekt.ts`). It leaves out `vertragsstatus`, `strompreismodell`, `serviceModell`, `unterschriftAuftrag`, `messstellenbetreiber`, `gatewayTyp` and `gatewaySeriennummer`, and adds `schritt`, `schrittLabel` and `portalFreigeschaltet`.
+  - The journey step is shown on purpose: the Dashboard has shown it since 2026-11-09 and the FAQ tells kunden that D4D sets it. What stays hidden is the internal enum value and any future internal status.
+  - Mapping, held in a `Record` over the enum so a new status does not compile until it is mapped:
+
+    | Vertragsstatus | schritt | schrittLabel | portalFreigeschaltet |
+    |---|---|---|---|
+    | `beauftragung` | 1 | Beauftragung | false |
+    | `kickoff` | 2 | Kickoff Call | false |
+    | `mieterstromvertraege` | 3 | Mieterstromverträge | false |
+    | `installation` | 4 | Installation | false |
+    | `kundenportal` | 5 | Kundenportal | true |
+    | `jahresabrechnung` | 6 | Jahresabrechnung | true |
+    | NULL (import gap) | null | null | false |
+
+    Today every status is a journey step, so no status maps to a neighbour. A later admin-only or terminal status maps to the nearest kunde step or to null, recorded in this table.
+  - Admins keep the full row.
+- **Consequences:** `docs/ARCHITECTURE.md` Section 2 now says kunden see the journey step. The web gates the portal on `portalFreigeschaltet`, not on a status it derives. Test: `every Vertragsstatus maps to one kunde step, and only Kundenportal and later unlock` in `apps/api/test/api.test.ts`.
+
 ## Kunden cannot set the D4D Zählernummer or the MeLo
 - **Date:** 2026-11-20
 - **Status:** Decided

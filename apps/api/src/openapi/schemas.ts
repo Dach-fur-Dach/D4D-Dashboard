@@ -25,11 +25,11 @@ export const schemas = {
   projekt: row("Projekt", "projekt"),
   projektSummary: row("ProjektSummary", "projekt", { wohnungCount: z.number().int(), zaehlerCount: z.number().int() }),
   kundeProjekt: z
-    .object({ id, schritt: journeyStep, portalFreigeschaltet: z.boolean() })
+    .object({ id, schritt: journeyStep, schrittLabel: z.string().nullable(), portalFreigeschaltet: z.boolean() })
     .passthrough()
     .openapi("KundeProjekt", { description: "What a kunde receives: an allowlist of `projekt` columns, no Vertragsstatus, gateway or contract fields" }),
   kundeProjektSummary: z
-    .object({ id, schritt: journeyStep, portalFreigeschaltet: z.boolean(), wohnungCount: z.number().int(), zaehlerCount: z.number().int() })
+    .object({ id, schritt: journeyStep, schrittLabel: z.string().nullable(), portalFreigeschaltet: z.boolean(), wohnungCount: z.number().int(), zaehlerCount: z.number().int() })
     .passthrough()
     .openapi("KundeProjektSummary", { description: "A kunde's building in the list, without the Vertragsstatus" }),
   wohnung: row("Wohnung", "wohnung"),

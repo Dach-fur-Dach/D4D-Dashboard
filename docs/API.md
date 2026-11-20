@@ -52,7 +52,7 @@ Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies ta
 | GET | `/api/me` | kunde, admin | Role, MFA state, own Kunde record |
 | GET | `/api/kunde` | kunde | Contact, billing address, tax status |
 | PATCH | `/api/kunde` | kunde | Change them (not the email: admins change it) |
-| GET | `/api/projekte` | kunde | Own buildings with Wohnung and Zähler counts, `schritt` and `portalFreigeschaltet` (no `vertragsstatus`) |
+| GET | `/api/projekte` | kunde | Own buildings with Wohnung and Zähler counts, `schritt`, `schrittLabel` and `portalFreigeschaltet` (no `vertragsstatus`) |
 
 ### One building (kunde for their own, admin for any)
 
@@ -69,7 +69,7 @@ Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies ta
 | POST | `/api/projekte/:projektId/stromvertraege/:vertragId/anonymisieren` | admin | Anonymise an ended contract |
 | GET | `/api/projekte/:projektId/abrechnungen` | kunde, admin | Annual invoices (empty until the billing run exists) |
 
-**Kunde view of a Projekt** (`toKundeProjekt` in `apps/api/src/services/projekt.ts`): an allowlist of the `projekt` columns a landlord edits or needs (address, prices, Reststrom, Netzbetreiber, note, timestamps) plus `schritt` (journey step 1 to 6, null while unset) and `portalFreigeschaltet` (true from Kundenportal on). Not included: `vertragsstatus`, `strompreismodell`, `serviceModell`, `unterschriftAuftrag`, `messstellenbetreiber`, `gatewayTyp`, `gatewaySeriennummer`. A new column stays hidden from kunden until it is added there.
+**Kunde view of a Projekt** (`toKundeProjekt` in `apps/api/src/services/projekt.ts`): an allowlist of the `projekt` columns a landlord edits or needs (address, prices, Reststrom, Netzbetreiber, note, timestamps) plus `schritt` (journey step 1 to 6, null while unset), `schrittLabel` and `portalFreigeschaltet` (true from Kundenportal on). The mapping is in `docs/DECISIONS.md` 2026-11-20. Not included: `vertragsstatus`, `strompreismodell`, `serviceModell`, `unterschriftAuftrag`, `messstellenbetreiber`, `gatewayTyp`, `gatewaySeriennummer`. A new column stays hidden from kunden until it is added there.
 
 ### Admin
 

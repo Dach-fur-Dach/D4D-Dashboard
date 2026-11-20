@@ -30,7 +30,7 @@ Roles: `kunde` (landlord) and `admin`. One API. Authorization is enforced by `re
 - Role: `admin` (D4D staff)
 - Auth: Supabase session + TOTP 2FA required
 - Sees all projects with onboarding and payment status
-- Can see fields hidden from customers: Vertragsstatus, Interne Notiz
+- Can see fields hidden from customers: Vertragsstatus, contract and metering fields (Strompreismodell, Service-Modell, Messstellenbetreiber, Gateway), Interne Notiz. Kunden see only their journey step (1 to 6 with its label) and whether the portal is unlocked, see `docs/DECISIONS.md` 2026-11-20
 
 ### Backend (self-hosted)
 - Node + Express routers mounted under `/api/v1` in `app.ts`, with `/api` as a deprecated alias (see `docs/DECISIONS.md` 2026-11-20 and `docs/API.md`). Routers in `routes/`, framework-agnostic logic in `services/`

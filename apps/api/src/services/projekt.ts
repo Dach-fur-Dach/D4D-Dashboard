@@ -36,15 +36,25 @@ export const kundeSummaryColumns = {
 };
 
 type Vertragsstatus = (typeof vertragsstatus.enumValues)[number];
-const STATUS_ORDER: readonly Vertragsstatus[] = vertragsstatus.enumValues;
+type JourneyStep = { schritt: number; schrittLabel: string; portalFreigeschaltet: boolean };
 
 /**
- * What a kunde learns about the Vertragsstatus: the journey step the Dashboard shows (1 to 6, null while unset) and
- * whether the portal sections are open. The raw value stays with D4D staff (docs/ARCHITECTURE.md, threat model O4).
+ * What a kunde learns about the Vertragsstatus: the journey step the Dashboard shows and whether the portal sections
+ * are open. The raw value stays with D4D staff (docs/ARCHITECTURE.md, threat model O4). A Record, so a new status
+ * cannot compile until someone decides which kunde step, if any, it shows (docs/DECISIONS.md 2026-11-20).
  */
+const JOURNEY: Record<Vertragsstatus, JourneyStep> = {
+  beauftragung: { schritt: 1, schrittLabel: "Beauftragung", portalFreigeschaltet: false },
+  kickoff: { schritt: 2, schrittLabel: "Kickoff Call", portalFreigeschaltet: false },
+  mieterstromvertraege: { schritt: 3, schrittLabel: "Mieterstromverträge", portalFreigeschaltet: false },
+  installation: { schritt: 4, schrittLabel: "Installation", portalFreigeschaltet: false },
+  kundenportal: { schritt: 5, schrittLabel: "Kundenportal", portalFreigeschaltet: true },
+  jahresabrechnung: { schritt: 6, schrittLabel: "Jahresabrechnung", portalFreigeschaltet: true },
+};
+const NO_STEP = { schritt: null, schrittLabel: null, portalFreigeschaltet: false } as const;
+
 export function journeyOf(status: Vertragsstatus | null) {
-  const index = status === null ? -1 : STATUS_ORDER.indexOf(status);
-  return { schritt: index < 0 ? null : index + 1, portalFreigeschaltet: index >= STATUS_ORDER.indexOf("kundenportal") };
+  return status === null ? NO_STEP : JOURNEY[status];
 }
 
 type ProjektRow = typeof projekt.$inferSelect;
