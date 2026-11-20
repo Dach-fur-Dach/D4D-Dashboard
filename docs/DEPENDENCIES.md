@@ -13,6 +13,7 @@ Rule: add a package only when the standard library or a few lines of our own cod
 | `pg` | runtime | Postgres driver for Drizzle | `postgres.js` (Drizzle supports both, `pg` came first) |
 | `jose` | runtime | Verifies Supabase JWTs (JWKS or HS256), signs local demo tokens. No dependencies of its own | `@supabase/supabase-js` (much larger, would only verify tokens), `jsonwebtoken` (no JWKS) |
 | `zod` | runtime | Request validation, locked decision | |
+| `@asteasolutions/zod-to-openapi` | runtime | Generates the OpenAPI 3.1 document from the same Zod schemas that validate requests (approved 2026-11-20, issue #18). Pinned to 7.3.4: the 7.x line supports zod 3 (8.x and later need zod 4); released 2025-06. Brings `openapi3-ts` | Writing the OpenAPI document by hand (drifts from validation), `zod-openapi` |
 | `@d4d/shared` | runtime | Workspace package | |
 | `pino` | runtime | Structured JSON logs with redaction (approved 2026-11-20, #17). `^10.4.0`, a release older than two weeks when added. `src/http/logger.ts`, request lines from `requestLog()` | `console.log` lines (not machine-readable, no request id), `pino-http` (logs URL and headers by default, would need more overrides than our 20-line middleware), `winston` (larger, no built-in redaction) |
 | `drizzle-kit` | dev | Generates and applies migrations | |
@@ -31,6 +32,7 @@ Deliberately not added, with what does the job instead:
 | `express-rate-limit` | `rateLimit()`, in memory. Replace with a Redis store when a second API process runs |
 | `dotenv` | Node's `--env-file` flag |
 | `supertest`, `jest`, `vitest` | `node:test` plus `fetch` against a real server |
+| `swagger-ui-express`, `redoc-express` | `src/openapi/docs-page.ts`, a static page that loads Swagger UI 5.34.1 from cdnjs with subresource integrity |
 
 Planned, not added yet (each needs approval when its feature is built): `ioredis` and `bullmq` for jobs, a mail client for invitations, a PDF library for statements.
 
