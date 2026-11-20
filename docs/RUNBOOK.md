@@ -257,3 +257,53 @@ Do this once before relying on it, and after plan changes **[paid]**:
 2. Note the counts, change some rows, wait a few minutes, then restore to a time before the change (5.2).
 3. Run 5.3 steps 1 to 4 and confirm the change is gone.
 4. Record the date and the restore duration in `docs/DECISIONS.md` (backup decision) or the ops issue, and delete the scratch project.
+
+## 6. Supabase Auth hardening checklist **[console]**
+
+For P1a6. Closes threat model O1, O2 and O9 once every box is ticked. Nothing here can be done from code, and no agent changes these settings. Work in the Supabase project that holds the real data (eu-west-1). Read-only SQL runs in the SQL Editor; it contains no secrets but returns real emails, so do not copy the results into issues or chat.
+
+### 6.1 TOTP for every admin (O1)
+
+Until an admin has a verified TOTP factor, anyone with that admin's password can enroll their own factor and pass aal2.
+
+1. Authentication > Multi-Factor: TOTP is enabled (it is, the web enrollment uses it). Leave phone MFA off.
+2. List admins without a verified TOTP factor:
+   ```sql
+   SELECT u.email, u.last_sign_in_at
+   FROM profile p JOIN auth.users u ON u.id = p.user_id
+   WHERE p.role = 'admin'
+     AND NOT EXISTS (
+       SELECT 1 FROM auth.mfa_factors f
+       WHERE f.user_id = p.user_id AND f.factor_type = 'totp' AND f.status = 'verified');
+   ```
+3. Ask each listed admin to sign in on the portal now and finish the 2FA setup (QR code) in one sitting.
+4. Unverified leftovers from aborted enrollments: `SELECT u.email, f.created_at FROM auth.mfa_factors f JOIN auth.users u ON u.id = f.user_id WHERE f.status = 'unverified';`. Delete them in Authentication > Users > the user > Factors, after asking the person.
+5. Run step 2 again. Done when it returns no rows.
+6. An admin who cannot finish today: remove the admin profile until then (`DELETE FROM profile WHERE user_id = '<id>';` only after checking the row is the right one), so the password alone opens nothing.
+
+### 6.2 Sign-ups off, email confirmation on (O2)
+
+Account linking trusts a confirmed email (`apps/api/src/services/kunde.ts`). With sign-ups open, anyone can create a login; with "Confirm email" off, the email would not be proven.
+
+1. Authentication > Sign In / Providers > User Signups: turn **off** "Allow new users to sign up". Landlord logins are created by D4D until invitations exist (Authentication > Users > Add user > Send invitation).
+2. Same page, Email provider: "Confirm email" stays **on**.
+3. Check: the setting shows as off after a page reload, and Authentication > Users > Add user still works for staff. The portal has no self-registration page in http mode, so the console setting is the only gate.
+4. Before ever turning sign-ups on again: compare the imported Kunde emails with the people they belong to (sheet import log, security review Medium).
+
+### 6.3 Demo profiles and stale accounts (O9)
+
+The 2026-11-18 import kept 4 profiles. The demo personas (`apps/api/src/db/demo-personas.ts`, emails on `.test` domains, user ids `00000000-0000-4000-8000-0000000000a*`) must not exist in this project.
+
+1. List every profile with its login:
+   ```sql
+   SELECT p.role, u.email, u.created_at, u.last_sign_in_at
+   FROM profile p JOIN auth.users u ON u.id = p.user_id
+   ORDER BY p.role, u.email;
+   ```
+2. Any row with a `.test` email or a `00000000-0000-4000-8000-...` id: delete the user in Authentication > Users (the profile goes with it, `ON DELETE CASCADE`).
+3. Any `kunde` profile whose Kunde is not linked (`SELECT p.user_id FROM profile p LEFT JOIN kunde k ON k.user_id = p.user_id WHERE p.role = 'kunde' AND k.id IS NULL;`): it blocks that person's account linking. Delete it after checking who it is.
+4. Render env still has `DEMO_LOGINS=false` (Section 2.1); the config refuses demo logins in production anyway.
+
+### 6.4 After the checklist
+
+Tick O1, O2 and O9 in `docs/THREAT-MODEL.md` Section 5 in a docs PR with the date, without pasting any query results.

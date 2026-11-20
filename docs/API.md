@@ -52,22 +52,24 @@ Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies ta
 | GET | `/api/me` | kunde, admin | Role, MFA state, own Kunde record |
 | GET | `/api/kunde` | kunde | Contact, billing address, tax status |
 | PATCH | `/api/kunde` | kunde | Change them (not the email: admins change it) |
-| GET | `/api/projekte` | kunde | Own buildings with Wohnung and Zähler counts |
+| GET | `/api/projekte` | kunde | Own buildings with Wohnung and Zähler counts, `schritt` and `portalFreigeschaltet` (no `vertragsstatus`) |
 
 ### One building (kunde for their own, admin for any)
 
 | Method | Path | Role | Purpose |
 |---|---|---|---|
-| GET | `/api/projekte/:projektId` | kunde, admin | Projekt |
-| PATCH | `/api/projekte/:projektId` | kunde, admin | Kunde: address, prices, Reststrom, note. Admin: also status, model, metering |
+| GET | `/api/projekte/:projektId` | kunde, admin | Projekt. Admin: the full row. Kunde: the kunde view (below) |
+| PATCH | `/api/projekte/:projektId` | kunde, admin | Kunde: address, prices, Reststrom, note, answered with the kunde view. Admin: also status, model, metering |
 | GET, POST | `/api/projekte/:projektId/wohnungen` | kunde, admin | List, add |
 | PATCH, DELETE | `/api/projekte/:projektId/wohnungen/:wohnungId` | kunde, admin | Rename, delete (409 while contracts exist) |
-| GET, POST | `/api/projekte/:projektId/zaehler` | kunde, admin | List, add |
-| PATCH, DELETE | `/api/projekte/:projektId/zaehler/:zaehlerId` | kunde, admin | Change, delete |
+| GET, POST | `/api/projekte/:projektId/zaehler` | kunde, admin | List, add. A kunde may not send `zaehlernummerD4d` or `melo` (400, bug #15) |
+| PATCH, DELETE | `/api/projekte/:projektId/zaehler/:zaehlerId` | kunde, admin | Change, delete. Same field rule as POST |
 | GET, POST | `/api/projekte/:projektId/stromvertraege` | kunde, admin | List, add (missing prices are copied from the Projekt) |
 | PATCH | `/api/projekte/:projektId/stromvertraege/:vertragId` | kunde, admin | Change, end (`enddatum`) |
 | POST | `/api/projekte/:projektId/stromvertraege/:vertragId/anonymisieren` | admin | Anonymise an ended contract |
 | GET | `/api/projekte/:projektId/abrechnungen` | kunde, admin | Annual invoices (empty until the billing run exists) |
+
+**Kunde view of a Projekt** (`toKundeProjekt` in `apps/api/src/services/projekt.ts`): an allowlist of the `projekt` columns a landlord edits or needs (address, prices, Reststrom, Netzbetreiber, note, timestamps) plus `schritt` (journey step 1 to 6, null while unset) and `portalFreigeschaltet` (true from Kundenportal on). Not included: `vertragsstatus`, `strompreismodell`, `serviceModell`, `unterschriftAuftrag`, `messstellenbetreiber`, `gatewayTyp`, `gatewaySeriennummer`. A new column stays hidden from kunden until it is added there.
 
 ### Admin
 
