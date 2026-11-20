@@ -29,7 +29,7 @@ Every entry here should trace back to a GitHub issue labeled `needs-decision` wh
   - The API serves `GET /api/openapi.json` and a static Swagger UI page at `GET /api/docs`, both public. This is the one HTML page the API serves: no server dependency, Swagger UI from cdnjs pinned with subresource integrity, a CSP on that route only.
   - The admin Projekt list and the audit log page with `limit` and an opaque keyset `cursor`. Without either parameter they keep their old array response, so no client breaks.
   - `docs/API.md` Section 3 is the error-code catalogue; a test fails when `src/` returns a code missing there.
-- **Consequences:** `docs/ARCHITECTURE.md` names both prefixes. The authz matrix runs every route under both prefixes. Whether the docs routes stay public on deployments with real data is open (threat model O11). Other list routes and `/admin/uebersicht` are not paginated yet.
+- **Consequences:** `docs/ARCHITECTURE.md` names both prefixes. The authz matrix runs every route under both prefixes. The docs routes stay public on every deployment, including the one with real data: the public web bundle already contains every route path, the document holds no data, and every route keeps its own guard, which the authz matrix checks. Restricting them would hide nothing new and would block other clients from reading the contract. Revisit if the document starts to carry example values from real rows or routes the web app does not call (threat model O11, closed). Other list routes and `/admin/uebersicht` are not paginated yet.
 
 ## Backend stack justified: Express 5, Drizzle, Zod
 - **Date:** 2026-11-20

@@ -68,7 +68,7 @@ TEST_DB_PORT=54344 npm test -w @d4d/api   # 414 tests: 413 pass, 1 todo (bug #15
 Checked by hand: a throwaway server (no database needed for these routes) rendered `/api/v1/docs` in the browser pane with no console errors, so SRI and CSP let Swagger UI load; `/api/docs` and `/api/openapi.json` (OpenAPI 3.1.0, 22 paths without demo routes) answered as well. `npm run build:web` not run: `apps/web` is unchanged.
 
 ## 8. Open questions and TODOs
-- O11 (new): `/openapi.json` and `/docs` are public on the dev deployment with real data. They list routes and field names, no data. Keep public or restrict to non-production or admins.
+- O11 (decided with P1a6 in this session): `/openapi.json` and `/docs` stay public, also on the deployment with real data. The web bundle already exposes every route path and the document holds no data. Recorded in the decision entry and closed in the threat model.
 - The web http client still calls `/api`. Moving it to `/api/v1` is step 2 of the deprecation plan in `docs/API.md` and a separate PR.
 - Other lists (`/admin/kunden`, per-Projekt lists, `/admin/uebersicht`) are not paginated.
 - Response schemas in the document only name the row type; columns are in `docs/DATABASE.md`.
@@ -80,4 +80,4 @@ Checked by hand: a throwaway server (no database needed for these routes) render
 1. `apps/api/src/app.ts`: the double mount, and that nothing path-specific breaks under `/api/v1` (logging uses `req.baseUrl`, which is now `/api/v1` or `/api`).
 2. `services/page.ts` and `validation/pagination.ts`: keyset condition, microsecond sort key, cursor decoding.
 3. `authz-matrix.test.ts` `mountPath()`: the probe path that tells the `/api` mount from `/api/v1`.
-4. O11: public OpenAPI on the real-data deployment.
+4. O11: the reasoning for keeping the OpenAPI document public on the real-data deployment.
