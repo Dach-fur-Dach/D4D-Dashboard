@@ -23,3 +23,19 @@ jobs:
       - run: npm run build:web
         env:
           NEXT_PUBLIC_API_MODE: mock
+
+  api-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Pull Postgres image
+        run: docker pull postgres:17
+      - name: Schema tests (SQL assertions and drift check)
+        run: npm run db:test -w @d4d/api
+      - name: API integration tests with coverage
+        run: npm test -w @d4d/api -- --experimental-test-coverage --test-coverage-include="src/**"
