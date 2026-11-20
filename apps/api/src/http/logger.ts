@@ -7,6 +7,7 @@ export const LOG_LEVELS = ["fatal", "error", "warn", "info", "debug", "trace", "
 export type LogLevel = (typeof LOG_LEVELS)[number];
 
 declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace -- Express request typing is only extendable through declaration merging into its global namespace.
   namespace Express {
     interface Request {
       /** Child logger carrying this request's reqId. Set by requestLog(), the first middleware. */
