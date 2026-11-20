@@ -13,7 +13,7 @@ The first measurement, before any cache, index review or pagination. Later waves
 | Machine | Apple M3 Pro, 11 cores, 18 GB RAM, macOS 27.2.1 |
 | Docker | Docker Desktop VM with 11 CPUs and 7.7 GB |
 | Database | `postgres:17` (17.11) in Docker on the same machine, default settings, port 54355 |
-| API | 1 process, `npx tsx src/server.ts`, Node 26.13.0, `NODE_ENV=development`, request log to a file |
+| API | 1 process, `npx tsx src/server.ts` on `dev` at `201a335` (pino logs of #17), Node 26.13.0, `NODE_ENV=development`, `LOG_LEVEL=warn` (no per-request log line) |
 | Connection pool | `pg.Pool` with `max: 10` (`apps/api/src/db/client.ts`) |
 | Cache | None |
 | Load generator | `grafana/k6:1.3.0` in Docker on the same machine, reaching the API through `host.docker.internal` |
@@ -27,21 +27,23 @@ Load generator, API and database share one laptop, so the numbers are an upper b
 
 | Script | Route | Requests | Rate reached | p50 | p95 | p99 | Errors | Thresholds |
 |---|---|---|---|---|---|---|---|---|
-| `projekte.js` | `GET /api/projekte` | 25,649 | 300 RPS held for 60 s | 2.8 ms | 6.6 ms | 10.9 ms | 0 % | both pass |
-| `projekt-detail.js` | all five routes together | 25,649 | 300 RPS held for 60 s | 3.2 ms | 7.4 ms | 11.3 ms | 0 % | all pass |
-| | `GET /api/projekte/:id` | | | 2.8 ms | 6.6 ms | 10.5 ms | | |
-| | `.../wohnungen` | | | 2.8 ms | 6.7 ms | 9.7 ms | | |
-| | `.../zaehler` | | | 3.1 ms | 7.0 ms | 11.1 ms | | |
-| | `.../stromvertraege` | | | 3.4 ms | 7.9 ms | 11.5 ms | | |
-| | `.../abrechnungen` | | | 3.7 ms | 8.6 ms | 12.3 ms | | |
-| `admin-uebersicht.js` | `GET /api/admin/uebersicht` | 2,458 started, 711 answered with 200 | about 5 RPS answered; 22,948 iterations dropped at the 600 VU cap | 14.6 s | 60 s (k6 timeout) | 60 s | 71.1 % | both fail |
+| `projekte.js` | `GET /api/projekte` | 25,650 | 300 RPS held for 60 s | 2.4 ms | 5.9 ms | 12.0 ms | 0 % | both pass |
+| `projekt-detail.js` | all five routes together | 25,650 | 300 RPS held for 60 s | 2.5 ms | 5.9 ms | 13.4 ms | 0 % | all pass |
+| | `GET /api/projekte/:id` | | | 2.2 ms | 5.2 ms | 10.8 ms | | |
+| | `.../wohnungen` | | | 2.2 ms | 5.6 ms | 12.2 ms | | |
+| | `.../zaehler` | | | 2.4 ms | 5.8 ms | 13.7 ms | | |
+| | `.../stromvertraege` | | | 2.7 ms | 6.2 ms | 13.0 ms | | |
+| | `.../abrechnungen` | | | 2.9 ms | 6.7 ms | 17.0 ms | | |
+| `admin-uebersicht.js` | `GET /api/admin/uebersicht` | 3,237 started, 688 answered with 200 | about 5 RPS answered; 22,188 iterations dropped at the 600 VU cap | 33.9 s (successful requests) | 60 s (k6 timeout) | 60 s | 78.7 % | both fail |
 
-The admin overview was also run with a lower peak, to find what it sustains:
+The admin overview was also run with a lower peak on a freshly started API, to find what it sustains. The errors are `dial: i/o timeout`: while the process builds a response, it does not accept new connections in time.
 
 | Peak | Requests | p50 | p95 | p99 | Errors | Thresholds |
 |---|---|---|---|---|---|---|
-| 5 RPS | 544 | 155 ms | 31.4 s | 32.2 s | 1.65 % | both fail |
-| 3 RPS | 405 | 165 ms | 1.24 s | 2.17 s | 0.49 % | p95 fails, errors pass |
+| 5 RPS | 584 | 152 ms | 2.19 s | 2.64 s | 0.34 % | p95 fails, errors pass |
+| 3 RPS | 404 | 176 ms | 1.10 s | 1.39 s | 3.46 % | both fail |
+
+A first run on the branch before the rebase (request log through `console.log` to a file) gave the same picture: landlord routes p95 6.6 to 8.6 ms at 300 RPS, admin overview about 5 RPS answered and 71 % errors.
 
 ### Reading
 
@@ -53,4 +55,5 @@ The admin overview was also run with a lower peak, to find what it sustains:
 
 - Hosted setup (Render, Supabase): never load-tested on purpose.
 - More than one API process, a different pool size, `NODE_ENV=production`, and write routes.
-- The request log was on (one `console.log` per request to a file). The structured logs of issue #17 may change the cost.
+- The per-request log at `LOG_LEVEL=info`, which is the default outside tests. Its cost is worth a run of its own.
+- The index review (#31) merged into `dev` after `201a335` and is not in these numbers. It and the `/api/v1` pagination (#30) are the first changes to measure against this baseline.

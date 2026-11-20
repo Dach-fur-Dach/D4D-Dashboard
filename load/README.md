@@ -22,7 +22,7 @@ Needs Docker. Run from the repo root. The ports avoid the defaults so a load run
    LOCAL_DB_NAME=d4d-load-db LOCAL_DB_PORT=54355 npm run db:local -w @d4d/api
    ```
 
-2. Load seed: 500 Kunden with one Projekt each, 10,000 Wohnungen, 11,500 Zähler, 10,000 Stromverträge, 10,000 Abrechnungen, 50 kunde logins and 1 admin. Takes a few seconds. Writes signed tokens (valid 8 hours) and Projekt ids to `load/out/tokens.json`, which is gitignored. `LOAD_KUNDE_LOGINS` changes the number of kunde logins.
+2. Load seed: 500 Kunden with one Projekt each, 10,000 Wohnungen, 11,500 Zähler, 10,000 Stromverträge, 10,000 Abrechnungen, 50 kunde logins and 1 admin. Takes a few seconds. Writes signed tokens (valid 8 hours) and Projekt ids to `load/out/tokens.json`, which is gitignored (`LOAD_TOKENS_FILE` changes the path, relative to `apps/api`). `LOAD_KUNDE_LOGINS` changes the number of kunde logins.
 
    ```bash
    NODE_ENV=development DATABASE_URL=postgres://postgres:postgres@localhost:54355/postgres SUPABASE_JWT_SECRET=local-load-test-secret-0123456789abcdef npm run db:seed:load -w @d4d/api
@@ -30,10 +30,10 @@ Needs Docker. Run from the repo root. The ports avoid the defaults so a load run
 
    It refuses a non-local `DATABASE_URL` and a database that already has load data. To start over, repeat step 1.
 
-3. API against that database, in a second terminal. Use the same `SUPABASE_JWT_SECRET` as in step 2, otherwise every request gets 401. The request log goes to a file so the terminal does not slow the run down.
+3. API against that database, in a second terminal. Use the same `SUPABASE_JWT_SECRET` as in step 2, otherwise every request gets 401. `LOG_LEVEL=warn` turns the per-request log line off, so logging does not distort the numbers.
 
    ```bash
-   cd apps/api && NODE_ENV=development PORT=4055 DATABASE_URL=postgres://postgres:postgres@localhost:54355/postgres SUPABASE_JWT_SECRET=local-load-test-secret-0123456789abcdef npx tsx src/server.ts > /tmp/d4d-load-api.log
+   cd apps/api && NODE_ENV=development PORT=4055 DATABASE_URL=postgres://postgres:postgres@localhost:54355/postgres LOG_LEVEL=warn SUPABASE_JWT_SECRET=local-load-test-secret-0123456789abcdef npx tsx src/server.ts
    ```
 
 4. One script at a time, about 2 minutes each:
