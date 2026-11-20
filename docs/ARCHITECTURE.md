@@ -43,6 +43,7 @@ Roles: `kunde` (landlord) and `admin`. One API. Authorization is enforced by `re
 - Real-time (Socket.io): only if the dashboard needs live updates
 - Hosting: Hetzner VPS with Docker Compose (api, web, Redis, worker) behind Nginx/Caddy + TLS. Invoice PDFs on a local Docker volume
 - Performance target: 300 RPS on read-heavy dashboard endpoints at p95 below 200 ms with Redis caching, measured with k6 against a no-cache baseline
+- Scaling plan (replicas, load balancing, rate limits, Redis as a future option with triggers): `docs/SCALING.md`. Order of the next backend steps: `docs/ROADMAP.md`
 
 ### Database
 - Postgres hosted on Supabase, accessed with Drizzle ORM. Same Supabase project as Auth
