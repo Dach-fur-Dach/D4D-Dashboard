@@ -40,6 +40,9 @@ export const projekt = pgTable(
   },
   (t) => [
     index("projekt_kunde_id_idx").on(t.kundeId),
+    // Admin Projekt list: sort key plus tiebreaker of the keyset pagination (docs/DATABASE.md Section 9). Ascending on purpose:
+    // a backward scan gives "updated_at DESC, id DESC" (NULLS FIRST), which drizzle-kit's ".desc()" (NULLS LAST) would not match.
+    index("projekt_updated_at_id_idx").on(t.updatedAt, t.id),
     unique("projekt_id_kunde_id_key").on(t.id, t.kundeId),
     check("projekt_objektadresse_valid", addressPartsValid("objekt_strasse", "objekt_hausnummer", "objekt_plz", "objekt_ort")),
     check("projekt_grundgebuehr_nonneg", sql`${t.grundgebuehrDefault} >= 0`),
