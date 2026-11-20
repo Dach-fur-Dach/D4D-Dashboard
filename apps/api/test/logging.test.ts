@@ -129,8 +129,9 @@ describe("redaction", () => {
       user: { email: "jemand@example.test", name: "Erika Muster", telefon: "+49 30 1234567" },
       token: "abc.def.ghi",
     });
+    logger.error({ err: new Error("Failed query, params: param-secret@example.test") }, "boom");
     const raw = JSON.stringify(captured);
-    for (const secret of ["abc.def.ghi", "sb=1", "jemand@example.test", "Erika Muster", "1234567"]) {
+    for (const secret of ["abc.def.ghi", "sb=1", "jemand@example.test", "Erika Muster", "1234567", "param-secret"]) {
       assert.equal(raw.includes(secret), false, secret);
     }
   });

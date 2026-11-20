@@ -24,6 +24,9 @@ const REDACT_PATHS = [
   "headers.cookie",
   "req.headers.authorization",
   "req.headers.cookie",
+  // Drizzle puts query parameters into error messages, and stacks repeat the message.
+  "err.message",
+  "err.stack",
   ...["authorization", "cookie", "token", "password", "email", "name", "vorname", "nachname", "telefon", "phone"].flatMap(
     (key) => [key, `*.${key}`],
   ),
