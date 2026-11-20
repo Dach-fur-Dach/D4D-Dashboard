@@ -25,6 +25,8 @@ docker compose run --rm migrate     # apply migrations on their own, without sta
 
 Without `.env.migrate`, `migrate` exits with an error and `api` does not start: the stack refuses to run against a database it could not migrate.
 
+Every `docker compose up` applies pending migrations as the owner role, so review each new `apps/api/drizzle/*.sql` in its PR before deploying it to the VPS. The exited `migrate` container keeps its environment, so `docker inspect` shows the owner string: anyone in the `docker` group can read it, the same as the mode-600 `.env.migrate`. Remove the container after a deploy with `docker compose rm -f migrate` if that matters. The `migrate` image is the full build stage (source, dev dependencies): build it locally, never push it to a registry or use it as a runtime image. On Linux, `host.docker.internal` in a local `.env.migrate` needs `extra_hosts: ["host.docker.internal:host-gateway"]`.
+
 ## Run it locally
 
 ```bash

@@ -179,7 +179,17 @@ Expected rows, if `0000` to `0002` were applied through `db:migrate`:
 | 3 | `008ba22664caefee861823e75082d830caf7e9ae5f75e2d232244b4f1fbdcd1c` | 1795010836444 | `0002_relax_for_import.sql` |
 
 - **All three rows present:** go to Step 2.
-- **Journal missing or empty, but the tables exist and `kunde.email` is nullable** (migrations were pasted into the SQL Editor): record them, then go to Step 2. This only writes the bookkeeping table:
+- **Journal missing or empty, but the tables exist and `kunde.email` is nullable** (migrations were pasted into the SQL Editor): first confirm that the hardening migration `0001` also ran in full, because the backfill marks it as applied and Drizzle never runs it again:
+
+  ```sql
+  SELECT has_table_privilege('anon', 'public.kunde', 'SELECT') AS anon_reads,
+         has_table_privilege('authenticated', 'public.kunde', 'SELECT') AS authenticated_reads;   -- false, false
+  SELECT count(*) FROM pg_trigger WHERE tgname IN
+    ('audit_log_no_change', 'audit_log_no_truncate', 'kunde_user_role_guard', 'profile_role_guard');   -- 4
+  SELECT count(*) FROM pg_constraint WHERE conname = 'stromvertrag_no_overlap';                      -- 1
+  ```
+
+  If any answer differs, stop: run the missing parts of `0001_hardening.sql` first. If all match, record the three migrations, then go to Step 2. This only writes the bookkeeping table:
 
   ```sql
   CREATE SCHEMA IF NOT EXISTS drizzle;
@@ -200,7 +210,7 @@ From a checkout of the commit being deployed, with the connection string of the 
 DATABASE_URL='postgres://...' npm run db:migrate -w @d4d/api
 ```
 
-Run it before the API code that needs the migration goes live. For `0003` the order does not matter, because indexes are additive and the old code runs unchanged with them. `0003` builds four indexes without `CONCURRENTLY` (drizzle-kit wraps migrations in a transaction, which forbids it), so each table is locked for writes while its index builds: milliseconds at today's size, about 100 ms in total at the review volume above.
+Run it before the API code that needs the migration goes live. For `0003` the order does not matter, because indexes are additive and the old code runs unchanged with them. `0003` builds four indexes without `CONCURRENTLY` (drizzle-kit wraps all pending migrations in one transaction, which forbids it). Each `CREATE INDEX` takes a SHARE lock, held until the transaction commits: reads keep working, writes to `projekt`, `wohnung`, `zaehler` and `stromvertrag` wait until the end. That is milliseconds at today's size and about 100 ms in total at the review volume above. A `CREATE INDEX` also waits behind any long-running transaction on those tables, and dashboard writes queue behind it. So run it outside working hours, and cancel it (Ctrl+C) if it does not finish within seconds.
 
 ### Step 3: verify
 
