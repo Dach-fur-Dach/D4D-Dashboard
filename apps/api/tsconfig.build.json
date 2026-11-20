@@ -1,0 +1,17 @@
+// Compiles the API for plain `node` (Docker image). The source uses extensionless relative imports,
+// which Node's ESM loader rejects, so the output is CommonJS; the build script marks dist/ as such.
+// jose is ESM-only and is loaded through require(esm), which needs Node 22.12 or newer.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "dist",
+    "rootDir": "src",
+    "module": "CommonJS",
+    "moduleResolution": "Node10",
+    "verbatimModuleSyntax": false,
+    "sourceMap": true
+  },
+  "include": ["src"],
+  "exclude": ["src/db/import"]
+}

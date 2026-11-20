@@ -1,0 +1,18 @@
+{$SITE_ADDRESS:localhost} {
+	encode zstd gzip
+
+	# The API serves its health check at /health, outside the /api router.
+	handle /api/health {
+		rewrite * /health
+		reverse_proxy api:4000
+	}
+
+	@api path /api /api/*
+	handle @api {
+		reverse_proxy api:4000
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}
