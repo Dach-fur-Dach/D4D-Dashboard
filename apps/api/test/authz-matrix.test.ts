@@ -41,7 +41,7 @@ let server: Server;
 let base: string;
 let dropDatabase: () => Promise<void>;
 const tokens: Partial<Record<PrincipalName, string>> = {};
-const ids = { kundeA: "", projektA: "", projektB: "" };
+const ids = { kundeA: "", kundeB: "", projektA: "", projektB: "" };
 
 let counter = 0;
 const unique = (prefix: string) => `${prefix} ${++counter}`;
@@ -51,8 +51,8 @@ async function newWohnung(projektId = ids.projektA): Promise<string> {
   return row.id;
 }
 
-async function newZaehler(): Promise<string> {
-  const [row] = await db.insert(zaehler).values({ projektId: ids.projektA, art: "allgemeinstrom" }).returning({ id: zaehler.id });
+async function newZaehler(projektId = ids.projektA): Promise<string> {
+  const [row] = await db.insert(zaehler).values({ projektId, art: "allgemeinstrom" }).returning({ id: zaehler.id });
   return row.id;
 }
 
@@ -206,6 +206,7 @@ async function assertOutcome(res: { status: number; body: { error?: string } | n
   }
   assert.equal(res.status, expected, `body: ${JSON.stringify(res.body)}`);
   if (expected === 404) assert.equal(res.body?.error, "not_found");
+  if (expected === 403) assert.equal(res.body?.error, "forbidden");
 }
 
 before(async () => {
@@ -238,11 +239,11 @@ before(async () => {
     .innerJoin(projekt, eq(projekt.kundeId, kunde.id))
     .where(eq(kunde.userId, mueller.userId));
   const [b] = await db
-    .select({ projektId: projekt.id })
+    .select({ kundeId: kunde.id, projektId: projekt.id })
     .from(kunde)
     .innerJoin(projekt, eq(projekt.kundeId, kunde.id))
     .where(and(eq(kunde.userId, berger.userId), eq(projekt.projektname, "Isarstraße 40")));
-  Object.assign(ids, { kundeA: a.kundeId, projektA: a.projektId, projektB: b.projektId });
+  Object.assign(ids, { kundeA: a.kundeId, kundeB: b.kundeId, projektA: a.projektId, projektB: b.projektId });
 });
 
 after(async () => {
@@ -268,7 +269,7 @@ describe("authorization matrix", () => {
   }
 });
 
-describe("kunde B with kunde A's child ids under B's own Projekt", () => {
+describe("child ids of kunde A's Projekt, sent under kunde B's Projekt", () => {
   const B = (suffix: string) => `/api/projekte/${ids.projektB}${suffix}`;
   const cases: { name: string; method: string; call: () => Promise<Call> }[] = [
     { name: "PATCH a Wohnung", method: "PATCH", call: async () => ({ path: B(`/wohnungen/${await newWohnung()}`), body: { bezeichnung: "gekapert" } }) },
@@ -283,24 +284,35 @@ describe("kunde B with kunde A's child ids under B's own Projekt", () => {
     },
   ];
 
-  for (const c of cases) {
-    test(`${c.name}: 404, nothing changed`, async () => {
-      const { path, body } = await c.call();
-      const before = await snapshot();
-      await assertOutcome(await send(c.method, path, tokens.kundeB, body), 404);
-      assert.equal(await snapshot(), before);
-    });
+  // Kunde B owns Projekt B; the admin may see it, but a child id must still belong to the Projekt in the path.
+  for (const who of ["kundeB", "adminAal2"] as const) {
+    for (const c of cases) {
+      test(`${who}, ${c.name}: 404, nothing changed`, async () => {
+        const { path, body } = await c.call();
+        const before = await snapshot();
+        await assertOutcome(await send(c.method, path, tokens[who], body), 404);
+        assert.equal(await snapshot(), before);
+      });
+    }
   }
 
   // The composite foreign key answers a foreign Wohnung like a missing one (409 in_use), so it reveals nothing.
-  test("POST a Zähler for a Wohnung: same answer as for a missing Wohnung, nothing changed", async () => {
+  const sameAsMissingWohnung = async (method: string, path: string, body: (wohnungId: string) => object) => {
     const foreign = await newWohnung();
     const before = await snapshot();
-    const toForeign = await send("POST", B("/zaehler"), tokens.kundeB, { art: "unterzaehler", wohnungId: foreign });
-    const toMissing = await send("POST", B("/zaehler"), tokens.kundeB, { art: "unterzaehler", wohnungId: randomUUID() });
+    const toForeign = await send(method, path, tokens.kundeB, body(foreign));
+    const toMissing = await send(method, path, tokens.kundeB, body(randomUUID()));
     assert.deepEqual(toForeign, toMissing);
-    assert.ok(toForeign.status >= 400, `body: ${JSON.stringify(toForeign.body)}`);
+    assert.deepEqual([toForeign.status, toForeign.body?.error], [409, "in_use"]);
     assert.equal(await snapshot(), before);
+  };
+
+  test("POST a Zähler for kunde A's Wohnung: same answer as for a missing Wohnung, nothing changed", async () => {
+    await sameAsMissingWohnung("POST", B("/zaehler"), (wohnungId) => ({ art: "unterzaehler", wohnungId }));
+  });
+
+  test("PATCH kunde B's own Zähler onto kunde A's Wohnung: same answer as for a missing Wohnung, nothing changed", async () => {
+    await sameAsMissingWohnung("PATCH", B(`/zaehler/${await newZaehler(ids.projektB)}`), (wohnungId) => ({ art: "unterzaehler", wohnungId }));
   });
 
   test("kunde A's Projekt answers like a Projekt that does not exist", async () => {
@@ -313,6 +325,51 @@ describe("kunde B with kunde A's child ids under B's own Projekt", () => {
     await assertOutcome(await send("POST", path, tokens.adminAal2), 404);
     assert.equal(await snapshot(), before);
   });
+});
+
+describe("kunde B's own-data routes answer with kunde B's data", () => {
+  test("GET /api/kunde and /api/me return kunde B", async () => {
+    assert.equal((await send("GET", "/api/kunde", tokens.kundeB)).body.id, ids.kundeB);
+    assert.equal((await send("GET", "/api/me", tokens.kundeB)).body.kunde.id, ids.kundeB);
+  });
+
+  test("GET /api/projekte lists exactly kunde B's buildings", async () => {
+    const own = await db.select({ id: projekt.id }).from(projekt).where(eq(projekt.kundeId, ids.kundeB));
+    const listed = (await send("GET", "/api/projekte", tokens.kundeB)).body as { id: string }[];
+    assert.deepEqual(listed.map((p) => p.id).sort(), own.map((p) => p.id).sort());
+  });
+
+  test("PATCH /api/kunde changes kunde B and leaves kunde A alone", async () => {
+    const rowOf = async (id: string) => (await db.select().from(kunde).where(eq(kunde.id, id)))[0];
+    const aBefore = await rowOf(ids.kundeA);
+    const telefon = "+49 89 0000097";
+    assert.equal((await send("PATCH", "/api/kunde", tokens.kundeB, { telefon })).status, 200);
+    assert.equal((await rowOf(ids.kundeB)).telefon, telefon);
+    assert.deepEqual(await rowOf(ids.kundeA), aBefore);
+  });
+});
+
+describe("existence probes through unique values", () => {
+  // Bug #15: zaehler_d4d_nummer_key and zaehler_melo_key are unique across all landlords, so a 409 confirms that
+  // another landlord uses the number. Remove the todo once the API answers both requests alike.
+  test("kunde B gets the same answer for kunde A's D4D Zählernummer as for an unused one", { todo: "bug #15" }, async () => {
+    const [{ nummer }] = await db
+      .select({ nummer: zaehler.zaehlernummerD4d })
+      .from(zaehler)
+      .where(and(eq(zaehler.projektId, ids.projektA), eq(zaehler.art, "allgemeinstrom")))
+      .limit(1);
+    const B = `/api/projekte/${ids.projektB}/zaehler`;
+    const used = await send("POST", B, tokens.kundeB, { art: "allgemeinstrom", zaehlernummerD4d: nummer });
+    const unused = await send("POST", B, tokens.kundeB, { art: "allgemeinstrom", zaehlernummerD4d: `1D4D${randomUUID().slice(0, 7)}` });
+    assert.equal(used.status, unused.status, `used: ${JSON.stringify(used.body)}`);
+  });
+});
+
+test("the snapshot covers every table in the public and auth schemas", async () => {
+  const { rows } = await pool.query<{ name: string }>(
+    "select case when schemaname = 'public' then tablename else schemaname || '.' || tablename end as name from pg_tables where schemaname in ('public', 'auth')",
+  );
+  assert.deepEqual(rows.map((r) => r.name).sort(), [...SNAPSHOT_TABLES].sort());
 });
 
 /** Express 5 keeps its routing table on app.router; the public types do not describe the layers, hence the casts. */
@@ -332,6 +389,9 @@ function registeredRoutes(app: Express): string[] {
         for (const method of Object.keys(layer.route.methods)) found.push(`${method.toUpperCase()} ${prefix}${layer.route.path}`);
       } else if (layer.handle.stack) {
         walk(layer.handle.stack, prefix + mountPath(layer));
+      } else if (!layer.match("/guard-probe")) {
+        // Global middleware runs on every path. A handler mounted on one path could answer requests outside the matrix.
+        throw new Error(`A handler is mounted on a path under "${prefix || "/"}" without a route. Make it a route so the matrix covers it.`);
       }
     }
   };
@@ -342,4 +402,11 @@ function registeredRoutes(app: Express): string[] {
 test("every registered route is in the matrix, and the matrix lists no route that does not exist", () => {
   const app = createApp(config, db, createTokenVerifier(config));
   assert.deepEqual(registeredRoutes(app).sort(), ROUTES.map((r) => r.route).sort());
+});
+
+test("without DEMO_LOGINS the demo routes are not registered", () => {
+  const withoutDemo = { ...config, DEMO_LOGINS: false };
+  const app = createApp(withoutDemo, db, createTokenVerifier(withoutDemo));
+  const expected = ROUTES.map((r) => r.route).filter((r) => !r.includes(" /api/demo/"));
+  assert.deepEqual(registeredRoutes(app).sort(), expected.sort());
 });

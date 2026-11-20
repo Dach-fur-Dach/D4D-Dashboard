@@ -22,9 +22,14 @@ async function supabaseStandIns(): Promise<string> {
  * so a file that writes data must not share the database whose counts and audit order api.test.ts asserts.
  */
 export async function createIsolatedDatabase(name: string): Promise<{ url: string; drop: () => Promise<void> }> {
+  if (!/^[a-z_][a-z0-9_]{0,62}$/.test(name)) throw new Error(`Not a safe database name: ${name}`);
   const mainUrl = process.env.DATABASE_URL;
   if (!mainUrl) throw new Error("DATABASE_URL is not set. Run the tests with: npm test -w @d4d/api");
   const url = new URL(mainUrl);
+  // Same rule as the seed, checked before anything is created: never touch a hosted database.
+  if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
+    throw new Error(`Refusing to create a test database on ${url.hostname}: local test container only`);
+  }
   url.pathname = `/${name}`;
 
   const admin = new pg.Client({ connectionString: mainUrl });
