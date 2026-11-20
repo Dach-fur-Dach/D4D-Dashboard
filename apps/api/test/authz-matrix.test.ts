@@ -190,11 +190,19 @@ async function send(method: string, path: string, auth?: string, body?: unknown)
   return { status: res.status, body: text ? JSON.parse(text) : null };
 }
 
-const SNAPSHOT_TABLES = ["auth.users", "profile", "kunde", "projekt", "wohnung", "zaehler", "stromvertrag", "abrechnung", "audit_log"];
+/** Every base table of the public schema plus auth.users, read in before(), so a new table is covered without an edit. */
+let snapshotTables: string[] = [];
+
+async function listSnapshotTables(): Promise<string[]> {
+  const { rows } = await pool.query<{ name: string }>(
+    "select quote_ident(table_name) as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'",
+  );
+  return ["auth.users", ...rows.map((r) => r.name)];
+}
 
 /** One digest over every row the API can write, to prove that a refused request changed nothing. */
 async function snapshot(): Promise<string> {
-  const digests = SNAPSHOT_TABLES.map((t) => `(select coalesce(md5(string_agg(r::text, '|' order by r::text)), '') from ${t} r)`);
+  const digests = snapshotTables.map((t) => `(select coalesce(md5(string_agg(r::text, '|' order by r::text)), '') from ${t} r)`);
   const { rows } = await pool.query<{ digest: string }>(`select ${digests.join(" || ',' || ")} as digest`);
   return rows[0].digest;
 }
@@ -225,6 +233,7 @@ before(async () => {
 
   // Real Supabase logins have a confirmed email, so account linking reaches its own checks instead of stopping there.
   await pool.query("update auth.users set email_confirmed_at = now()");
+  snapshotTables = await listSnapshotTables();
 
   const { admin, mueller, berger } = DEMO_PERSONAS;
   const sign = (userId: string, email: string, aal2: boolean) => signLocalToken(config, { userId, email, aal2 });
@@ -271,6 +280,12 @@ describe("authorization matrix", () => {
 
 describe("child ids of kunde A's Projekt, sent under kunde B's Projekt", () => {
   const B = (suffix: string) => `/api/projekte/${ids.projektB}${suffix}`;
+
+  // Otherwise the 404s below could come from kunde B losing access to its own Projekt, not from the child ids.
+  test("kunde B reaches its own Projekt", async () => {
+    assert.equal((await send("GET", B(""), tokens.kundeB)).status, 200);
+  });
+
   const cases: { name: string; method: string; call: () => Promise<Call> }[] = [
     { name: "PATCH a Wohnung", method: "PATCH", call: async () => ({ path: B(`/wohnungen/${await newWohnung()}`), body: { bezeichnung: "gekapert" } }) },
     { name: "DELETE a Wohnung", method: "DELETE", call: async () => ({ path: B(`/wohnungen/${await newWohnung()}`) }) },
@@ -365,11 +380,10 @@ describe("existence probes through unique values", () => {
   });
 });
 
-test("the snapshot covers every table in the public and auth schemas", async () => {
-  const { rows } = await pool.query<{ name: string }>(
-    "select case when schemaname = 'public' then tablename else schemaname || '.' || tablename end as name from pg_tables where schemaname in ('public', 'auth')",
-  );
-  assert.deepEqual(rows.map((r) => r.name).sort(), [...SNAPSHOT_TABLES].sort());
+test("the snapshot's only fixed entry, auth.users, is the whole auth schema", async () => {
+  const { rows } = await pool.query<{ name: string }>("select tablename as name from pg_tables where schemaname = 'auth'");
+  assert.deepEqual(rows.map((r) => r.name), ["users"]);
+  assert.ok(snapshotTables.includes("audit_log") && snapshotTables.length > 2, `tables: ${snapshotTables.join(", ")}`);
 });
 
 /** Express 5 keeps its routing table on app.router; the public types do not describe the layers, hence the casts. */
