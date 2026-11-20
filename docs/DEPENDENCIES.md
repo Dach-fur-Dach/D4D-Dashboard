@@ -29,7 +29,7 @@ Deliberately not added, with what does the job instead:
 | `cors` | `src/http/middleware.ts` `cors()`, 15 lines, one fixed origin |
 | `helmet` | `securityHeaders` in the same file. The API serves JSON only |
 | `morgan`, `pino-http` | `requestLog()`, logs the route pattern only so tokens in URLs never reach logs |
-| `express-rate-limit` | `rateLimit()`, in memory. Replace with a Redis store when a second API process runs |
+| `express-rate-limit` | `rateLimits()` in `apps/api/src/http/rate-limit.ts`: token buckets in memory, per process. A shared store or an edge limit when a second API process runs |
 | `dotenv` | Node's `--env-file` flag |
 | `supertest`, `jest`, `vitest` | `node:test` plus `fetch` against a real server |
 | `swagger-ui-express`, `redoc-express` | `src/openapi/docs-page.ts`, a static page that loads Swagger UI 5.34.1 from cdnjs with subresource integrity |

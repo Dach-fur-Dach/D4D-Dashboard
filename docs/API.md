@@ -93,7 +93,7 @@ Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies ta
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
-| POST | `/api/konto/verknuepfen` | signed in, no role yet, rate limited | Links the new Supabase user to the Kunde with the same email, once. Unknown email, already linked Kunde and a second login all answer 404 |
+| POST | `/api/konto/verknuepfen` | signed in, no role yet, strict rate limit | Links the new Supabase user to the Kunde with the same email, once. Unknown email, already linked Kunde and a second login all answer 404 |
 
 An admin creates the Kunde first. The landlord then signs up with Supabase (password or Google) using that email and calls `verknuepfen` with the new session. Supabase must have "Confirm email" on: the API trusts the `email` claim of the token for the match.
 
@@ -115,10 +115,27 @@ Every error body is `{ "error": "<code>" }`, plus `issues` (an array of `{ path,
 | 409 | `anonymisiert` | The Stromvertrag is anonymised and can no longer change | None |
 | 409 | `vertrag_laeuft_noch` | Anonymising needs an ended Stromvertrag | None |
 | 409 | `bereits_registriert` | The Kunde or the login is already linked | None |
-| 429 | `too_many_requests` | Rate limit (account linking, demo login) | None |
+| 429 | `rate_limited` | Rate limit of the route's policy reached (Section 4). The `Retry-After` header gives the seconds to wait | None |
 | 500 | `internal` | Unexpected error; details are only in the server log | None |
 
-## 4. Not built yet
+## 4. Rate limits
+
+Every request on the API router (`/api/v1` and `/api`) passes one in-process limiter (`apps/api/src/http/rate-limit.ts`, applied in `app.ts`) before authentication. Each client has a token bucket per policy: up to `MAX` requests at once, refilled at `MAX` per window. A client is the verified user id when the bearer token is valid, otherwise the client IP. An invalid token counts against the IP.
+
+| Policy | Routes | Default | Config |
+|---|---|---|---|
+| strict | `POST /konto/verknuepfen` (probes for emails), `POST /demo/login` (mints tokens) | 30 per 15 minutes | `RATE_LIMIT_STRICT_MAX`, `RATE_LIMIT_STRICT_WINDOW_SECONDS` |
+| docs | `GET /openapi.json`, `GET /docs` | 600 per minute | `RATE_LIMIT_DOCS_MAX`, `RATE_LIMIT_WINDOW_SECONDS` |
+| api | Every other path under the prefix, including unknown ones | 300 per minute | `RATE_LIMIT_API_MAX`, `RATE_LIMIT_WINDOW_SECONDS` |
+| none | `GET /health` (outside the prefix) | Not limited | |
+
+- Every limited response carries `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` (seconds until the bucket is full). A refused request gets `429 {"error":"rate_limited"}` and `Retry-After` (seconds). CORS exposes these headers to the web origin.
+- `/api` and `/api/v1` share the buckets. Paths are matched case-insensitively and without a trailing slash, as Express routes them.
+- Memory is bounded: each policy tracks at most `RATE_LIMIT_MAX_KEYS` clients (default 10,000) and drops the least recently used one beyond that. A timer removes buckets that have refilled.
+- The client IP is `req.ip`, which reads `X-Forwarded-For` only as far as `TRUST_PROXY` allows. `TRUST_PROXY` must equal the number of proxies in front of the API (Render: 1, Caddy on the VPS: 1). Set too high, clients spoof their IP with `X-Forwarded-For`; set too low, every client shares the proxy's bucket.
+- Each API process limits on its own: with N replicas a client gets up to N times the limit. A global limit belongs at the edge (Caddy, a CDN) or in a shared store such as Redis later; the scaling doc covers that. Load tests from a single client need higher limits in their config.
+
+## 5. Not built yet
 
 - Tenant data: consumption time series and the billing run that writes `abrechnung`.
 - File uploads, the invitation email (Supabase's invite email is the plan), BullMQ, Redis.
