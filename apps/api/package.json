@@ -14,7 +14,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:local": "bash db/local.sh",
-    "db:test": "bash db/test.sh"
+    "db:test": "bash db/test.sh",
+    "db:seed:load": "tsx src/db/seed-load.ts"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "7.3.4",
