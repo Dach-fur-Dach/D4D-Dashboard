@@ -5,20 +5,26 @@ import type { Db } from "./db/client";
 import type { Deps } from "./deps";
 import { errorHandler, notFound } from "./http/errors";
 import { allowPublic, createGuards, projektAccess } from "./http/guards";
+import { createLogger, type Logger } from "./http/logger";
 import { cors, requestLog, securityHeaders } from "./http/middleware";
 import { adminRoutes } from "./routes/admin";
 import { demoRoutes } from "./routes/demo";
 import { kundeRoutes } from "./routes/kunde";
 import { projektRoutes } from "./routes/projekt";
 
-/** Order on every request: CORS, headers, logging, body parsing, then per route: authentication, role, ownership, validation, handler. */
-export function createApp(config: Config, db: Db, verifyToken: VerifyToken): Express {
+/** Order on every request: logging with the request id, CORS, headers, body parsing, then per route: authentication, role, ownership, validation, handler. */
+export function createApp(
+  config: Config,
+  db: Db,
+  verifyToken: VerifyToken,
+  logger: Logger = createLogger(config.LOG_LEVEL),
+): Express {
   const deps: Deps = { config, db, guards: createGuards(db, verifyToken), projektAccess: projektAccess(db) };
 
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", config.TRUST_PROXY);
-  app.use(cors(config.WEB_ORIGIN), securityHeaders, requestLog);
+  app.use(requestLog(logger), cors(config.WEB_ORIGIN), securityHeaders);
   app.use(express.json({ limit: "100kb" }));
 
   app.get("/health", allowPublic, (_req, res) => {
