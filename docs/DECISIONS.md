@@ -18,8 +18,29 @@ Every entry here should trace back to a GitHub issue labeled `needs-decision` wh
 
 ---
 
-## Authorship trailer is Authored-By, no AI attribution anywhere
+## Backend stack justified: Express 5, Drizzle, Zod
 - **Date:** 2026-11-20
+- **Status:** Decided (records the existing choice, no change)
+- **Issue:** #9
+- **Context:** Express, Drizzle and Zod were locked in earlier entries ("Backend is an Express API", 2026-11-09; "Schema v1.1 and the first Express API", 2026-11-16) without a written comparison. The backend roadmap needs the reasons on record before more code builds on them.
+- **Decision:** Keep Express 5 for HTTP, Drizzle for database access and Zod for validation. Compared on six criteria:
+
+  | Criterion | Express 5 (chosen) | Fastify | NestJS | Hono |
+  |---|---|---|---|---|
+  | Team familiarity | Most widely known Node framework; plain functions and middleware | Similar routing, own plugin and encapsulation model to learn | Decorators, modules and DI on top of Express or Fastify: most to learn | Small API, but the team moved away from it on 2026-11-16 |
+  | Ecosystem | Largest, but we use almost none of it (`docs/DEPENDENCIES.md` lists `cors`, `helmet`, `morgan` and `express-rate-limit` as replaced by our own code) | Good, official plugins | Large, opinionated | Smaller, edge oriented |
+  | Performance vs. 300 RPS at p95 < 200 ms | Lower raw throughput than Fastify in benchmarks, but one process serves far more than 300 simple RPS. The budget is spent in the database: about 34 ms per round trip to Supabase (2026-11-18 entry), so Redis caching decides the target, not the framework | Fastest of the four | Express or Fastify speed plus DI overhead | Fast, built for edge runtimes |
+  | Type safety | `req.principal`, `req.claims` and `req.projektId` are typed through a global augmentation (`apps/api/src/auth/principal.ts`); bodies are typed by Zod `parse` at the route | Strong with type providers | Strong with DTO classes | Strong, inferred routes |
+  | Lock-in | Low: routers are thin, logic sits in `services/` and takes a `Db`, not a request | Low | High: modules, decorators and DI shape every file | Low |
+  | Testability with `createApp(config, db, verifyToken)` | `apps/api/src/app.ts` builds the app from injected config, database and token verifier; `apps/api/test/api.test.ts` runs it on a real port against a throwaway Postgres with `node:test` and `fetch` | Same pattern plus `inject()` | Needs its testing module | Same pattern plus `app.request()` |
+
+  Express 5 also forwards errors thrown in async handlers to `errorHandler` (`apps/api/src/http/errors.ts`) without a wrapper, which the guards in `apps/api/src/http/guards.ts` rely on.
+
+  **Drizzle vs. Prisma:** Drizzle schema files in TypeScript are the source of truth and generate plain SQL migrations (`apps/api/drizzle/`) that can be read, reviewed and extended by hand (`0001_hardening.sql` adds RLS, revokes and triggers). Queries stay close to SQL (`.for("update")` in `services/kunde.ts`, subselects in `services/projekt.ts`). No code generation step and no separate query engine. Prisma has a larger community and a friendlier schema language, but hand-written hardening SQL fits worse into its migration flow and its client is heavier.
+
+  **Zod vs. class-validator and Valibot:** class-validator needs classes and decorators and belongs to the NestJS style (dropped on 2026-11-09). Valibot has a smaller bundle, which matters in browsers but not on the server. Zod is already used in `packages/shared` and the web app, validates the environment (`apps/api/src/config.ts`) and token claims (`apps/api/src/auth/token.ts`) as well as request bodies (`apps/api/src/validation/inputs.ts`), and `.strict()` rejects unknown keys.
+- **Consequences:** Fastify stays the fallback if a k6 run shows the framework, not the database, limits throughput; routes would need porting, services would not. The performance statement above is an estimate: no k6 run exists yet. NestJS-style DI is not introduced; dependencies are passed explicitly through `Deps` (`apps/api/src/deps.ts`).
+## Authorship trailer is Authored-By, no AI attribution anywhere
 - **Status:** Decided
 - **Issue:** None (decided directly with the human)
 - **Context:** AI-driven commits ended with `Co-Authored-By: P1a6` (entry "Co-author trailer is the GitHub username only", 2026-11-17). The human wants `Authored-By: P1a6` instead, and no mention of the AI tool in commits, merge commits, PR titles or bodies, or branch names.
