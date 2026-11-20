@@ -18,6 +18,14 @@ Every entry here should trace back to a GitHub issue labeled `needs-decision` wh
 
 ---
 
+## Authorship trailer is Authored-By, no AI attribution anywhere
+- **Date:** 2026-11-20
+- **Status:** Decided
+- **Issue:** None (decided directly with the human)
+- **Context:** AI-driven commits ended with `Co-Authored-By: P1a6` (entry "Co-author trailer is the GitHub username only", 2026-11-17). The human wants `Authored-By: P1a6` instead, and no mention of the AI tool in commits, merge commits, PR titles or bodies, or branch names.
+- **Decision:** The trailer is `Authored-By: <GitHub username>`. The commit-msg hook (`scripts/check-commit-message.sh`) requires it for Claude Code commits and rejects `Co-Authored-By`. `scripts/check-pr.sh` accepts either form, so PRs opened before today still pass after a rebase. `AGENTS.md` Section 10 and 11, the session-start hook and the PR template match. Commits stay atomic per logical change, not per file. Supersedes the trailer form of the 2026-11-17 entry.
+- **Consequences:** Commits made before this change keep `Co-Authored-By`. Branches cut from `dev` before this merges still run the old hook, so their new commits need `Co-Authored-By` until they rebase. The `ai-docs/` entry and `AI_LOGS.md` row still name the AI tool (`AGENTS.md` Section 8).
+
 ## Dev deployment: API on Render, web on Vercel, built from the dev branch
 - **Date:** 2026-11-18
 - **Status:** Decided

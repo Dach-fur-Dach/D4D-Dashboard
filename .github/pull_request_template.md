@@ -9,7 +9,7 @@
 
 - [ ] Session log added in `ai-docs/` and a row in `AI_LOGS.md` (if code changed)
 - [ ] Branch is named `<frontend|backend|docs|hotfix>/<short-kebab-slug>` and was cut from the latest `dev`, and this PR targets `dev`
-- [ ] Commits follow `:gitmoji: type(scope): subject`, AI commits end with `Co-Authored-By: <your GitHub username>` and no Claude co-author line
+- [ ] Commits follow `:gitmoji: type(scope): subject`, AI commits end with `Authored-By: <your GitHub username>` and carry no AI tool attribution
 - [ ] Stayed in my lane, or the backend change was approved by @P1a6
 
 ## Security and data
