@@ -10,7 +10,7 @@ export function SectionSteps({ projekt, current }: { projekt: Projekt | KundePro
   return (
     <nav aria-label="Abschnitte" className="mb-5">
       <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
-        {SECTION_KEYS.map((k, i) => {
+        {SECTION_KEYS.map((k) => {
           const state = sectionState(projekt, k);
           return (
             <li key={k}>
@@ -32,9 +32,10 @@ export function SectionSteps({ projekt, current }: { projekt: Projekt | KundePro
                   {state === "complete" ? <Check className="size-3.5" /> : state === "optional" ? <Minus className="size-3.5" /> : <Circle className="size-3" />}
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-[11px] font-medium text-ink-soft">Schritt {i + 1}</span>
                   {SECTION_LABEL[k]}
-                  <span className="sr-only"> ({state === "complete" ? "vollständig" : state === "optional" ? "optional" : "offen"})</span>
+                  <span className="block text-[12px] font-medium text-ink-soft">
+                    {state === "complete" ? "Vollständig" : state === "optional" ? "Optional" : "Noch offen"}
+                  </span>
                 </span>
               </Link>
             </li>
