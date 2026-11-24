@@ -114,7 +114,9 @@ export function UebersichtView() {
             <div className="mt-5 space-y-5">
               <div>
                 <h2 className="text-[27px] font-bold leading-10">{step.title}</h2>
-                <p className="mt-1 text-[16px] leading-6 text-ink-soft">{step.summary}</p>
+                <p className="mt-1 text-[16px] leading-6 text-ink-soft">
+                  {stateOf(step.status) !== "upcoming" && step.reachedSummary ? step.reachedSummary : step.summary}
+                </p>
               </div>
               {step.points.length > 0 && (
                 <details className="rounded-md bg-black/[0.04] px-4 py-3">

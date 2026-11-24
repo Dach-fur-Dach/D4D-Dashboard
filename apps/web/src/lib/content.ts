@@ -11,6 +11,8 @@ export interface JourneyStep {
   number: number;
   title: string;
   summary: string;
+  /** Replaces the summary once the project has reached this step, where the forward-looking text would be wrong. */
+  reachedSummary?: string;
   points: string[];
   actions?: { label: string; href: string }[];
 }
@@ -59,6 +61,7 @@ export const JOURNEY: JourneyStep[] = [
     number: 5,
     title: "Zugang zum Kundenportal",
     summary: "Sobald die Schritte 1 bis 4 abgeschlossen sind, erhalten Sie automatisch eine E-Mail mit Ihrem Zugang.",
+    reachedSummary: "Ihr Zugang ist freigeschaltet. Hier sehen Sie alle Daten zu Ihrem Projekt an einem Ort.",
     points: ["Optional bieten wir einen Onboarding-Termin an"],
     actions: [{ label: "Zu Meine Daten", href: "/meine-daten" }],
   },
