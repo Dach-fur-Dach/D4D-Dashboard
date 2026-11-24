@@ -9,7 +9,6 @@ import {
   Lock,
   MessageSquareText,
   Plus,
-  Trash2,
   Upload,
   Users,
   X,
@@ -43,6 +42,7 @@ import { useToast } from "@/components/ui/toast";
 import { useSectionForm, type SectionForm } from "@/lib/hooks";
 import { formatBytes, uid, type Path } from "@/lib/utils";
 import { SectionFrame } from "./section-frame";
+import { ConfirmRemove, RowSummary, useOpenRows } from "./row-controls";
 
 type Save = (key: SectionKey, data: unknown) => Promise<void>;
 interface Props {
@@ -139,6 +139,14 @@ export function MieterSectionForm({ projekt, onSave, onCancel }: Props) {
   const save = useSaver("mieter", "Mieter & Zähler", onSave);
   const form = useSectionForm<MieterSection>({ mieter: projekt.mieter }, mieterSectionSchema, save);
   const list = form.values.mieter;
+  const rows = useOpenRows(form.dirty);
+  const hasErrors = (i: number) => Object.keys(form.errors).some((k) => k.startsWith(`mieter.${i}.`));
+
+  function add() {
+    const m = newMieter();
+    form.set(["mieter"], [...list, m]);
+    rows.open(m.id);
+  }
 
   return (
     <SectionFrame
@@ -154,42 +162,51 @@ export function MieterSectionForm({ projekt, onSave, onCancel }: Props) {
       {list.length === 0 && (
         <p className="rounded-md bg-white/55 px-4 py-6 text-center text-[14px] text-ink-soft">Noch keine Mieter erfasst.</p>
       )}
-      <ul className="space-y-4">
-        {list.map((m, i) => (
-          <li key={m.id} className="rounded-md bg-white/55 p-4 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.9)]">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-[15px] font-semibold">Mieter {i + 1}</h3>
-              <Button
-                type="button"
-                variant="quiet"
-                size="sm"
-                aria-label={`Mieter ${i + 1} entfernen`}
-                onClick={() => form.set(["mieter"], list.filter((x) => x.id !== m.id))}
-              >
-                <Trash2 className="size-4" aria-hidden /> Entfernen
-              </Button>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <TextField label="Vorname" {...form.field(["mieter", i, "vorname"])} />
-              <TextField label="Name" {...form.field(["mieter", i, "name"])} />
-              <TextField label="Wohnung" placeholder="z. B. 1. OG links" {...form.field(["mieter", i, "wohnung"])} />
-              <TextField className="sm:col-span-3" label="Rechnungsadresse" {...form.field(["mieter", i, "rechnungsadresse"])} />
-            </div>
-            <div className="mt-4 border-t border-white/80 pt-4">
-              <h4 className="mb-3 flex items-center gap-2 text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-soft">
-                <Gauge className="size-4" aria-hidden /> Zähler
-              </h4>
-              <div className="grid gap-3 sm:grid-cols-4">
-                <TextField label="Zählertyp" {...form.field(["mieter", i, "zaehler", "zaehlertyp"])} />
-                <TextField label="Zählernummer alt" {...form.field(["mieter", i, "zaehler", "nummerAlt"])} />
-                <TextField label="Zählernummer neu" {...form.field(["mieter", i, "zaehler", "nummerNeu"])} />
-                <TextField label="Einbaudatum" type="date" {...form.field(["mieter", i, "zaehler", "einbaudatum"])} />
-              </div>
-            </div>
-          </li>
-        ))}
+      <ul className="space-y-3">
+        {list.map((m, i) => {
+          const label = m.wohnung || `Mieter ${i + 1}`;
+          const remove = (
+            <ConfirmRemove label={`${label} entfernen`} onConfirm={() => form.set(["mieter"], list.filter((x) => x.id !== m.id))} />
+          );
+          return (
+            <li key={m.id} className="rounded-md bg-white/55 p-4 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.9)]">
+              {rows.isOpen(m.id) || hasErrors(i) ? (
+                <>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-[15px] font-semibold">{label}</h3>
+                    {remove}
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <TextField label="Wohnung" placeholder="z. B. 1. OG links" {...form.field(["mieter", i, "wohnung"])} />
+                    <TextField label="Vorname" {...form.field(["mieter", i, "vorname"])} />
+                    <TextField label="Name" {...form.field(["mieter", i, "name"])} />
+                    <TextField className="sm:col-span-3" label="Rechnungsadresse (optional)" {...form.field(["mieter", i, "rechnungsadresse"])} />
+                  </div>
+                  <div className="mt-4 border-t border-white/80 pt-4">
+                    <h4 className="mb-3 flex items-center gap-2 text-[14px] font-semibold">
+                      <Gauge className="size-5" aria-hidden /> Zähler dieser Wohnung
+                    </h4>
+                    <div className="grid gap-3 sm:grid-cols-4">
+                      <TextField label="Zählertyp" {...form.field(["mieter", i, "zaehler", "zaehlertyp"])} />
+                      <TextField label="Zählernummer alt (optional)" {...form.field(["mieter", i, "zaehler", "nummerAlt"])} />
+                      <TextField label="Zählernummer neu (optional)" {...form.field(["mieter", i, "zaehler", "nummerNeu"])} />
+                      <TextField label="Einbaudatum (optional)" type="date" {...form.field(["mieter", i, "zaehler", "einbaudatum"])} />
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <RowSummary
+                  title={label}
+                  details={[`${m.vorname} ${m.name}`.trim(), m.zaehler.nummerNeu || m.zaehler.nummerAlt]}
+                  onEdit={() => rows.open(m.id)}
+                  actions={remove}
+                />
+              )}
+            </li>
+          );
+        })}
       </ul>
-      <Button type="button" variant="glass" onClick={() => form.set(["mieter"], [...list, newMieter()])}>
+      <Button type="button" variant="glass" onClick={add}>
         <Plus className="size-4" aria-hidden /> Mieter hinzufügen
       </Button>
     </SectionFrame>
@@ -223,17 +240,10 @@ export function WeitereZaehlerSectionForm({ projekt, onSave, onCancel }: Props) 
           <li key={z.id} className="grid items-start gap-3 rounded-md bg-white/55 p-4 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.9)] sm:grid-cols-[1fr_1fr_1fr_auto]">
             <SelectField label="Art" options={ZAEHLER_ARTEN} placeholder="Bitte wählen" {...form.field(["zaehler", i, "art"])} />
             <TextField label="Zählernummer" {...form.field(["zaehler", i, "nummer"])} />
-            <TextField label="Einbaudatum" type="date" {...form.field(["zaehler", i, "einbaudatum"])} />
-            <Button
-              type="button"
-              variant="quiet"
-              size="icon"
-              className="sm:mt-[22px]"
-              aria-label={`Zähler ${i + 1} entfernen`}
-              onClick={() => form.set(["zaehler"], list.filter((x) => x.id !== z.id))}
-            >
-              <Trash2 className="size-4" aria-hidden />
-            </Button>
+            <TextField label="Einbaudatum (optional)" type="date" {...form.field(["zaehler", i, "einbaudatum"])} />
+            <div className="sm:mt-[22px]">
+              <ConfirmRemove compact label={`Zähler ${z.nummer || i + 1} entfernen`} onConfirm={() => form.set(["zaehler"], list.filter((x) => x.id !== z.id))} />
+            </div>
           </li>
         ))}
       </ul>
