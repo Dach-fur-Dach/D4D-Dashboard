@@ -1,12 +1,29 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Activity, Building2, ClipboardList, CircleHelp, DoorOpen, FileText, FolderKanban, House, LogOut, Lock, Send, ShieldCheck, FlaskConical, Zap } from "lucide-react";
-import { SECTION_KEYS, SECTION_LABEL, isPortalUnlocked } from "@d4d/shared";
+import {
+  Building2,
+  CircleHelp,
+  DoorOpen,
+  FileText,
+  FlaskConical,
+  FolderKanban,
+  Gauge,
+  House,
+  Lock,
+  LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Send,
+  ShieldCheck,
+  UserRound,
+  UtilityPole,
+} from "lucide-react";
+import { isPortalUnlocked } from "@d4d/shared";
 import { Logo } from "@/components/logo";
 import { cn, initials } from "@/lib/utils";
-import { sectionHref } from "@/lib/sections";
 import { api } from "@/lib/api";
 import { ActiveProjektProvider, useActiveProjekt } from "@/components/active-projekt";
 import { ProjektSwitcher } from "@/components/projekt-switcher";
@@ -15,48 +32,51 @@ import type { Session } from "@/lib/session";
 interface NavItem {
   href: string;
   label: string;
+  /** Shown under the icon when the sidebar is collapsed. */
+  short: string;
   icon: typeof House;
   /** Opens once the landlord has portal access (Vertragsstatus Kundenportal). */
   gated?: boolean;
 }
 
 const kundeNav: NavItem[] = [
-  { href: "/uebersicht", label: "Dashboard", icon: House },
-  { href: "/immobilien", label: "Immobilien", icon: Building2, gated: true },
-  { href: "/wohneinheiten", label: "Wohneinheiten", icon: DoorOpen, gated: true },
-  { href: "/abrechnung", label: "Abrechnung", icon: FileText, gated: true },
-  { href: "/zaehler", label: "Zähler", icon: Activity, gated: true },
-  { href: "/reststrom", label: "Reststrom", icon: Zap, gated: true },
-  { href: "/meine-daten", label: "Meine Daten", icon: ClipboardList },
-  { href: "/fragen-antworten", label: "Fragen & Antworten", icon: CircleHelp },
+  { href: "/uebersicht", label: "Dashboard", short: "Start", icon: House },
+  { href: "/immobilien", label: "Immobilien", short: "Objekte", icon: Building2, gated: true },
+  { href: "/wohneinheiten", label: "Wohneinheiten", short: "Wohnungen", icon: DoorOpen, gated: true },
+  { href: "/zaehler", label: "Zähler", short: "Zähler", icon: Gauge, gated: true },
+  { href: "/abrechnung", label: "Abrechnung", short: "Abrechnung", icon: FileText, gated: true },
+  { href: "/reststrom", label: "Reststrom", short: "Reststrom", icon: UtilityPole, gated: true },
+  { href: "/meine-daten", label: "Meine Daten", short: "Daten", icon: UserRound },
+  { href: "/fragen-antworten", label: "Fragen & Antworten", short: "Hilfe", icon: CircleHelp },
 ];
 const adminNav: NavItem[] = [
-  { href: "/admin", label: "Projekte", icon: FolderKanban },
-  { href: "/admin/einladungen", label: "Einladungen", icon: Send },
-  { href: "/admin/2fa", label: "Sicherheit (2FA)", icon: ShieldCheck },
+  { href: "/admin", label: "Projekte", short: "Projekte", icon: FolderKanban },
+  { href: "/admin/einladungen", label: "Einladungen", short: "Einladen", icon: Send },
+  { href: "/admin/2fa", label: "Sicherheit (2FA)", short: "2FA", icon: ShieldCheck },
 ];
 
-/** Section links under "Meine Daten": one page per section. */
-function DatenSubNav() {
-  const pathname = usePathname();
-  return (
-    <ul className="ml-[21px] mt-0.5 flex flex-col gap-0.5 border-l border-black/10 pl-3">
-      {SECTION_KEYS.map((k) => (
-        <li key={k}>
-          <Link
-            href={sectionHref(k)}
-            aria-current={pathname === sectionHref(k) ? "page" : undefined}
-            className={cn(
-              "block rounded-md px-3 py-1.5 text-[13px] font-medium leading-[18px] transition-colors",
-              pathname === sectionHref(k) ? "bg-black/5 text-ink" : "text-ink-soft hover:bg-black/5 hover:text-ink",
-            )}
-          >
-            {SECTION_LABEL[k]}
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
+const COLLAPSED_KEY = "d4d:sidebar-collapsed";
+
+/** Remembers the sidebar state per browser; storage may be blocked, so every access is guarded. */
+function useCollapsed() {
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    try {
+      setCollapsed(localStorage.getItem(COLLAPSED_KEY) === "1");
+    } catch {
+      /* storage unavailable: keep the default */
+    }
+  }, []);
+  const toggle = () =>
+    setCollapsed((c) => {
+      try {
+        localStorage.setItem(COLLAPSED_KEY, c ? "0" : "1");
+      } catch {
+        /* storage unavailable: the state still applies for this page view */
+      }
+      return !c;
+    });
+  return { collapsed, toggle };
 }
 
 export function AppShell({ session, children }: { session: Session; children: React.ReactNode }) {
@@ -67,15 +87,57 @@ export function AppShell({ session, children }: { session: Session; children: Re
   );
 }
 
+function NavEntry({ item, active, locked, collapsed, badge }: { item: NavItem; active: boolean; locked: boolean; collapsed: boolean; badge?: string }) {
+  const { href, label, short, icon: Icon } = item;
+  const layout = collapsed
+    ? "flex-col items-center justify-center gap-1 px-1 py-2.5 text-[12px] leading-4 text-center"
+    : "items-center gap-3.5 px-3 py-3 text-[15px] leading-5";
+  const iconEl = <Icon className={cn("size-6 shrink-0", active && "text-brand")} strokeWidth={1.75} aria-hidden />;
+
+  if (locked) {
+    return (
+      <div
+        aria-disabled="true"
+        title={`${label}: verfügbar ab Schritt 5, Zugang zum Kundenportal`}
+        className={cn("flex min-h-12 cursor-not-allowed items-center rounded-md font-medium text-ink-soft/45", layout)}
+      >
+        {iconEl}
+        {collapsed ? <span className="sr-only">{label}, noch gesperrt</span> : label}
+        {!collapsed && <Lock className="ml-auto size-4" aria-hidden />}
+      </div>
+    );
+  }
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      aria-label={collapsed ? label : undefined}
+      title={collapsed ? label : undefined}
+      className={cn(
+        "relative flex min-h-12 rounded-md font-medium transition-colors",
+        layout,
+        active ? "glass-sidebar-item text-ink" : "text-ink-soft hover:bg-black/5 hover:text-ink",
+      )}
+    >
+      {active && <span className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-brand" aria-hidden />}
+      {iconEl}
+      <span aria-hidden={collapsed || undefined}>{collapsed ? short : label}</span>
+      {!collapsed && badge && <span className="ml-auto text-[13px] font-medium tabular-nums text-ink-soft">{badge}</span>}
+    </Link>
+  );
+}
+
 function ShellFrame({ session, children }: { session: Session; children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const active = useActiveProjekt().active;
   const progress = active?.progress;
+  const { collapsed, toggle } = useCollapsed();
   const isLocked = (item: NavItem) => !!item.gated && !!active && !isPortalUnlocked(active.vertragsstatus);
   const nav = session.role === "admin" ? (session.mfa ? adminNav : adminNav.filter((n) => n.href === "/admin/2fa")) : kundeNav;
 
   const isActive = (href: string) => (href === "/admin" ? pathname === "/admin" || pathname.startsWith("/admin/projekte") : pathname.startsWith(href));
+  const datenBadge = progress && progress.complete < progress.required ? `${progress.complete}/${progress.required}` : undefined;
 
   async function logout() {
     await api.session.logout();
@@ -86,78 +148,68 @@ function ShellFrame({ session, children }: { session: Session; children: React.R
   return (
     <div data-portal className="mx-auto flex min-h-dvh w-full max-w-[1600px] gap-5 p-3 sm:p-4 lg:h-dvh lg:p-5">
       {/* Sidebar (desktop) */}
-      <aside className="glass-sidebar hidden w-72 shrink-0 flex-col rounded-xl p-4 lg:flex">
-        <div className="px-3 pb-4 pt-3">
-          <Logo />
-          <div className="mt-5 h-px bg-gradient-to-r from-brand-secondary via-brand to-transparent opacity-70" aria-hidden />
+      <aside
+        className={cn(
+          "glass-sidebar hidden shrink-0 flex-col rounded-xl p-3 transition-[width] duration-200 lg:flex",
+          collapsed ? "w-[104px]" : "w-72",
+        )}
+      >
+        <div className={cn("flex items-center gap-2 pb-3 pt-2", collapsed ? "flex-col px-0" : "px-3")}>
+          {collapsed ? <span className="text-[18px] font-bold tracking-tight">DfD</span> : <Logo suffix={null} className="whitespace-nowrap" />}
+          <button
+            type="button"
+            onClick={toggle}
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? "Menü ausklappen" : "Menü einklappen"}
+            title={collapsed ? "Menü ausklappen" : "Menü einklappen"}
+            className={cn("flex size-11 items-center justify-center rounded-md text-ink-soft hover:bg-black/5 hover:text-ink", !collapsed && "ml-auto")}
+          >
+            {collapsed ? <PanelLeftOpen className="size-6" strokeWidth={1.75} aria-hidden /> : <PanelLeftClose className="size-6" strokeWidth={1.75} aria-hidden />}
+          </button>
         </div>
-        {session.role === "kunde" && <ProjektSwitcher className="pb-4" />}
-        <p className="px-3 pb-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-soft">
-          {session.role === "admin" ? "Verwaltung" : "Ihr Projekt"}
-        </p>
-        <nav aria-label="Hauptnavigation" className="flex min-h-0 flex-col gap-0.5 overflow-y-auto">
-          {nav.map((item) => {
-            const { href, label, icon: Icon } = item;
-            return isLocked(item) ? (
-              <div
-                key={href}
-                aria-disabled="true"
-                title="Verfügbar ab Schritt 5: Zugang zum Kundenportal"
-                className="flex cursor-not-allowed items-center gap-3 rounded-md px-3 py-2.5 text-[14px] font-medium leading-5 text-ink-soft/45"
-              >
-                <Icon className="size-[18px]" strokeWidth={1.75} aria-hidden />
-                {label}
-                <Lock className="ml-auto size-3.5" aria-hidden />
-              </div>
-            ) : (
-            <div key={href}>
-            <Link
-              href={href}
-              aria-current={isActive(href) ? "page" : undefined}
-              className={cn(
-                "relative flex items-center gap-3 rounded-md px-3 py-2.5 text-[14px] font-medium leading-5 transition-colors",
-                isActive(href) ? "glass-sidebar-item text-ink" : "text-ink-soft hover:bg-black/5 hover:text-ink",
-              )}
-            >
-              {isActive(href) && <span className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-brand" aria-hidden />}
-              <Icon className={cn("size-[18px]", isActive(href) && "text-brand")} strokeWidth={1.75} aria-hidden />
-              {label}
-              {href === "/meine-daten" && progress && (
-                <span
-                  aria-label={`${progress.complete} von ${progress.required} Bereichen vollständig`}
-                  className="ml-auto text-[12px] font-medium tabular-nums text-ink-soft"
-                >
-                  {Math.round((progress.complete / progress.required) * 100)} %
-                </span>
-              )}
-            </Link>
-            {href === "/meine-daten" && pathname.startsWith("/meine-daten") && <DatenSubNav />}
-            </div>
-            );
-          })}
+        <div className="mx-3 mb-4 h-px bg-gradient-to-r from-brand-secondary via-brand to-transparent opacity-70" aria-hidden />
+        {session.role === "kunde" && !collapsed && <ProjektSwitcher className="pb-4" />}
+        <nav aria-label="Hauptnavigation" className="flex min-h-0 flex-col gap-1 overflow-y-auto">
+          {nav.map((item) => (
+            <NavEntry
+              key={item.href}
+              item={item}
+              active={isActive(item.href)}
+              locked={isLocked(item)}
+              collapsed={collapsed}
+              badge={item.href === "/meine-daten" ? datenBadge : undefined}
+            />
+          ))}
         </nav>
 
-        <div className="mt-auto space-y-3">
-          <div className="flex items-start gap-2 glass-sidebar-note rounded-md px-3 py-2.5 text-[12px] leading-[18px] text-ink">
-            <FlaskConical className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span>
-              <strong className="font-semibold">Demo-Modus.</strong> Daten bleiben nur in diesem Browser.
-            </span>
-          </div>
-          <div className="glass-sidebar-item flex items-center gap-3 rounded-lg p-2.5">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-secondary to-brand text-[13px] font-semibold text-ink" aria-hidden>
+        <div className="mt-auto space-y-3 pt-3">
+          {!collapsed && (
+            <div className="glass-sidebar-note flex items-start gap-2 rounded-md px-3 py-2.5 text-[12px] leading-[18px] text-ink">
+              <FlaskConical className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <span>
+                <strong className="font-semibold">Demo-Modus.</strong> Daten bleiben nur in diesem Browser.
+              </span>
+            </div>
+          )}
+          <div className={cn("glass-sidebar-item flex items-center gap-3 rounded-lg p-2.5", collapsed && "justify-center")} title={collapsed ? `${session.name}, ${session.email}` : undefined}>
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-secondary to-brand text-[14px] font-semibold text-ink" aria-hidden>
               {initials(session.name)}
             </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[14px] font-medium leading-5">{session.name}</p>
-              <p className="truncate text-[12px] leading-[18px] text-ink-soft">{session.email}</p>
-            </div>
+            {!collapsed && (
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[14px] font-medium leading-5">{session.name}</p>
+                <p className="truncate text-[12px] leading-[18px] text-ink-soft">{session.email}</p>
+              </div>
+            )}
           </div>
           <button
             onClick={logout}
-            className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-[14px] font-medium leading-5 text-ink-soft transition-colors hover:bg-black/5 hover:text-ink"
+            className={cn(
+              "flex min-h-12 w-full rounded-md font-medium text-ink-soft transition-colors hover:bg-black/5 hover:text-ink",
+              collapsed ? "flex-col items-center justify-center gap-1 px-1 py-2 text-[12px] leading-4" : "items-center gap-3.5 px-3 py-2.5 text-[15px] leading-5",
+            )}
           >
-            <LogOut className="size-[18px]" strokeWidth={1.75} aria-hidden /> Abmelden
+            <LogOut className="size-6" strokeWidth={1.75} aria-hidden /> Abmelden
           </button>
         </div>
       </aside>
@@ -173,14 +225,14 @@ function ShellFrame({ session, children }: { session: Session; children: React.R
                 href={href}
                 aria-current={isActive(href) ? "page" : undefined}
                 aria-label={label}
-                className={cn("flex items-center gap-2 rounded-[999px] px-3 py-2 text-[14px] font-medium", isActive(href) ? "bg-brand-light" : "text-ink-soft hover:bg-black/5")}
+                className={cn("flex min-h-11 items-center gap-2 rounded-[999px] px-3 py-2 text-[14px] font-medium", isActive(href) ? "bg-brand-light" : "text-ink-soft hover:bg-black/5")}
               >
-                <Icon className="size-4" aria-hidden />
+                <Icon className="size-5" aria-hidden />
                 <span className="hidden sm:inline">{label}</span>
               </Link>
             ))}
-            <button onClick={logout} aria-label="Abmelden" className="rounded-full p-2 text-ink-soft hover:bg-white/60">
-              <LogOut className="size-4" aria-hidden />
+            <button onClick={logout} aria-label="Abmelden" className="flex size-11 items-center justify-center rounded-full text-ink-soft hover:bg-white/60">
+              <LogOut className="size-5" aria-hidden />
             </button>
           </nav>
         </header>
