@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, FileCheck2, Upload } from "lucide-react";
+import { ArrowRight, Check, FileCheck2, Upload } from "lucide-react";
 import { isPortalUnlocked, projektProgress, type KundeProjekt } from "@d4d/shared";
 import { cn, formatDate, formatDateTime, formatDecimal } from "@/lib/utils";
 import { useActiveProjekt } from "@/components/active-projekt";
@@ -55,9 +55,17 @@ export function OverviewStats({ projekt }: { projekt: KundeProjekt }) {
     <div className="grid gap-5 sm:grid-cols-3">
       <Stat label="Wohneinheiten" value={projekt.mieter.length} href={unlocked ? "/wohneinheiten" : undefined} />
       <Stat label="Zähler" value={zaehlerCount(projekt)} href={unlocked ? "/zaehler" : undefined} />
-      <Stat label="Angaben" href="/meine-daten/basisdaten">
-        <ProgressMeter className="mt-3" done={progress.complete} total={progress.required} label="Bereiche" />
-      </Stat>
+      {progress.open.length === 0 ? (
+        <Stat label="Ihre Angaben" href="/meine-daten/basisdaten">
+          <p className="mt-1 flex items-center gap-2 text-[20px] font-bold leading-10">
+            <Check className="size-6 text-success" aria-hidden /> Vollständig
+          </p>
+        </Stat>
+      ) : (
+        <Stat label="Ihre Angaben" href="/meine-daten/basisdaten">
+          <ProgressMeter className="mt-3" done={progress.complete} total={progress.required} label="Bereiche" />
+        </Stat>
+      )}
     </div>
   );
 }
@@ -115,7 +123,6 @@ export function WohneinheitenView() {
                     <th scope="col" className={th}>Wohnung</th>
                     <th scope="col" className={th}>Mieter</th>
                     <th scope="col" className={th}>Zählernummer</th>
-                    <th scope="col" className={th}>Zähler</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/70">
@@ -125,10 +132,7 @@ export function WohneinheitenView() {
                       <tr key={m.id}>
                         <td className={cn(td, "font-semibold")}>{m.wohnung}</td>
                         <td className={td}>{`${m.vorname} ${m.name}`}</td>
-                        <td className={cn(td, "tabular-nums")}>{nummer || "–"}</td>
-                        <td className={td}>
-                          <Badge tone={nummer && m.zaehler.zaehlertyp ? "success" : "muted"}>{nummer && m.zaehler.zaehlertyp ? "Erfasst" : "Unvollständig"}</Badge>
-                        </td>
+                        <td className={cn(td, "tabular-nums")}>{nummer || <Badge tone="muted">Fehlt noch</Badge>}</td>
                       </tr>
                     );
                   })}
