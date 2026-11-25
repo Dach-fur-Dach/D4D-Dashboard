@@ -329,6 +329,40 @@ export interface ProjektListItem {
 }
 
 /* ------------------------------------------------------------------ */
+/* Admin: register a Projekt                                           */
+/* ------------------------------------------------------------------ */
+
+/** A landlord to pick when registering a Projekt. Imported Kunden may lack an email. */
+export interface KundeOption {
+  id: string;
+  name: string;
+  email: string | null;
+}
+
+/** Only what a login needs. The rest is filled in later on the Projekt page. */
+export const neuerKundeSchema = z.object({
+  vorname: required("Vorname angeben"),
+  nachname: required("Nachname angeben"),
+  email: z.string().trim().email("Gültige E-Mail-Adresse angeben"),
+  firma: z.string().trim().max(200),
+  telefon: z.string().trim().max(50),
+});
+export type NeuerKunde = z.infer<typeof neuerKundeSchema>;
+
+/** Deliberately loose (2026-11-25): every field but a name for the building is optional until the data entry is settled. */
+export const neuesProjektSchema = z
+  .object({
+    projektname: z.string().trim().max(200),
+    strasse: z.string().trim().max(200),
+    hausnummer: z.string().trim().max(20),
+    plz: z.string().trim().refine((v) => v === "" || /^\d{5}$/.test(v), "Fünfstellige PLZ angeben"),
+    ort: z.string().trim().max(200),
+    vertragsstatus: z.enum(VERTRAGSSTATUS),
+  })
+  .refine((p) => p.projektname !== "" || p.strasse !== "", { path: ["projektname"], message: "Projektname oder Straße angeben" });
+export type NeuesProjekt = z.infer<typeof neuesProjektSchema>;
+
+/* ------------------------------------------------------------------ */
 /* Invitations                                                         */
 /* ------------------------------------------------------------------ */
 

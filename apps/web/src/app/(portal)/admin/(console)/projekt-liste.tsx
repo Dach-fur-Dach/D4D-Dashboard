@@ -2,13 +2,14 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronRight, Search } from "lucide-react";
+import { ChevronRight, Plus, Search } from "lucide-react";
 import { VERTRAGSSTATUS, VERTRAGSSTATUS_LABEL, type Vertragsstatus } from "@d4d/shared";
 import { api } from "@/lib/api";
 import { useAsync } from "@/lib/hooks";
 import { cn, formatDateTime } from "@/lib/utils";
 import { KontoBadge, StatusBadge } from "@/components/status-badge";
 import { ProgressMeter } from "@/components/progress-meter";
+import { buttonVariants } from "@/components/ui/button";
 import { ErrorState, LoadingBlocks, PageHeader } from "@/components/page-state";
 
 export function ProjektListe() {
@@ -33,7 +34,15 @@ export function ProjektListe() {
 
   return (
     <>
-      <PageHeader title="Projekte" subtitle="Alle Vermieter-Projekte mit Fortschritt der Angaben und Stand der Einladung." />
+      <PageHeader
+        title="Projekte"
+        subtitle="Alle Vermieter-Projekte mit Fortschritt der Angaben und Stand der Einladung."
+        actions={
+          <Link href="/admin/projekte/neu" className={buttonVariants()}>
+            <Plus className="size-4" aria-hidden /> Neues Projekt
+          </Link>
+        }
+      />
       {loading && !data && <LoadingBlocks rows={2} />}
       {error && !data && <ErrorState message={error.message} onRetry={reload} />}
       {data && (

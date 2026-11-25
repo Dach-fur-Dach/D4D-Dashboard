@@ -4,6 +4,7 @@ import {
   type AuditEntry,
   type ChatMessage,
   type KontoStatus,
+  type KundeOption,
   type KundeProjekt,
   type Mieter,
   type Projekt,
@@ -14,7 +15,7 @@ import {
   type ZaehlerArt,
 } from "@d4d/shared";
 import { SESSION_COOKIE, type Session } from "@/lib/session";
-import { ApiError } from "./errors";
+import { ApiError, PROJEKT_IN_USE_MESSAGE } from "./errors";
 import type { Api, LoginResult } from "./index";
 import { HTTP_DEMO_ACCOUNTS } from "./http-demo-accounts";
 import * as supabaseAuth from "./supabase-auth";
@@ -154,7 +155,7 @@ async function request<T>(method: string, path: string, body?: unknown, explicit
     throw new ApiError("validation", issues?.[0]?.message ?? "Bitte prüfen Sie Ihre Eingaben.", issues);
   }
   const [code, message] = MESSAGES[res.status] ?? (["validation", "Unbekannter Fehler. Bitte versuchen Sie es erneut."] as const);
-  throw new ApiError(code, message);
+  throw new ApiError(code, message, undefined, res.status);
 }
 
 const get = <T>(path: string) => request<T>("GET", path);
@@ -262,6 +263,10 @@ function toProjekt(parts: ProjektParts): Projekt {
     bemerkung: { kundeNotiz: text(p.kundeNotiz), interneNotiz: "" },
     updatedAt: p.updatedAt,
   };
+}
+
+function toKundeOption(k: ApiKunde): KundeOption {
+  return { id: k.id, name: k.firma ?? ([k.vorname, k.nachname].filter(Boolean).join(" ") || "Ohne Namen"), email: k.email };
 }
 
 function toKundeProjekt(p: Projekt): KundeProjekt {
@@ -605,6 +610,26 @@ export const httpApi: Api = {
       // The UI types section as preise | steuer; the API logs every entity. The label is only displayed.
       return rows.map((r) => ({ ...r, section: r.entitaet as AuditEntry["section"] }));
     },
+    async create(kundeId, input) {
+      const created = await post<ApiProjekt>(`/admin/kunden/${kundeId}/projekte`, {
+        projektname: nullIfEmpty(input.projektname),
+        objektStrasse: nullIfEmpty(input.strasse),
+        objektHausnummer: nullIfEmpty(input.hausnummer),
+        objektPlz: nullIfEmpty(input.plz),
+        objektOrt: nullIfEmpty(input.ort),
+        vertragsstatus: input.vertragsstatus,
+      });
+      return { id: created.id };
+    },
+    async remove(id) {
+      try {
+        await request("DELETE", `/admin/projekte/${id}`);
+      } catch (e) {
+        // The only 409 this route answers is in_use: the Projekt still has Stromverträge.
+        if (e instanceof ApiError && e.status === 409) throw new ApiError("validation", PROJEKT_IN_USE_MESSAGE);
+        throw e;
+      }
+    },
   },
 
   /** Termine move to Calendly and the chat assistant was dropped: both are empty here. */
@@ -638,6 +663,19 @@ export const httpApi: Api = {
   },
 
   admin: {
+    async kunden() {
+      return (await get<ApiKunde[]>("/admin/kunden")).map(toKundeOption);
+    },
+    async createKunde(input) {
+      const created = await post<ApiKunde>("/admin/kunden", {
+        vorname: input.vorname,
+        nachname: input.nachname,
+        email: input.email,
+        firma: nullIfEmpty(input.firma),
+        telefon: nullIfEmpty(input.telefon),
+      });
+      return toKundeOption(created);
+    },
     outbox: async () => [],
     async invitations() {
       throw notAvailable("Einladungen");
