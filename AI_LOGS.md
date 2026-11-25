@@ -6,6 +6,7 @@ Earlier entries from the pre-monorepo Portal repository are not carried over. Th
 
 | Date | Entry | Human | Agent | Status | Review needed |
 |---|---|---|---|---|---|
+| 2026-11-25 | [hooks-worktree-root](ai-docs/2026-11-25_1530_hooks-worktree-root.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: hook root from the session cwd; takes effect once the main checkout has it |
 | 2026-11-20 | [api-rate-limits](ai-docs/2026-11-20_1515_api-rate-limits.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: limiter runs before auth and verifies the token itself; no-op shim until routes/ drops the old calls; TRUST_PROXY hop count |
 | 2026-11-20 | [scaling-roadmap](ai-docs/2026-11-20_1512_scaling-roadmap.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: capacity estimate is arithmetic, k6 baseline placeholder (#19), Redis deferral not yet in DECISIONS, early region decision |
 | 2026-11-20 | [load-seed-k6](ai-docs/2026-11-20_1504_load-seed-k6.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: seed safety checks, BASE_URL guard, admin overview fails the 300 RPS target |
