@@ -63,6 +63,7 @@ const ROUTES: RouteSpec[] = [
   { method: "patch", path: "/admin/kunden/:kundeId", access: "admin", summary: "Change a Kunde", body: kundeAdminUpdateInput, response: schemas.kunde },
   { method: "post", path: "/admin/kunden/:kundeId/projekte", access: "admin", summary: "New building for a Kunde", body: projektCreateInput, response: schemas.projekt, status: 201 },
   { method: "get", path: "/admin/projekte", access: "admin", summary: "All buildings with Kunde and account status", paged: { item: schemas.projektSummary, page: pageOf("ProjektSummaryPage", schemas.projektSummary) } },
+  { method: "delete", path: "/admin/projekte/:projektId", access: "admin", summary: "Delete a Projekt with its Wohnungen and Zähler (409 while Stromverträge exist)", status: 204 },
   { method: "get", path: "/admin/uebersicht", access: "admin", summary: "Every Projekt with its rows, for the admin overview", response: schemas.uebersicht },
   { method: "get", path: "/admin/projekte/:projektId/audit", access: "admin", summary: "Changes to a Projekt, newest first (the newest 200 when unpaginated)", paged: { item: schemas.auditEntry, page: pageOf("AuditEntryPage", schemas.auditEntry) } },
 

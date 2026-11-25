@@ -205,6 +205,30 @@ describe("validation and changes", () => {
     assert.deepEqual((await call("POST", path, admin)).body, { error: "vertrag_laeuft_noch" });
   });
 
+  test("deleting a Projekt removes its Wohnungen and Zähler and keeps the Kunde", async () => {
+    const kundeId = (await call("GET", "/kunde", mueller)).body.id;
+    const created = (await call("POST", `/admin/kunden/${kundeId}/projekte`, admin, { projektname: "Wird gelöscht" })).body;
+    const wohnung = (await call("POST", `/projekte/${created.id}/wohnungen`, admin, { bezeichnung: "WE 1" })).body;
+    await call("POST", `/projekte/${created.id}/zaehler`, admin, { art: "unterzaehler", wohnungId: wohnung.id });
+
+    assert.equal((await call("DELETE", `/admin/projekte/${created.id}`, admin)).status, 204);
+    assert.equal((await call("GET", `/projekte/${created.id}`, admin)).status, 404);
+    assert.equal((await call("DELETE", `/admin/projekte/${created.id}`, admin)).status, 404);
+    assert.equal((await call("GET", `/admin/kunden/${kundeId}`, admin)).status, 200);
+    const left = await pool.query(
+      "select (select count(*)::int from wohnung where projekt_id = $1) + (select count(*)::int from zaehler where projekt_id = $1) as n",
+      [created.id],
+    );
+    assert.equal(left.rows[0].n, 0);
+    const audit = await pool.query("select aktion from audit_log where entitaet = 'projekt' and entitaet_id = $1 order by at", [created.id]);
+    assert.deepEqual(audit.rows.map((r) => r.aktion), ["anlegen", "loeschen"]);
+  });
+
+  test("a Projekt with Stromverträge cannot be deleted", async () => {
+    assert.deepEqual((await call("DELETE", `/admin/projekte/${muellerProjekt.id}`, admin)).body, { error: "in_use" });
+    assert.equal((await call("GET", `/projekte/${muellerProjekt.id}`, mueller)).status, 200);
+  });
+
   test("Abrechnungen are empty until the billing data arrives", async () => {
     assert.deepEqual((await call("GET", `/projekte/${muellerProjekt.id}/abrechnungen`, mueller)).body, []);
   });

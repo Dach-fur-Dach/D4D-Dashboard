@@ -1,8 +1,8 @@
 import { asc, desc, eq, sql } from "drizzle-orm";
 import type { Principal } from "../auth/principal";
 import type { Db } from "../db/client";
-import { kunde, projekt, wohnung, zaehler } from "../db/schema";
-import { notFound } from "../http/errors";
+import { kunde, projekt, stromvertrag, wohnung, zaehler } from "../db/schema";
+import { conflict, notFound } from "../http/errors";
 import { changedFields } from "../validation/fields";
 import type { ProjektCreateInput, ProjektUpdateInput } from "../validation/inputs";
 import type { PageRequest } from "../validation/pagination";
@@ -73,6 +73,25 @@ export async function createProjekt(db: Db, actor: Principal, kundeId: string, i
     const [row] = await tx.insert(projekt).values({ ...input, kundeId }).returning();
     await writeAudit(tx, actor, { entitaet: "projekt", entitaetId: row.id, projektId: row.id, aktion: "anlegen", changes: changedFields(input) });
     return row;
+  });
+}
+
+/**
+ * Wohnungen and Zähler go with the Projekt (cascade). Stromverträge never do: they are checked here, and the restrict key on
+ * stromvertrag.wohnung_id backs that up, so tenant contracts and invoices are never removed by this route.
+ */
+export function deleteProjekt(db: Db, actor: Principal, projektId: string) {
+  return db.transaction(async (tx) => {
+    const [vertrag] = await tx
+      .select({ id: stromvertrag.id })
+      .from(stromvertrag)
+      .innerJoin(wohnung, eq(wohnung.id, stromvertrag.wohnungId))
+      .where(eq(wohnung.projektId, projektId))
+      .limit(1);
+    if (vertrag) throw conflict("in_use");
+    const [row] = await tx.delete(projekt).where(eq(projekt.id, projektId)).returning({ id: projekt.id });
+    if (!row) throw notFound();
+    await writeAudit(tx, actor, { entitaet: "projekt", entitaetId: projektId, projektId, aktion: "loeschen", changes: [] });
   });
 }
 

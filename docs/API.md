@@ -77,6 +77,7 @@ Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies ta
 | GET, PATCH | `/api/admin/kunden/:kundeId` | Read, change |
 | POST | `/api/admin/kunden/:kundeId/projekte` | New building for a Kunde |
 | GET | `/api/admin/projekte` | All buildings with Kunde and account status. Paginated with `limit` / `cursor` |
+| DELETE | `/api/admin/projekte/:projektId` | Delete a building with its Wohnungen and Zähler. 409 `in_use` while any Stromvertrag exists. The Kunde stays |
 | GET | `/api/admin/uebersicht` | Every Projekt with its Kunde, Wohnungen, Zähler and Stromverträge in one response (five queries), for the admin overview |
 | GET | `/api/admin/projekte/:projektId/audit` | Changes, newest first: the last 200, or paginated with `limit` / `cursor` |
 

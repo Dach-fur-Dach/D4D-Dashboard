@@ -4,7 +4,7 @@ import type { Deps } from "../deps";
 import { notFound } from "../http/errors";
 import { listAuditForProjekt, pageAuditForProjekt } from "../services/audit";
 import { createKunde, getKunde, listKunden, updateKunde } from "../services/kunde";
-import { createProjekt, listAllProjekte, pageAllProjekte } from "../services/projekt";
+import { createProjekt, deleteProjekt, listAllProjekte, pageAllProjekte } from "../services/projekt";
 import { getAdminUebersicht } from "../services/uebersicht";
 import { uuid } from "../validation/fields";
 import { kundeCreateInput, kundeAdminUpdateInput, projektCreateInput } from "../validation/inputs";
@@ -50,6 +50,11 @@ export function adminRoutes({ db, guards, projektAccess }: Deps): Router {
   router.get("/admin/projekte", requireRole("admin"), async (req, res) => {
     const page = pageRequestOf(req.query);
     res.json(page ? await pageAllProjekte(db, page) : await listAllProjekte(db));
+  });
+
+  router.delete("/admin/projekte/:projektId", requireRole("admin"), projektAccess, async (req, res) => {
+    await deleteProjekt(db, principalOf(req), projektIdOf(req));
+    res.status(204).end();
   });
 
   router.get("/admin/uebersicht", requireRole("admin"), async (_req, res) => {
