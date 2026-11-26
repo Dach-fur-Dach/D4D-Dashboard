@@ -255,6 +255,8 @@ before(async () => {
     DATABASE_URL: isolated.url,
     SUPABASE_JWT_SECRET: "test-secret-test-secret-test-secret-1234",
     DEMO_LOGINS: "true",
+    // Every strict route runs for five personas under two prefixes from one IP; rate limits have their own test.
+    RATE_LIMIT_STRICT_MAX: "1000",
   });
   ({ db, pool } = createDb(config.DATABASE_URL));
   const app = createApp(config, db, createTokenVerifier(config));
