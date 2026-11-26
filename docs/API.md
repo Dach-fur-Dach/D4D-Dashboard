@@ -78,8 +78,9 @@ Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies ta
 | GET, POST | `/api/admin/kunden` | List with account status, create |
 | GET, PATCH | `/api/admin/kunden/:kundeId` | Read, change |
 | POST | `/api/admin/kunden/:kundeId/projekte` | New building for a Kunde |
-| GET | `/api/admin/projekte` | All buildings with Kunde and account status. Paginated with `limit` / `cursor` |
-| GET | `/api/admin/uebersicht` | Every Projekt with its Kunde, Wohnungen, Zähler and Stromverträge in one response (five queries), for the admin overview |
+| GET | `/api/admin/projekte` | All buildings with Kunde, account status and the Abrechnungsbereitschaft badge (`bereitschaft`). Paginated with `limit` / `cursor` |
+| GET | `/api/admin/uebersicht` | Every Projekt with its Kunde, Wohnungen, Zähler and Stromverträge in one response (six queries), for the admin overview. Each Projekt carries the `bereitschaft` badge |
+| GET | `/api/admin/projekte/:projektId/abrechnungsbereitschaft` | Billing readiness checklist computed from existing rows: each check with `key`, `label`, `status` (`ok`, `offen` for a failed blocker, `warnung`), `detail` and the admin `section` to fix it in, plus `status` (`bereit` or `offen`), `offeneBlocker` and `warnungen` |
 | GET | `/api/admin/projekte/:projektId/audit` | Changes, newest first: the last 200, or paginated with `limit` / `cursor` |
 
 ### Public

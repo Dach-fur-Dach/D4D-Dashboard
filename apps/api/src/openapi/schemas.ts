@@ -9,6 +9,14 @@ const timestamp = z.string().datetime({ offset: true });
 const journeyStep = z.number().int().min(1).max(6).nullable().openapi({ description: "Journey step 1 to 6 on the Dashboard; null while D4D has not set it" });
 
 /** Database rows the API returns as they are. Their columns are documented in docs/DATABASE.md, not repeated here. */
+const bereitschaftSummary = z
+  .object({
+    status: z.enum(["bereit", "offen"]),
+    offeneBlocker: z.number().int().nonnegative(),
+    warnungen: z.number().int().nonnegative(),
+  })
+  .openapi("BereitschaftSummary", { description: "Abrechnungsbereitschaft badge: bereit once no blocker check is open" });
+
 const row = (name: string, table: string, extra: z.ZodRawShape = {}) =>
   z.object({ id, ...extra }).passthrough().openapi(name, { description: `A row of \`${table}\`, columns as in docs/DATABASE.md` });
 
@@ -23,7 +31,7 @@ export const schemas = {
   kunde: row("Kunde", "kunde"),
   kundeListItem: row("KundeListItem", "kunde", { konto: z.enum(["aktiv", "keine_einladung"]) }),
   projekt: row("Projekt", "projekt"),
-  projektSummary: row("ProjektSummary", "projekt", { wohnungCount: z.number().int(), zaehlerCount: z.number().int() }),
+  projektSummary: row("ProjektSummary", "projekt", { wohnungCount: z.number().int(), zaehlerCount: z.number().int(), bereitschaft: bereitschaftSummary }),
   kundeProjekt: z
     .object({ id, schritt: journeyStep, schrittLabel: z.string().nullable(), portalFreigeschaltet: z.boolean() })
     .passthrough()
@@ -38,13 +46,27 @@ export const schemas = {
   abrechnung: row("Abrechnung", "abrechnung"),
   uebersicht: z
     .object({
-      projekte: z.array(z.object({ id }).passthrough()),
+      projekte: z.array(z.object({ id, bereitschaft: bereitschaftSummary }).passthrough()),
       kunden: z.array(z.object({ id }).passthrough()),
       wohnungen: z.array(z.object({ id }).passthrough()),
       zaehler: z.array(z.object({ id }).passthrough()),
       stromvertraege: z.array(z.object({ id }).passthrough()),
     })
     .openapi("Uebersicht"),
+  abrechnungsbereitschaft: bereitschaftSummary
+    .extend({
+      projektId: id,
+      checks: z.array(
+        z.object({
+          key: z.string(),
+          label: z.string(),
+          status: z.enum(["ok", "offen", "warnung"]).openapi({ description: "offen: a failed blocker; warnung: a failed check that does not block" }),
+          detail: z.string(),
+          section: z.string().nullable().openapi({ description: "Admin detail page section to fix it in, or null" }),
+        }),
+      ),
+    })
+    .openapi("Abrechnungsbereitschaft"),
   auditEntry: z
     .object({
       id,

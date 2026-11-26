@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { after, before, describe, test } from "node:test";
+import { abrechnungsbereitschaftSchema, bereitschaftSummarySchema } from "@d4d/shared";
 import { SignJWT } from "jose";
 import { createApp } from "../src/app";
 import { createTokenVerifier, signLocalToken } from "../src/auth/token";
@@ -130,6 +131,37 @@ describe("admin access", () => {
     assert.ok(res.body.projekte.every((p: { kundeName: unknown; konto: unknown }) => p.kundeName !== undefined && p.konto !== undefined));
     assert.ok(res.body.kunden.every((k: object) => !("userId" in k)));
     assert.ok(res.body.stromvertraege.length > 0);
+  });
+});
+
+describe("Abrechnungsbereitschaft", () => {
+  const path = () => `/admin/projekte/${muellerProjekt.id}/abrechnungsbereitschaft`;
+
+  test("is admin only: a kunde gets 403, even for their own Projekt", async () => {
+    assert.equal((await call("GET", path(), mueller)).status, 403);
+  });
+
+  test("an admin gets the checklist of a seeded Projekt", async () => {
+    const res = await call("GET", path(), admin);
+    assert.equal(res.status, 200);
+    const result = abrechnungsbereitschaftSchema.parse(res.body);
+    assert.equal(result.projektId, muellerProjekt.id);
+    assert.equal(result.checks.length, 12);
+    // Lindenweg 3 has no Summenzähler and its contracts have no Rechnungsadresse in the seed.
+    const statusOf = (key: string) => result.checks.find((c) => c.key === key)?.status;
+    assert.deepEqual([statusOf("vertragsstatus"), statusOf("summenzaehler"), statusOf("wohnungVertrag")], ["ok", "offen", "offen"]);
+    assert.equal(result.status, "offen");
+    assert.equal(result.offeneBlocker, result.checks.filter((c) => c.status === "offen").length);
+  });
+
+  test("the admin lists carry the same badge as the checklist", async () => {
+    const detail = abrechnungsbereitschaftSchema.parse((await call("GET", path(), admin)).body);
+    const badge = { status: detail.status, offeneBlocker: detail.offeneBlocker, warnungen: detail.warnungen };
+    const list = (await call("GET", "/admin/projekte", admin)).body as { id: string; bereitschaft: unknown }[];
+    const overview = (await call("GET", "/admin/uebersicht", admin)).body.projekte as { id: string; bereitschaft: unknown }[];
+    assert.deepEqual(list.find((p) => p.id === muellerProjekt.id)?.bereitschaft, badge);
+    assert.deepEqual(overview.find((p) => p.id === muellerProjekt.id)?.bereitschaft, badge);
+    assert.ok(list.every((p) => bereitschaftSummarySchema.safeParse(p.bereitschaft).success));
   });
 });
 

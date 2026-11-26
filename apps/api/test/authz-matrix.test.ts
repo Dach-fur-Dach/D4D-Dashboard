@@ -180,6 +180,11 @@ const ROUTES: RouteCase[] = [
   { route: "GET /api/admin/projekte", expected: adminOnly(200), call: async () => ({ path: "/api/admin/projekte" }) },
   { route: "GET /api/admin/uebersicht", expected: adminOnly(200), call: async () => ({ path: "/api/admin/uebersicht" }) },
   {
+    route: "GET /api/admin/projekte/:projektId/abrechnungsbereitschaft",
+    expected: adminOnly(200),
+    call: async () => ({ path: `/api/admin/projekte/${ids.projektA}/abrechnungsbereitschaft` }),
+  },
+  {
     route: "GET /api/admin/projekte/:projektId/audit",
     expected: adminOnly(200),
     call: async () => ({ path: `/api/admin/projekte/${ids.projektA}/audit` }),

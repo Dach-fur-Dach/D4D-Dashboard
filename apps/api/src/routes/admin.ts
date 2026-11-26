@@ -2,6 +2,7 @@ import { Router } from "express";
 import { principalOf, projektIdOf } from "../auth/principal";
 import type { Deps } from "../deps";
 import { notFound } from "../http/errors";
+import { getAbrechnungsbereitschaft, withBereitschaft } from "../services/abrechnungsbereitschaft";
 import { listAuditForProjekt, pageAuditForProjekt } from "../services/audit";
 import { createKunde, getKunde, listKunden, updateKunde } from "../services/kunde";
 import { createProjekt, listAllProjekte, pageAllProjekte } from "../services/projekt";
@@ -49,7 +50,12 @@ export function adminRoutes({ db, guards, projektAccess }: Deps): Router {
 
   router.get("/admin/projekte", requireRole("admin"), async (req, res) => {
     const page = pageRequestOf(req.query);
-    res.json(page ? await pageAllProjekte(db, page) : await listAllProjekte(db));
+    if (!page) {
+      res.json(await withBereitschaft(db, await listAllProjekte(db)));
+      return;
+    }
+    const { items, nextCursor } = await pageAllProjekte(db, page);
+    res.json({ items: await withBereitschaft(db, items), nextCursor });
   });
 
   router.get("/admin/uebersicht", requireRole("admin"), async (_req, res) => {
@@ -59,6 +65,12 @@ export function adminRoutes({ db, guards, projektAccess }: Deps): Router {
   router.get("/admin/projekte/:projektId/audit", requireRole("admin"), projektAccess, async (req, res) => {
     const page = pageRequestOf(req.query);
     res.json(page ? await pageAuditForProjekt(db, projektIdOf(req), page) : await listAuditForProjekt(db, projektIdOf(req)));
+  });
+
+  router.get("/admin/projekte/:projektId/abrechnungsbereitschaft", requireRole("admin"), projektAccess, async (req, res) => {
+    const result = await getAbrechnungsbereitschaft(db, projektIdOf(req));
+    if (!result) throw notFound();
+    res.json(result);
   });
 
   return router;
