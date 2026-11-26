@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { Lock } from "lucide-react";
-import { isPortalUnlocked, type KundeProjekt } from "@d4d/shared";
+import type { KundeProjekt } from "@d4d/shared";
 import { api } from "@/lib/api";
 import { useAsync } from "@/lib/hooks";
 import { useActiveProjekt } from "@/components/active-projekt";
 import { buttonVariants } from "@/components/ui/button";
 import { ErrorState, LoadingBlocks, PageHeader } from "@/components/page-state";
 
-export const objektLine = (p: KundeProjekt) => {
+export const objektLine = (p: Pick<KundeProjekt, "basisdaten">) => {
   const a = p.basisdaten.objektadresse;
   return `${a.strasse} ${a.hausnummer}, ${a.plz} ${a.ort}`.trim();
 };
@@ -23,7 +23,7 @@ export function ProjektPage({ title, children }: { title: string; children: (pro
       <PageHeader title={title} subtitle={data ? objektLine(data) : undefined} />
       {loading && !data && <LoadingBlocks rows={2} />}
       {error && !data && <ErrorState message={error.message} onRetry={reload} />}
-      {data && !isPortalUnlocked(data.vertragsstatus) && (
+      {data && !data.portalFreigeschaltet && (
         <div className="glass-inner flex flex-col items-start gap-3 rounded-lg p-6">
           <Lock className="size-6" aria-hidden />
           <h2 className="text-[20px] font-bold leading-7">Dieser Bereich wird freigeschaltet</h2>
@@ -35,7 +35,7 @@ export function ProjektPage({ title, children }: { title: string; children: (pro
           </Link>
         </div>
       )}
-      {data && isPortalUnlocked(data.vertragsstatus) && children(data)}
+      {data?.portalFreigeschaltet && children(data)}
     </>
   );
 }

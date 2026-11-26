@@ -29,10 +29,8 @@ export function LoginView() {
   const accounts = httpMode ? HTTP_DEMO_ACCOUNTS : DEMO_ACCOUNTS;
 
   function go(path: string) {
-    const next = params.get("next");
-    // Only paths on this site: "//host" and "/\\host" would leave it.
-    const sameSite = next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\");
-    router.replace(sameSite && path !== "/admin/2fa" ? next : path);
+    const next = sameSitePath(params.get("next"));
+    router.replace(next && path !== "/admin/2fa" ? next : path);
     router.refresh();
   }
 
@@ -198,4 +196,16 @@ export function LoginView() {
       </div>
     </main>
   );
+}
+
+/**
+ * Only a path on this site. The URL parser drops tabs and newlines, reads "\\" as "/" and resolves dot segments, so
+ * "/\t/host", "/\\host" and "/.//host" are all checked as the browser will read them. A resolved path that still
+ * starts with "//" would be protocol-relative when handed to the router, so it is refused too.
+ */
+function sameSitePath(next: string | null): string | null {
+  if (!next?.startsWith("/")) return null;
+  const url = new URL(next, window.location.origin);
+  if (url.origin !== window.location.origin || url.pathname.startsWith("//")) return null;
+  return `${url.pathname}${url.search}${url.hash}`;
 }

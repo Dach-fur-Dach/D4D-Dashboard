@@ -3,7 +3,7 @@ import { principalOf, projektIdOf } from "../auth/principal";
 import type { Deps } from "../deps";
 import { notFound } from "../http/errors";
 import { listAbrechnungen } from "../services/abrechnung";
-import { getProjekt, updateProjekt } from "../services/projekt";
+import { getProjekt, toKundeProjekt, updateProjekt } from "../services/projekt";
 import { anonymiseStromvertrag, createStromvertrag, listStromvertraege, updateStromvertrag } from "../services/stromvertrag";
 import { createWohnung, deleteWohnung, listWohnungen, updateWohnung } from "../services/wohnung";
 import { createZaehler, deleteZaehler, listZaehler, updateZaehler } from "../services/zaehler";
@@ -14,8 +14,10 @@ import {
   stromvertragCreateInput,
   stromvertragUpdateInput,
   wohnungInput,
-  zaehlerCreateInput,
-  zaehlerUpdateInput,
+  zaehlerAdminCreateInput,
+  zaehlerAdminUpdateInput,
+  zaehlerKundeCreateInput,
+  zaehlerKundeUpdateInput,
 } from "../validation/inputs";
 
 /** A child id that is not a uuid cannot exist, so it gets the same 404 as one from another Projekt. */
@@ -35,13 +37,17 @@ export function projektRoutes({ db, guards, projektAccess }: Deps): Router {
   const P = "/projekte/:projektId";
 
   router.get(P, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
-    res.json(await getProjekt(db, projektIdOf(req)));
+    const row = await getProjekt(db, projektIdOf(req));
+    res.json(principalOf(req).role === "admin" ? row : toKundeProjekt(row));
   });
 
   router.patch(P, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
     const p = principalOf(req);
-    const input = p.role === "admin" ? projektAdminUpdateInput.parse(req.body) : projektKundeUpdateInput.parse(req.body);
-    res.json(await updateProjekt(db, p, projektIdOf(req), input));
+    if (p.role === "admin") {
+      res.json(await updateProjekt(db, p, projektIdOf(req), projektAdminUpdateInput.parse(req.body)));
+      return;
+    }
+    res.json(toKundeProjekt(await updateProjekt(db, p, projektIdOf(req), projektKundeUpdateInput.parse(req.body))));
   });
 
   /* ---------- Wohnungen ---------- */
@@ -71,12 +77,16 @@ export function projektRoutes({ db, guards, projektAccess }: Deps): Router {
   });
 
   router.post(`${P}/zaehler`, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
-    res.status(201).json(await createZaehler(db, principalOf(req), projektIdOf(req), zaehlerCreateInput.parse(req.body)));
+    const p = principalOf(req);
+    const input = p.role === "admin" ? zaehlerAdminCreateInput.parse(req.body) : zaehlerKundeCreateInput.parse(req.body);
+    res.status(201).json(await createZaehler(db, p, projektIdOf(req), input));
   });
 
   router.patch(`${P}/zaehler/:zaehlerId`, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
     const id = childId(req.params.zaehlerId);
-    res.json(await updateZaehler(db, principalOf(req), projektIdOf(req), id, zaehlerUpdateInput.parse(req.body)));
+    const p = principalOf(req);
+    const input = p.role === "admin" ? zaehlerAdminUpdateInput.parse(req.body) : zaehlerKundeUpdateInput.parse(req.body);
+    res.json(await updateZaehler(db, p, projektIdOf(req), id, input));
   });
 
   router.delete(`${P}/zaehler/:zaehlerId`, requireRole("kunde", "admin"), projektAccess, async (req, res) => {

@@ -1,4 +1,5 @@
 import {
+  isPortalUnlocked,
   invitationInputSchema,
   projektProgress,
   registrationSchema,
@@ -19,7 +20,7 @@ import {
   type Vertragsstatus,
 } from "@d4d/shared";
 import { uid } from "@/lib/utils";
-import { SESSION_COOKIE, parseSession, type Session } from "@/lib/session";
+import { cookieAttributes, SESSION_COOKIE, parseSession, type Session } from "@/lib/session";
 import { ApiError } from "@/lib/api/errors";
 import type { Api, LoginResult } from "@/lib/api";
 import { loadDb, resetDb, saveDb } from "./store";
@@ -37,8 +38,8 @@ function readSession(): Session | null {
 
 function writeSession(s: Session | null) {
   document.cookie = s
-    ? `${SESSION_COOKIE}=${encodeURIComponent(JSON.stringify(s))}; path=/; SameSite=Lax`
-    : `${SESSION_COOKIE}=; path=/; max-age=0; SameSite=Lax`;
+    ? `${SESSION_COOKIE}=${encodeURIComponent(JSON.stringify(s))}${cookieAttributes()}`
+    : `${SESSION_COOKIE}=${cookieAttributes(0)}`;
 }
 
 function need(): Session {
@@ -295,7 +296,13 @@ export const mockApi: Api = {
       const s = need();
       return loadDb()
         .projekte.filter((p) => p.ownerUserId === s.uid)
-        .map((p) => ({ id: p.id, objekt: objektLabel(p), vertragsstatus: p.vertragsstatus, progress: projektProgress(p) }));
+        .map((p) => ({
+          id: p.id,
+          objekt: objektLabel(p),
+          vertragsstatus: p.vertragsstatus,
+          portalFreigeschaltet: isPortalUnlocked(p.vertragsstatus),
+          progress: projektProgress(p),
+        }));
     },
 
     async mine(id) {

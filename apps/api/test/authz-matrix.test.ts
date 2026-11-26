@@ -381,9 +381,9 @@ describe("kunde B's own-data routes answer with kunde B's data", () => {
 });
 
 describe("existence probes through unique values", () => {
-  // Bug #15: zaehler_d4d_nummer_key and zaehler_melo_key are unique across all landlords, so a 409 confirms that
-  // another landlord uses the number. Remove the todo once the API answers both requests alike.
-  test("kunde B gets the same answer for kunde A's D4D Zählernummer as for an unused one", { todo: "bug #15" }, async () => {
+  // Bug #15: zaehler_d4d_nummer_key and zaehler_melo_key are unique across all landlords, so a 409 would confirm that
+  // another landlord uses the number. Kunden may not set either field, so both requests are refused alike.
+  test("kunde B gets the same answer for kunde A's D4D Zählernummer as for an unused one", async () => {
     const [{ nummer }] = await db
       .select({ nummer: zaehler.zaehlernummerD4d })
       .from(zaehler)

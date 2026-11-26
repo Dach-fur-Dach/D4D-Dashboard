@@ -6,6 +6,7 @@ extendZodWithOpenApi(z);
 
 const id = z.string().uuid();
 const timestamp = z.string().datetime({ offset: true });
+const journeyStep = z.number().int().min(1).max(6).nullable().openapi({ description: "Journey step 1 to 6 on the Dashboard; null while D4D has not set it" });
 
 /** Database rows the API returns as they are. Their columns are documented in docs/DATABASE.md, not repeated here. */
 const row = (name: string, table: string, extra: z.ZodRawShape = {}) =>
@@ -23,6 +24,14 @@ export const schemas = {
   kundeListItem: row("KundeListItem", "kunde", { konto: z.enum(["aktiv", "keine_einladung"]) }),
   projekt: row("Projekt", "projekt"),
   projektSummary: row("ProjektSummary", "projekt", { wohnungCount: z.number().int(), zaehlerCount: z.number().int() }),
+  kundeProjekt: z
+    .object({ id, schritt: journeyStep, schrittLabel: z.string().nullable(), portalFreigeschaltet: z.boolean() })
+    .passthrough()
+    .openapi("KundeProjekt", { description: "What a kunde receives: an allowlist of `projekt` columns, no Vertragsstatus, gateway or contract fields" }),
+  kundeProjektSummary: z
+    .object({ id, schritt: journeyStep, schrittLabel: z.string().nullable(), portalFreigeschaltet: z.boolean(), wohnungCount: z.number().int(), zaehlerCount: z.number().int() })
+    .passthrough()
+    .openapi("KundeProjektSummary", { description: "A kunde's building in the list, without the Vertragsstatus" }),
   wohnung: row("Wohnung", "wohnung"),
   zaehler: row("Zaehler", "zaehler"),
   stromvertrag: row("Stromvertrag", "stromvertrag"),

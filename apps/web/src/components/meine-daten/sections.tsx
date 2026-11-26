@@ -134,7 +134,7 @@ const newMieter = () => ({
   zaehler: { zaehlertyp: "", nummerAlt: "", nummerNeu: "", einbaudatum: "" },
 });
 
-export function MieterSectionForm({ projekt, onSave, onCancel }: Props) {
+export function MieterSectionForm({ projekt, role, onSave, onCancel }: Props) {
   const toast = useToast();
   const save = useSaver("mieter", "Mieter & Zähler", onSave);
   const form = useSectionForm<MieterSection>({ mieter: projekt.mieter }, mieterSectionSchema, save);
@@ -182,7 +182,12 @@ export function MieterSectionForm({ projekt, onSave, onCancel }: Props) {
               <div className="grid gap-3 sm:grid-cols-4">
                 <TextField label="Zählertyp" {...form.field(["mieter", i, "zaehler", "zaehlertyp"])} />
                 <TextField label="Zählernummer alt" {...form.field(["mieter", i, "zaehler", "nummerAlt"])} />
-                <TextField label="Zählernummer neu" {...form.field(["mieter", i, "zaehler", "nummerNeu"])} />
+                <TextField
+                  label="Zählernummer neu"
+                  readOnly={role !== "admin"}
+                  hint={role !== "admin" ? "Vergibt Dach für Dach." : undefined}
+                  {...form.field(["mieter", i, "zaehler", "nummerNeu"])}
+                />
                 <TextField label="Einbaudatum" type="date" {...form.field(["mieter", i, "zaehler", "einbaudatum"])} />
               </div>
             </div>

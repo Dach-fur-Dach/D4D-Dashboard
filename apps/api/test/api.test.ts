@@ -8,6 +8,8 @@ import { createTokenVerifier, signLocalToken } from "../src/auth/token";
 import { loadConfig } from "../src/config";
 import { createDb } from "../src/db/client";
 import { DEMO_PERSONAS } from "../src/db/demo-personas";
+import { vertragsstatus } from "../src/db/schema";
+import { journeyOf } from "../src/services/projekt";
 
 const config = loadConfig({
   NODE_ENV: "test",
@@ -207,6 +209,63 @@ describe("validation and changes", () => {
 
   test("Abrechnungen are empty until the billing data arrives", async () => {
     assert.deepEqual((await call("GET", `/projekte/${muellerProjekt.id}/abrechnungen`, mueller)).body, []);
+  });
+});
+
+describe("kunde view of a Projekt", () => {
+  const ADMIN_ONLY = ["vertragsstatus", "strompreismodell", "serviceModell", "unterschriftAuftrag", "messstellenbetreiber", "gatewayTyp", "gatewaySeriennummer"];
+  const assertNoAdminFields = (row: Json) => {
+    for (const key of ADMIN_ONLY) assert.ok(!(key in row), `kunde received ${key}`);
+  };
+
+  test("the Projekt list carries the journey step and the unlock flag, not the Vertragsstatus", async () => {
+    const list = (await call("GET", "/projekte", berger)).body as Json[];
+    assert.equal(list.length, 2);
+    list.forEach(assertNoAdminFields);
+    const bySchritt = list.map((p) => [p.schritt, p.portalFreigeschaltet]).sort();
+    assert.deepEqual(bySchritt, [[4, false], [5, true]]);
+  });
+
+  test("GET and PATCH of one Projekt return the kunde view to a kunde", async () => {
+    const got = await call("GET", `/projekte/${muellerProjekt.id}`, mueller);
+    assertNoAdminFields(got.body);
+    assert.deepEqual([got.body.schritt, got.body.schrittLabel, got.body.portalFreigeschaltet], [5, "Kundenportal", true]);
+    const patched = await call("PATCH", `/projekte/${muellerProjekt.id}`, mueller, { kundeNotiz: "Bitte vorher klingeln" });
+    assert.equal(patched.status, 200);
+    assertNoAdminFields(patched.body);
+    assert.equal(patched.body.kundeNotiz, "Bitte vorher klingeln");
+  });
+
+  test("every Vertragsstatus maps to one kunde step, and only Kundenportal and later unlock", () => {
+    const steps = vertragsstatus.enumValues.map((status) => journeyOf(status));
+    assert.deepEqual(steps.map((s) => s.schritt), [1, 2, 3, 4, 5, 6]);
+    assert.deepEqual(steps.map((s) => s.portalFreigeschaltet), [false, false, false, false, true, true]);
+    assert.deepEqual(steps.map((s) => s.schrittLabel), ["Beauftragung", "Kickoff Call", "Mieterstromverträge", "Installation", "Kundenportal", "Jahresabrechnung"]);
+    assert.deepEqual(journeyOf(null), { schritt: null, schrittLabel: null, portalFreigeschaltet: false });
+  });
+
+  test("an admin still gets the full row", async () => {
+    const got = (await call("GET", `/projekte/${muellerProjekt.id}`, admin)).body as Json;
+    assert.equal(got.vertragsstatus, "kundenportal");
+    assert.equal(got.gatewayTyp, "PPC SMGw");
+  });
+});
+
+describe("Zähler numbers that are unique across landlords", () => {
+  const zaehlerPath = () => `/projekte/${muellerProjekt.id}/zaehler`;
+
+  test("a landlord cannot set the D4D Zählernummer or the MeLo", async () => {
+    for (const body of [{ zaehlernummerD4d: "1D4D9990001" }, { melo: "DE0000000000000000000000000000001" }]) {
+      assert.equal((await call("POST", zaehlerPath(), mueller, { art: "allgemeinstrom", ...body })).status, 400);
+      const [own] = (await call("GET", zaehlerPath(), mueller)).body as Json[];
+      assert.equal((await call("PATCH", `${zaehlerPath()}/${own.id}`, mueller, body)).status, 400);
+    }
+  });
+
+  test("a landlord can still set the old Zählernummer, and an admin both", async () => {
+    assert.equal((await call("POST", zaehlerPath(), mueller, { art: "allgemeinstrom", zaehlernummerAlt: "1EMH9990001" })).status, 201);
+    const res = await call("POST", zaehlerPath(), admin, { art: "allgemeinstrom", zaehlernummerD4d: "1D4D9990002", melo: "DE0000000000000000000000000000002" });
+    assert.equal(res.status, 201);
   });
 });
 
