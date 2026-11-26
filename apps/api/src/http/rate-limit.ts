@@ -87,10 +87,10 @@ const SWEEP_THROTTLE_MS = 1000;
 export type Policy = "strict" | "docs" | "api";
 
 /**
- * Account linking probes for emails, the demo login mints tokens, the sign-in record writes rows and an invitation
- * sends an email: all get the strict policy.
+ * Account linking probes for emails, the demo login mints tokens, the sign-in record writes rows, a password change
+ * tries a password and an invitation sends an email: all get the strict policy.
  */
-const STRICT_ROUTES = new Set(["POST /konto/verknuepfen", "POST /konto/anmeldung", "POST /demo/login"]);
+const STRICT_ROUTES = new Set(["POST /konto/verknuepfen", "POST /konto/anmeldung", "POST /konto/passwort", "POST /demo/login"]);
 const STRICT_PATTERNS = [/^POST \/admin\/kunden\/[^/]+\/einladen$/];
 const DOCS_ROUTES = new Set(["GET /openapi.json", "GET /docs"]);
 

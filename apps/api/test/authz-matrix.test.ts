@@ -92,6 +92,12 @@ const ROUTES: RouteCase[] = [
     call: async () => ({ path: "/api/konto/anmeldung" }),
   },
   {
+    route: "POST /api/konto/passwort",
+    // The matrix config has no Supabase service role key, so every allowed caller gets the not-configured answer.
+    expected: { anonym: 401, kundeA: 503, kundeB: 503, adminAal1: "mfa_required", adminAal2: 503 },
+    call: async () => ({ path: "/api/konto/passwort", body: { aktuellesPasswort: "altes-passwort-1", neuesPasswort: "neues-passwort-2" } }),
+  },
+  {
     route: "GET /api/me",
     expected: { anonym: 401, kundeA: 200, kundeB: 200, adminAal1: "mfa_required", adminAal2: 200 },
     call: async () => ({ path: "/api/me" }),

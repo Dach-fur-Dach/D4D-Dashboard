@@ -1,3 +1,4 @@
+import { MIN_PASSWORD_LENGTH } from "@d4d/shared";
 import { z } from "zod";
 import { messstellenbetreiberArt, serviceModell, strompreismodell, userRole, vertragsstatus, zaehlerArt, zaehlerBauart } from "../db/schema";
 import { email, euro, eurPerKwh, isoDate, nonEmpty, optionalText, plz, requiredText, uuid } from "./fields";
@@ -23,6 +24,23 @@ export const kundeAdminUpdateInput = nonEmpty(kundeShape.partial());
 export const kundeSelfUpdateInput = nonEmpty(kundeShape.omit({ email: true }).partial());
 /** The invitation goes to the Kunde's stored email; the body carries nothing, so an admin cannot redirect it. */
 export const einladungInput = z.object({}).strict();
+
+/* ---------- konto ---------- */
+
+/** Supabase hashes passwords with bcrypt, which reads at most 72 bytes. */
+const MAX_PASSWORD_LENGTH = 72;
+
+export const passwortAenderungInput = z
+  .object({
+    aktuellesPasswort: z.string().min(1).max(MAX_PASSWORD_LENGTH),
+    neuesPasswort: z.string().min(MIN_PASSWORD_LENGTH, `Mindestens ${MIN_PASSWORD_LENGTH} Zeichen`).max(MAX_PASSWORD_LENGTH),
+  })
+  .strict()
+  .refine((v) => v.neuesPasswort !== v.aktuellesPasswort, {
+    path: ["neuesPasswort"],
+    message: "Das neue Passwort muss sich vom bisherigen unterscheiden.",
+  });
+export type PasswortAenderungInput = z.infer<typeof passwortAenderungInput>;
 export type KundeCreateInput = z.infer<typeof kundeCreateInput>;
 export type KundeUpdateInput = z.infer<typeof kundeAdminUpdateInput>;
 

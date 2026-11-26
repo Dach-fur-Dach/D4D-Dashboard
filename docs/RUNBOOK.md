@@ -310,7 +310,7 @@ Tick O1, O2 and O9 in `docs/THREAT-MODEL.md` Section 5 in a docs PR with the dat
 
 ## 7. Einladung und Passwort (Supabase) **[console]**
 
-How a landlord gets a login, and how anyone resets or changes a password. The code: `POST /api/admin/kunden/:kundeId/einladen` (`apps/api/src/services/einladung.ts`) calls the Supabase Auth admin API; the web pages `/passwort-setzen`, `/passwort-vergessen` and `/konto` use supabase-js. Nothing here works until 7.1 to 7.3 are done.
+How a landlord gets a login, and how anyone resets or changes a password. The code: `POST /api/admin/kunden/:kundeId/einladen` (`apps/api/src/services/einladung.ts`) calls the Supabase Auth admin API; the web pages `/passwort-setzen` and `/passwort-vergessen` use supabase-js; `/konto` calls `POST /api/konto/passwort` (`apps/api/src/services/passwort.ts`), which checks the current password on the server and sets the new one through the same admin API. Nothing here works until 7.1 to 7.3 are done.
 
 ### 7.1 API settings on Render
 
@@ -322,7 +322,7 @@ Render, API service, **Environment** (mark the key as secret):
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase, Project Settings > API Keys, the secret (service role) key. Server only: never in Vercel, never with a `NEXT_PUBLIC_` prefix, never in chat or issues |
 | `WEB_URL` | The web app's URL, e.g. the Vercel production URL, without a trailing slash |
 
-Without all three the invite button answers "Einladungen sind auf diesem Server noch nicht eingerichtet" (API: `503 einladung_nicht_konfiguriert`). The key bypasses every Supabase restriction, so rotate it like the other API keys (Section 4.2) and update Render the same day.
+Without all three the invite button answers "Einladungen sind auf diesem Server noch nicht eingerichtet" (API: `503 einladung_nicht_konfiguriert`). Without `SUPABASE_URL` and the key, `/konto` cannot change a password (API: `503 passwort_nicht_konfiguriert`). The key bypasses every Supabase restriction, so rotate it like the other API keys (Section 4.2) and update Render the same day.
 
 ### 7.2 Auth URL configuration
 
@@ -333,7 +333,8 @@ Supabase, Authentication > URL Configuration:
    - `<web URL>/passwort-setzen`
    - `http://localhost:3000/passwort-setzen`
 3. Authentication > Sign In / Providers > Email: keep "Confirm email" on and sign-ups off (Section 6.2). Set the minimum password length to 10, the same rule the web pages show.
-4. Leave "Secure password change" (reauthentication) off. With it on, `/konto` cannot change the password and tells the user to use "Passwort vergessen?" instead.
+4. Turn **on** "Secure password change". `/konto` no longer calls supabase-js `updateUser`, so the setting does not affect it, and it stops a stolen session token from setting a new password directly unless the session signed in recently. Check right after: open a fresh reset link from `/passwort-vergessen` and set a password on `/passwort-setzen`. If Supabase refuses there ("Bitte melden Sie sich ab und setzen Sie Ihr Passwort über „Passwort vergessen?“ neu."), turn the setting off again and note it in `docs/THREAT-MODEL.md`.
+5. Authentication > Emails, security notifications (where the project offers them): turn on the "Password changed" notification, so a person learns about a change they did not make. Every change through `/konto` is also in the audit log (`Anmeldung geändert`, field `passwort`).
 
 ### 7.3 Email templates (German, formal)
 

@@ -151,6 +151,8 @@ const CODE_MESSAGES: Record<string, string> = {
   mail_limit: "Der E-Mail-Versand ist gerade ausgelastet. Bitte versuchen Sie es in einigen Minuten erneut.",
   einladung_nicht_konfiguriert: "Einladungen sind auf diesem Server noch nicht eingerichtet. Bitte wenden Sie sich an die Technik.",
   einladung_fehlgeschlagen: "Die Einladung konnte nicht versendet werden. Bitte versuchen Sie es erneut.",
+  passwort_nicht_konfiguriert: "Das Ändern des Passworts ist auf diesem Server noch nicht eingerichtet. Bitte wenden Sie sich an Dach für Dach.",
+  passwort_fehlgeschlagen: "Das Passwort konnte nicht geändert werden. Bitte versuchen Sie es erneut.",
 };
 
 async function currentToken(): Promise<string | undefined> {
@@ -484,6 +486,12 @@ function displayName(me: ApiMe): string {
   return me.kunde.firma ?? (person || me.email || "Vermieter");
 }
 
+/** The API names the field aktuellesPasswort; the Konto form shows that message under its "current" field. */
+function withCurrentPasswordPath(err: unknown): unknown {
+  if (!(err instanceof ApiError) || err.issues?.[0]?.path[0] !== "aktuellesPasswort") return err;
+  return new ApiError(err.code, err.message, [{ path: ["current"], message: err.message }]);
+}
+
 const notAvailable = (what: string) => new ApiError("forbidden", `${what} ist noch nicht verfügbar.`);
 
 function storeSession(me: ApiMe, fallbackEmail: string): SessionUser {
@@ -674,11 +682,11 @@ export const httpApi: Api = {
     },
     async changePassword(currentPassword, newPassword) {
       requireSupabase("Das Ändern des Passworts");
-      const { email } = await supabaseAuth.currentUser();
-      if (!(await supabaseAuth.isCurrentPassword(email, currentPassword))) {
-        throw new ApiError("validation", "Das aktuelle Passwort ist falsch.", [{ path: ["current"], message: "Das aktuelle Passwort ist falsch." }]);
+      try {
+        await post("/konto/passwort", { aktuellesPasswort: currentPassword, neuesPasswort: newPassword });
+      } catch (err) {
+        throw withCurrentPasswordPath(err);
       }
-      await supabaseAuth.updatePassword(newPassword);
     },
   },
 

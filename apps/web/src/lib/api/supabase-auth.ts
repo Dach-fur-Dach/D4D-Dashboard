@@ -63,21 +63,6 @@ export async function updatePassword(password: string): Promise<void> {
   if (error) throw passwordError(error);
 }
 
-/**
- * Checks a password with a separate client that stores nothing, so the signed-in session (and an admin's aal2) stays
- * as it is. The check's own session is ended right away.
- */
-export async function isCurrentPassword(email: string, password: string): Promise<boolean> {
-  if (!url || !publishableKey) throw new Error("Supabase is not configured");
-  const check = createClient(url, publishableKey, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "d4d-password-check" },
-  });
-  const { error } = await check.auth.signInWithPassword({ email, password });
-  if (error) return false;
-  await check.auth.signOut({ scope: "local" });
-  return true;
-}
-
 /** Errors are swallowed except the rate limit, so the answer never reveals whether the account exists. */
 export async function requestPasswordReset(email: string): Promise<void> {
   const { error } = await client().auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/passwort-setzen` });
