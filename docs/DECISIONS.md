@@ -18,6 +18,19 @@ Every entry here should trace back to a GitHub issue labeled `needs-decision` wh
 
 ---
 
+## Invitations, password links and password change through Supabase Auth, sign-ins in the audit log
+- **Date:** 2026-11-26
+- **Status:** Decided (approval given by P1a6 in chat on 2026-11-26; P1a6 confirms at review before `backend/dev-testing` merges into `dev`)
+- **Issue:** None (decided directly with the human)
+- **Context:** Landlords had no way to get a login (sign-ups are off, the 2026-11-17 entry dropped the invitation table) and nobody could reset or change a password. The branch `backend/dev-testing` carries this work from `backend/invite-password-flow`, `backend/change-log-signins` and `backend/abrechnung-readiness`. A security review found that it contained a migration, a service-role-key path and a middleware change without a recorded approval, and that the current-password check on `/konto` ran only in the browser.
+- **Decision:**
+  - Migration `0004_audit_sign_in` adds `anmeldung` to `audit_entitaet` and `anmelden` to `audit_aktion`. `POST /konto/anmeldung` records one sign-in per user per 30 minutes.
+  - The API holds `SUPABASE_SERVICE_ROLE_KEY` (server only, `docs/RUNBOOK.md` 7.1) and calls the Supabase Auth admin API with `fetch`, no new dependency. `POST /admin/kunden/:kundeId/einladen` sends a Supabase invitation to the Kunde's stored email; the body carries nothing.
+  - Invitation and reset emails link to `/passwort-setzen?token_hash=...&type=...`, which the web exchanges with `verifyOtp`, then sets the password with `updateUser`. `/passwort-setzen` and `/passwort-vergessen` are public in `apps/web/src/middleware.ts`; `/konto` needs a session and, for admins, MFA.
+  - Changing a known password goes through `POST /konto/passwort`. The API checks the current password with a Supabase password sign-in for the token's email, ends that session, sets the new password through the admin API and writes an audit row (`anmeldung`, `aendern`, `["passwort"]`). This replaces the browser-only check, which a stolen session token could skip by calling `updateUser` itself.
+  - "Secure password change" is turned on in Supabase (supersedes the earlier runbook advice to keep it off), with the "Password changed" notification where available.
+- **Consequences:** Every password check counts against Supabase's sign-in rate limit for the API's IP address, shared by all users. A password change does not end the user's other sessions. If "Secure password change" turns out to block `/passwort-setzen` after `verifyOtp`, it goes back off and the gap is recorded in `docs/THREAT-MODEL.md`. The session log entries for the three source branches are written by the orchestrating session, not in this entry.
+
 ## Kunden see the journey step, not the Vertragsstatus
 - **Date:** 2026-11-20
 - **Status:** Decided
