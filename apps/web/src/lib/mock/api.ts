@@ -1,6 +1,7 @@
 import {
   isPortalUnlocked,
   invitationInputSchema,
+  MIN_PASSWORD_LENGTH,
   projektProgress,
   registrationSchema,
   sectionSchemaFor,
@@ -12,6 +13,7 @@ import {
   type Invitation,
   type InvitationPreview,
   type KontoStatus,
+  type PasswordLinkType,
   type Termin,
   type Projekt,
   type ProjektSummary,
@@ -140,8 +142,55 @@ function issueInvitation(db: MockDb, p: Projekt, email: string): Invitation {
     to: email,
     subject: "Ihr Zugang zum Dach für Dach Kundenportal",
     projektId: p.id,
+    link: passwordLink(invitation.token, "invite"),
   });
   return invitation;
+}
+
+const passwordLink = (token: string, type: PasswordLinkType) => `/passwort-setzen?token_hash=${token}&type=${type}`;
+
+/** Supabase lets a reset link live for one hour by default; the mock does the same. */
+const RESET_LIFETIME_MS = 60 * 60 * 1000;
+const INVALID_LINK = "Dieser Link ist ungültig oder abgelaufen. Bitte fordern Sie einen neuen Link an.";
+
+function issueReset(db: MockDb, u: MockUser): string {
+  const token = crypto.randomUUID();
+  const at = new Date().toISOString();
+  db.resets = [...db.resets.filter((r) => r.userId !== u.id), { token, userId: u.id, createdAt: at }];
+  const link = passwordLink(token, "recovery");
+  db.outbox.unshift({ id: uid("mail"), at, to: u.email, subject: "Passwort zurücksetzen", projektId: "", link });
+  return link;
+}
+
+function openReset(db: MockDb, token: string): MockUser {
+  const reset = db.resets.find((r) => r.token === token && Date.now() - Date.parse(r.createdAt) < RESET_LIFETIME_MS);
+  const u = reset && db.users.find((x) => x.id === reset.userId);
+  if (!u) throw new ApiError("notfound", INVALID_LINK);
+  return u;
+}
+
+function checkNewPassword(password: string) {
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    throw new ApiError("validation", `Mindestens ${MIN_PASSWORD_LENGTH} Zeichen.`, [{ path: ["password"], message: `Mindestens ${MIN_PASSWORD_LENGTH} Zeichen.` }]);
+  }
+}
+
+/** The link opened on /passwort-setzen, kept until the password is set, like the session Supabase opens for it. */
+const PASSWORD_LINK = "d4d-mock-password-link";
+
+function pendingLink(): { token: string; type: PasswordLinkType } {
+  const raw = sessionStorage.getItem(PASSWORD_LINK);
+  if (!raw) throw new ApiError("unauthorized", "Bitte öffnen Sie den Link aus der E-Mail erneut.");
+  return JSON.parse(raw) as { token: string; type: PasswordLinkType };
+}
+
+function setPasswordFromReset(token: string, password: string): LoginResult {
+  const db = loadDb();
+  const u = openReset(db, token);
+  u.password = password;
+  db.resets = db.resets.filter((r) => r.token !== token);
+  saveDb(db);
+  return startSession(u);
 }
 
 function openInvitation(db: MockDb, token: string): Invitation {
@@ -287,6 +336,49 @@ export const mockApi: Api = {
     async registerWithGoogle(token) {
       await wait(400);
       return acceptInvitation(token, crypto.randomUUID());
+    },
+
+    async openPasswordLink(tokenHash, type) {
+      await wait();
+      writeSession(null);
+      const db = loadDb();
+      const email = type === "invite" ? openInvitation(db, tokenHash).email : openReset(db, tokenHash).email;
+      sessionStorage.setItem(PASSWORD_LINK, JSON.stringify({ token: tokenHash, type }));
+      return { email };
+    },
+
+    async setPassword(password) {
+      await wait(300);
+      checkNewPassword(password);
+      const { token, type } = pendingLink();
+      const result: LoginResult = type === "invite" ? { status: "ok", user: acceptInvitation(token, password) } : setPasswordFromReset(token, password);
+      sessionStorage.removeItem(PASSWORD_LINK);
+      return result;
+    },
+
+    async requestPasswordReset(email) {
+      await wait(300);
+      const db = loadDb();
+      const u = db.users.find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
+      if (!u) return {};
+      const demoLink = issueReset(db, u);
+      saveDb(db);
+      return { demoLink };
+    },
+
+    async changePassword(currentPassword, newPassword) {
+      await wait(300);
+      const s = need();
+      const db = loadDb();
+      const u = db.users.find((x) => x.id === s.uid);
+      if (!u) throw new ApiError("unauthorized", "Konto nicht gefunden.");
+      if (u.password !== currentPassword) {
+        throw new ApiError("validation", "Das aktuelle Passwort ist falsch.", [{ path: ["current"], message: "Das aktuelle Passwort ist falsch." }]);
+      }
+      checkNewPassword(newPassword);
+      if (newPassword === currentPassword) throw new ApiError("validation", "Das neue Passwort muss sich vom bisherigen unterscheiden.");
+      u.password = newPassword;
+      saveDb(db);
     },
   },
 
@@ -560,6 +652,22 @@ export const mockApi: Api = {
       const invitation = issueInvitation(db, p, parsed.data.email);
       saveDb(db);
       return invitation;
+    },
+
+    async sendInvite(projektId) {
+      await wait(300);
+      needAdmin();
+      const db = loadDb();
+      const p = db.projekte.find((x) => x.id === projektId);
+      if (!p) throw new ApiError("notfound", "Projekt nicht gefunden.");
+      if (kontoStatus(db, p) === "aktiv") {
+        throw new ApiError("validation", "Für dieses Projekt gibt es bereits ein Konto. Bitte weisen Sie den Vermieter auf „Passwort vergessen?“ hin.");
+      }
+      const email = p.basisdaten.kontakt.email;
+      if (!email) throw new ApiError("validation", "Für diesen Vermieter ist keine E-Mail-Adresse hinterlegt. Bitte ergänzen Sie sie in den Basisdaten.");
+      issueInvitation(db, p, email);
+      saveDb(db);
+      return { email };
     },
   },
 

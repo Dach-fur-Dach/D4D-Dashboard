@@ -10,7 +10,7 @@ import { formatDateTime } from "@/lib/utils";
 import { ErrorState, LoadingBlocks } from "@/components/page-state";
 import { KontoBadge } from "@/components/status-badge";
 import { ProgressMeter } from "@/components/progress-meter";
-import { buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { ProjectHero } from "@/components/meine-daten/project-hero";
 import { AdminSections } from "@/components/meine-daten/admin-sections";
 import { SectionNav } from "@/components/meine-daten/section-nav";
@@ -24,6 +24,8 @@ export function ProjektDetail({ id }: { id: string }) {
   const outbox = useAsync(() => api.admin.outbox(), []);
   const konto = useAsync(() => api.projekte.list(), [id]);
   const [projekt, setProjekt] = useState<Projekt>();
+  const [inviting, setInviting] = useState(false);
+  const [invited, setInvited] = useState(false);
 
   useEffect(() => {
     if (data && isAdminProjekt(data)) setProjekt(data);
@@ -42,6 +44,22 @@ export function ProjektDetail({ id }: { id: string }) {
       if (r.inviteSentTo) outbox.reload();
     } catch (e) {
       toast.push({ tone: "danger", title: "Status konnte nicht geändert werden", description: e instanceof Error ? e.message : undefined });
+    }
+  }
+
+  /** The API cannot tell "invited" from "not invited" (no stored state), so the label follows this page's own send. */
+  async function sendInvite() {
+    setInviting(true);
+    try {
+      const { email } = await api.admin.sendInvite(id);
+      setInvited(true);
+      toast.push({ tone: "success", title: "Einladung versendet", description: `Die E-Mail geht an ${email}.` });
+      konto.reload();
+      outbox.reload();
+    } catch (e) {
+      toast.push({ tone: "danger", title: "Einladung nicht versendet", description: e instanceof Error ? e.message : undefined });
+    } finally {
+      setInviting(false);
     }
   }
 
@@ -83,7 +101,7 @@ export function ProjektDetail({ id }: { id: string }) {
                     if (s && s !== projekt.vertragsstatus) changeStatus(s);
                   }}
                   options={VERTRAGSSTATUS.map((s) => VERTRAGSSTATUS_LABEL[s])}
-                  hint="Nur Dach für Dach kann den Status ändern. Bei „Kundenportal“ geht die Einladung an den Vermieter."
+                  hint="Nur Dach für Dach kann den Status ändern. Die Einladung an den Vermieter senden Sie unter Fortschritt mit „Einladen“."
                 />
                 <p className="mt-3 text-[12px] text-ink-soft">Zuletzt geändert: {formatDateTime(projekt.updatedAt)}</p>
               </section>
@@ -103,10 +121,10 @@ export function ProjektDetail({ id }: { id: string }) {
                 )}
                 <div className="flex flex-wrap items-center gap-2 border-t border-white/70 pt-3">
                   {kontoStatus && <KontoBadge konto={kontoStatus} />}
-                  {kontoStatus !== "aktiv" && (
-                    <Link href={`/admin/einladungen?projekt=${projekt.id}`} className={buttonVariants({ variant: "glass", size: "sm" })}>
-                      <Send className="size-3.5" aria-hidden /> {kontoStatus === "eingeladen" ? "Erneut einladen" : "Einladen"}
-                    </Link>
+                  {kontoStatus && kontoStatus !== "aktiv" && (
+                    <Button variant="glass" size="sm" loading={inviting} onClick={() => void sendInvite()}>
+                      {!inviting && <Send className="size-3.5" aria-hidden />} {kontoStatus === "eingeladen" || invited ? "Erneut einladen" : "Einladen"}
+                    </Button>
                   )}
                 </div>
               </section>
@@ -152,6 +170,11 @@ export function ProjektDetail({ id }: { id: string }) {
                         <p className="text-ink-soft">
                           {m.subject} · {formatDateTime(m.at)}
                         </p>
+                        {m.link && (
+                          <Link href={m.link} className="font-medium underline-offset-4 hover:underline">
+                            Link aus der E-Mail öffnen (Demo)
+                          </Link>
+                        )}
                       </li>
                     ))}
                   </ul>

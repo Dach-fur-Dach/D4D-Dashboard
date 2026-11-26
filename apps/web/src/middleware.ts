@@ -22,10 +22,14 @@ export function middleware(req: NextRequest) {
     return NextResponse.next();
   }
 
+  // Both roles. An admin finishes 2FA first: Supabase may refuse a password change on an aal1 session.
+  if (pathname === "/konto") return s.role === "admin" && !s.mfa ? go("/admin/2fa") : NextResponse.next();
+
   if (s.role === "admin") return go(homeFor(s));
   return NextResponse.next();
 }
 
+/** Public, so not matched: /passwort-setzen and /passwort-vergessen (reached from emails, before any session exists). */
 export const config = {
-  matcher: ["/", "/login", "/uebersicht/:path*", "/meine-daten/:path*", "/fragen-antworten/:path*", "/admin/:path*"],
+  matcher: ["/", "/login", "/konto", "/uebersicht/:path*", "/meine-daten/:path*", "/fragen-antworten/:path*", "/admin/:path*"],
 };

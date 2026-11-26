@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Activity, Building2, ClipboardList, CircleHelp, DoorOpen, FileText, FolderKanban, House, LogOut, Lock, Send, ShieldCheck, FlaskConical, Zap } from "lucide-react";
+import { Activity, Building2, ClipboardList, CircleHelp, DoorOpen, FileText, FolderKanban, House, LogOut, Lock, Send, ShieldCheck, FlaskConical, UserRound, Zap } from "lucide-react";
 import { SECTION_KEYS, SECTION_LABEL } from "@d4d/shared";
 import { Logo } from "@/components/logo";
 import { cn, initials } from "@/lib/utils";
@@ -29,11 +29,13 @@ const kundeNav: NavItem[] = [
   { href: "/reststrom", label: "Reststrom", icon: Zap, gated: true },
   { href: "/meine-daten", label: "Meine Daten", icon: ClipboardList },
   { href: "/fragen-antworten", label: "Fragen & Antworten", icon: CircleHelp },
+  { href: "/konto", label: "Konto", icon: UserRound },
 ];
 const adminNav: NavItem[] = [
   { href: "/admin", label: "Projekte", icon: FolderKanban },
   { href: "/admin/einladungen", label: "Einladungen", icon: Send },
   { href: "/admin/2fa", label: "Sicherheit (2FA)", icon: ShieldCheck },
+  { href: "/konto", label: "Konto", icon: UserRound },
 ];
 
 /** Section links under "Meine Daten": one page per section. */

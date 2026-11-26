@@ -134,6 +134,15 @@ const MESSAGES: Record<number, [ApiError["code"], string]> = {
   429: ["validation", "Zu viele Versuche. Bitte warten Sie einen Moment."],
 };
 
+/** API error codes with their own German message, whatever the status. */
+const CODE_MESSAGES: Record<string, string> = {
+  konto_existiert: "Für diese E-Mail-Adresse gibt es bereits ein Konto. Bitte weisen Sie den Vermieter auf „Passwort vergessen?“ auf der Anmeldeseite hin.",
+  keine_email: "Für diesen Vermieter ist keine E-Mail-Adresse hinterlegt. Bitte ergänzen Sie sie in den Basisdaten.",
+  mail_limit: "Der E-Mail-Versand ist gerade ausgelastet. Bitte versuchen Sie es in einigen Minuten erneut.",
+  einladung_nicht_konfiguriert: "Einladungen sind auf diesem Server noch nicht eingerichtet. Bitte wenden Sie sich an die Technik.",
+  einladung_fehlgeschlagen: "Die Einladung konnte nicht versendet werden. Bitte versuchen Sie es erneut.",
+};
+
 async function currentToken(): Promise<string | undefined> {
   if (supabaseAuth.supabase) return supabaseAuth.supabaseAccessToken();
   const cookie = readCookie(TOKEN_COOKIE);
@@ -157,6 +166,8 @@ async function request<T>(method: string, path: string, body?: unknown, explicit
     const issues = data.issues?.map((i) => ({ path: i.path.split("."), message: i.message }));
     throw new ApiError("validation", issues?.[0]?.message ?? "Bitte prüfen Sie Ihre Eingaben.", issues);
   }
+  const known = data.error ? CODE_MESSAGES[data.error] : undefined;
+  if (known) throw new ApiError("validation", known);
   const [code, message] = MESSAGES[res.status] ?? (["validation", "Unbekannter Fehler. Bitte versuchen Sie es erneut."] as const);
   throw new ApiError(code, message);
 }
@@ -502,9 +513,12 @@ async function linkAccount(): Promise<ApiMe> {
   return requireMe();
 }
 
-/** A failed step after the password leaves neither a Supabase session nor a routing cookie behind. */
 async function supabaseLogin(email: string, password: string): Promise<LoginResult> {
-  const user = await supabaseAuth.signInWithPassword(email, password);
+  return establishSession(await supabaseAuth.signInWithPassword(email, password));
+}
+
+/** After a verified password: routing cookie, account linking, 2FA step. A failed step leaves neither a Supabase session nor a routing cookie behind. */
+async function establishSession(user: { userId: string; email: string }): Promise<LoginResult> {
   try {
     return await afterPassword(user);
   } catch (err) {
@@ -537,6 +551,16 @@ async function completeSecondFactor(code: string, during: "sign-in" | "enrollmen
   if (!supabaseAuth.supabase) throw notAvailable("Die Zwei-Faktor-Prüfung");
   await supabaseAuth.verifyTotp(code, during);
   return storeSession(await requireMe(), currentSession()?.email ?? "");
+}
+
+function requireSupabase(what: string) {
+  if (!supabaseAuth.supabase) throw notAvailable(what);
+}
+
+/** Another person may still be signed in on this browser; the link's session replaces theirs. */
+function clearLocalSession() {
+  writeCookie(TOKEN_COOKIE, null);
+  writeCookie(SESSION_COOKIE, null);
 }
 
 function groupBy<T>(rows: T[], keyOf: (row: T) => string): Map<string, T[]> {
@@ -608,6 +632,30 @@ export const httpApi: Api = {
     },
     async registerWithGoogle() {
       throw notAvailable("Die Registrierung");
+    },
+    async openPasswordLink(tokenHash, type) {
+      requireSupabase("Das Setzen des Passworts");
+      clearLocalSession();
+      return { email: (await supabaseAuth.verifyPasswordLink(tokenHash, type)).email };
+    },
+    async setPassword(password) {
+      requireSupabase("Das Setzen des Passworts");
+      const user = await supabaseAuth.currentUser();
+      await supabaseAuth.updatePassword(password);
+      return establishSession(user);
+    },
+    async requestPasswordReset(email) {
+      requireSupabase("Das Zurücksetzen des Passworts");
+      await supabaseAuth.requestPasswordReset(email);
+      return {};
+    },
+    async changePassword(currentPassword, newPassword) {
+      requireSupabase("Das Ändern des Passworts");
+      const { email } = await supabaseAuth.currentUser();
+      if (!(await supabaseAuth.isCurrentPassword(email, currentPassword))) {
+        throw new ApiError("validation", "Das aktuelle Passwort ist falsch.", [{ path: ["current"], message: "Das aktuelle Passwort ist falsch." }]);
+      }
+      await supabaseAuth.updatePassword(newPassword);
     },
   },
 
@@ -690,6 +738,10 @@ export const httpApi: Api = {
     },
     async invite() {
       throw notAvailable("Einladungen");
+    },
+    async sendInvite(projektId) {
+      const { kundeId } = await get<ApiProjekt>(`/projekte/${projektId}`);
+      return post<{ email: string }>(`/admin/kunden/${kundeId}/einladen`, {});
     },
   },
 

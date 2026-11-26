@@ -11,6 +11,7 @@ import type {
   TerminInput,
   KundeProjekt,
   OutboxMail,
+  PasswordLinkType,
   Projekt,
   ProjektListItem,
   ProjektSummary,
@@ -44,6 +45,13 @@ export interface Api {
     invitation(token: string): Promise<InvitationPreview>;
     register(token: string, password: string): Promise<SessionUser>;
     registerWithGoogle(token: string): Promise<SessionUser>;
+    /** Opens an invitation or reset link from an email. Afterwards the person is signed in and must set a password. */
+    openPasswordLink(tokenHash: string, type: PasswordLinkType): Promise<{ email: string }>;
+    /** Sets the password after `openPasswordLink` and starts the session like a normal sign-in. */
+    setPassword(password: string): Promise<LoginResult>;
+    /** Always resolves the same way, whether the account exists or not. `demoLink` only in mock mode. */
+    requestPasswordReset(email: string): Promise<{ demoLink?: string }>;
+    changePassword(currentPassword: string, newPassword: string): Promise<void>;
   };
   projekte: {
     /** The signed-in landlord's projects, one per building. */
@@ -75,6 +83,8 @@ export interface Api {
     invitations(): Promise<Invitation[]>;
     /** Sends a new invitation, or a fresh link when one is already open for the projekt. */
     invite(input: InvitationInput): Promise<Invitation>;
+    /** Sends the invitation email to the landlord of the projekt, at the email stored for them. */
+    sendInvite(projektId: string): Promise<{ email: string }>;
   };
   dev: {
     resetDemoData(): Promise<void>;
