@@ -4,8 +4,10 @@ import {
   VERTRAGSSTATUS,
   ZAEHLER_ARTEN,
   type AuditEntry,
+  type AuditPage,
   type ChatMessage,
   type KontoStatus,
+  type LastChange,
   type Mieter,
   type Projekt,
   type ProjektListItem,
@@ -94,7 +96,7 @@ interface ApiVertrag {
   enddatum: string | null;
 }
 
-type ApiProjektListRow = ApiProjekt & { kundeName: string | null; kundeEmail: string | null; konto: KontoStatus };
+type ApiProjektListRow = ApiProjekt & { kundeName: string | null; kundeEmail: string | null; konto: KontoStatus; zuletztGeaendert: LastChange | null };
 
 /** GET /admin/uebersicht: every row the admin overview needs, for all Projekte in one response. */
 interface ApiUebersicht {
@@ -502,6 +504,11 @@ async function linkAccount(): Promise<ApiMe> {
   return requireMe();
 }
 
+/** Writes the sign-in to the admin change log. The API keeps one entry per session; a failure must never block the sign-in. */
+function recordSignIn(token?: string) {
+  void request("POST", "/konto/anmeldung", undefined, token).catch(() => undefined);
+}
+
 /** A failed step after the password leaves neither a Supabase session nor a routing cookie behind. */
 async function supabaseLogin(email: string, password: string): Promise<LoginResult> {
   const user = await supabaseAuth.signInWithPassword(email, password);
@@ -521,7 +528,9 @@ async function afterPassword(user: { userId: string; email: string }): Promise<L
     writeCookie(SESSION_COOKIE, JSON.stringify({ uid: user.userId, email: user.email, name: "D4D Admin", role: "admin", mfa: false } satisfies Session));
     return { status: (await supabaseAuth.hasVerifiedTotp()) ? "totp_required" : "totp_enrollment_required" };
   }
-  return { status: "ok", user: storeSession(me === "no_profile" ? await linkAccount() : me, user.email) };
+  const signedIn = storeSession(me === "no_profile" ? await linkAccount() : me, user.email);
+  recordSignIn();
+  return { status: "ok", user: signedIn };
 }
 
 async function demoLogin(email: string): Promise<LoginResult> {
@@ -530,13 +539,17 @@ async function demoLogin(email: string): Promise<LoginResult> {
   const { accessToken } = await post<{ accessToken: string }>("/demo/login", { persona: account.persona });
   const me = await request<ApiMe>("GET", "/me", undefined, accessToken);
   writeCookie(TOKEN_COOKIE, accessToken);
-  return { status: "ok", user: storeSession(me, email) };
+  const signedIn = storeSession(me, email);
+  recordSignIn(accessToken);
+  return { status: "ok", user: signedIn };
 }
 
 async function completeSecondFactor(code: string, during: "sign-in" | "enrollment"): Promise<SessionUser> {
   if (!supabaseAuth.supabase) throw notAvailable("Die Zwei-Faktor-Prüfung");
   await supabaseAuth.verifyTotp(code, during);
-  return storeSession(await requireMe(), currentSession()?.email ?? "");
+  const signedIn = storeSession(await requireMe(), currentSession()?.email ?? "");
+  recordSignIn();
+  return signedIn;
 }
 
 function groupBy<T>(rows: T[], keyOf: (row: T) => string): Map<string, T[]> {
@@ -567,6 +580,7 @@ function toProjektListe(u: ApiUebersicht): ProjektListItem[] {
       konto: r.konto,
       mieterCount: p.mieter.length,
       updatedAt: r.updatedAt,
+      zuletztGeaendert: r.zuletztGeaendert,
     }];
   });
 }
@@ -645,11 +659,7 @@ export const httpApi: Api = {
       return { projekt: await loadFull(id) };
     },
     async audit(id) {
-      const rows = await get<{ id: string; projektId: string; at: string; actorEmail: string; actorRole: AuditEntry["actorRole"]; entitaet: string; changes: string[] }[]>(
-        `/admin/projekte/${id}/audit`,
-      );
-      // The UI types section as preise | steuer; the API logs every entity. The label is only displayed.
-      return rows.map((r) => ({ ...r, section: r.entitaet as AuditEntry["section"] }));
+      return get<AuditEntry[]>(`/admin/projekte/${id}/audit`);
     },
   },
 
@@ -690,6 +700,10 @@ export const httpApi: Api = {
     },
     async invite() {
       throw notAvailable("Einladungen");
+    },
+    async audit({ actorRole, cursor }) {
+      const query = new URLSearchParams({ limit: "50", ...(actorRole ? { actorRole } : {}), ...(cursor ? { cursor } : {}) });
+      return get<AuditPage>(`/admin/audit?${query}`);
     },
   },
 

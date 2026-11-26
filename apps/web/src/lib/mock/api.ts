@@ -12,6 +12,7 @@ import {
   type Invitation,
   type InvitationPreview,
   type KontoStatus,
+  type LastChange,
   type Termin,
   type Projekt,
   type ProjektSummary,
@@ -68,32 +69,21 @@ function accessible(session: Session, projekte: Projekt[], id: string): Projekt 
 
 const view = (role: Session["role"], p: Projekt) => (role === "admin" ? p : toKundeView(p));
 
-const FIELD_LABEL: Record<string, string> = {
-  arbeitspreisPv: "Arbeitspreis PV-Strom",
-  arbeitspreisReststrom: "Arbeitspreis Reststrom",
-  grundgebuehr: "Grundgebühr",
-  abschlag: "Abschlag",
-  startdatum: "Startdatum",
-  umsatzsteuerpflichtig: "Umsatzsteuerpflichtig",
-  ustId: "USt-ID",
-  reststromtarif: "Reststromtarif",
-};
-
-function fmt(v: unknown): string {
-  if (v === null || v === undefined || v === "") return "leer";
-  if (typeof v === "boolean") return v ? "Ja" : "Nein";
-  if (typeof v === "object" && v && "name" in v) return String((v as { name: string }).name);
-  return String(v);
-}
-
+/** Names of the changed fields only, never their values, like the API's audit log. */
 function diff(before: object, after: object): string[] {
   const out: string[] = [];
   for (const k of Object.keys(after)) {
     const a = (before as Record<string, unknown>)[k];
     const b = (after as Record<string, unknown>)[k];
-    if (JSON.stringify(a) !== JSON.stringify(b)) out.push(`${FIELD_LABEL[k] ?? k}: ${fmt(a)} → ${fmt(b)}`);
+    if (JSON.stringify(a) !== JSON.stringify(b)) out.push(k);
   }
   return out;
+}
+
+/** The audit list is kept newest first. */
+function lastChange(audit: AuditEntry[], projektId: string): LastChange | null {
+  const newest = audit.find((a) => a.projektId === projektId);
+  return newest ? { at: newest.at, actorEmail: newest.actorEmail, actorRole: newest.actorRole } : null;
 }
 
 /** Opens the session for a user whose first factor (password or Google) is verified. */
@@ -328,6 +318,7 @@ export const mockApi: Api = {
         konto: kontoStatus(db, p),
         mieterCount: p.mieter.length,
         updatedAt: p.updatedAt,
+        zuletztGeaendert: lastChange(db.audit, p.id),
       }));
     },
 
@@ -368,7 +359,9 @@ export const mockApi: Api = {
               at: new Date().toISOString(),
               actorEmail: s.email,
               actorRole: s.role,
-              section: key,
+              // Tax data lives on the landlord's Kunde record in the API, prices on the Projekt.
+              entitaet: key === "steuer" ? "kunde" : "projekt",
+              aktion: "aendern",
               changes,
             };
             db.audit.unshift(entry);
@@ -544,6 +537,13 @@ export const mockApi: Api = {
       await wait(100);
       needAdmin();
       return loadDb().invitations;
+    },
+
+    async audit({ actorRole }) {
+      await wait(100);
+      needAdmin();
+      const items = loadDb().audit.filter((a) => !actorRole || a.actorRole === actorRole);
+      return { items, nextCursor: null };
     },
 
     async invite(input) {
