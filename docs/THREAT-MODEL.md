@@ -127,7 +127,7 @@ Columns: threat, current control (file or test), open item. Test names refer to 
 
 | STRIDE | Threat | Control | Open |
 |---|---|---|---|
-| Spoofing | Client sets `X-Forwarded-For` to dodge the rate limit | `TRUST_PROXY` hop count (`apps/api/src/config.ts`, `app.set("trust proxy", ...)` in `apps/api/src/app.ts`); dev uses `TRUST_PROXY=1` on Render | Verify on Render and later on Caddy that `req.ip` is the client address |
+| Spoofing | Client sets `X-Forwarded-For` to dodge the rate limit | `TRUST_PROXY` hop count (`apps/api/src/config.ts`, `app.set("trust proxy", ...)` in `apps/api/src/app.ts`); dev uses `TRUST_PROXY=1` on Render, confirmed by P1a6 on 2026-11-26 | Verify again behind Caddy that `req.ip` is the client address |
 | Tampering | Traffic in clear text | None yet in the repo (Render and Vercel terminate TLS today) | Caddy with automatic TLS and HSTS (#8) |
 | Information disclosure | Access logs with tokens or full paths | API logs route patterns only (`requestLog`) | Caddy access log must not log the `Authorization` header |
 | Denial of service | Slowloris, big uploads | `express.json` limit (`apps/api/src/app.ts`) | Caddy timeouts and request body limit |
@@ -154,8 +154,8 @@ Ordered by risk to the live dev deployment, which holds real data.
 
 | # | Item | Where | Severity | Next step |
 |---|---|---|---|---|
-| O1 | TOTP for all admins. Until an admin enrolls a factor, anyone with that admin's password can enroll one and pass aal2 | Supabase console; `guards.ts` enforces aal2 only once enrolled | High | Checklist with the SQL check: `docs/RUNBOOK.md` Section 6.1 |
-| O2 | Public sign-ups are on. "Confirm email" must stay on | Supabase console (Authentication settings) | High | Checklist: `docs/RUNBOOK.md` Section 6.2 |
+| O1 | TOTP for all admins. Until an admin enrolls a factor, anyone with that admin's password can enroll one and pass aal2 | Supabase console; `guards.ts` enforces aal2 only once enrolled | High | Done: confirmed by P1a6 on 2026-11-26 (`docs/RUNBOOK.md` Section 6.1) |
+| O2 | Public sign-ups are on. "Confirm email" must stay on | Supabase console (Authentication settings) | High | Done: sign-ups off, confirmed by P1a6 on 2026-11-26 (`docs/RUNBOOK.md` Section 6.2) |
 | O3 | The routing cookie `d4d_mock_session` is readable and unsigned. Since #36 it is `Secure` on HTTPS and documented as a hint only | `apps/web/src/lib/session.ts`, `apps/web/src/middleware.ts` | Low (no data access, shows admin page shells) | Move the Supabase session into an HttpOnly cookie (`@supabase/ssr`, a new dependency) and verify it in middleware before production |
 | O4 | `vertragsstatus` (and gateway fields) visible to kunden | `apps/api/src/services/projekt.ts` | Medium | Closed 2026-11-20 (#36): kunden get `toKundeProjekt` with the journey step and `portalFreigeschaltet`. The step is shown on purpose, the Dashboard stepper needs it; mapping in `docs/DECISIONS.md` 2026-11-20 |
 | O5 | In-memory rate limit, per process (a general limit on every API route exists since #35) | `rateLimits()` in `apps/api/src/http/rate-limit.ts` | Medium | A global limit at the edge or in a shared store once more than one API process runs |
