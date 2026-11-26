@@ -16,6 +16,8 @@ import {
   type KontoStatus,
   type LastChange,
   type PasswordLinkType,
+  type KundeOption,
+  type NeuesProjekt,
   type Termin,
   type Projekt,
   type ProjektSummary,
@@ -25,10 +27,10 @@ import {
 } from "@d4d/shared";
 import { uid } from "@/lib/utils";
 import { cookieAttributes, SESSION_COOKIE, parseSession, type Session } from "@/lib/session";
-import { ApiError } from "@/lib/api/errors";
+import { ApiError, PROJEKT_IN_USE_MESSAGE } from "@/lib/api/errors";
 import type { Api, LoginResult } from "@/lib/api";
 import { loadDb, resetDb, saveDb } from "./store";
-import { DEMO_GOOGLE_EMAIL, DEMO_TEAM, type MockDb, type MockUser } from "./seed";
+import { DEMO_GOOGLE_EMAIL, DEMO_TEAM, type MockDb, type MockKunde, type MockProjekt, type MockUser } from "./seed";
 import { composeAnswer, retrieve } from "./rag";
 import { mockBereitschaft } from "./bereitschaft";
 
@@ -110,10 +112,43 @@ function kontoStatus(db: MockDb, p: Projekt): KontoStatus {
   return db.invitations.some((i) => i.projektId === p.id && !i.acceptedAt) ? "eingeladen" : "keine_einladung";
 }
 
-const objektLabel = (p: Projekt) => {
+const objektLabel = (p: MockProjekt) => {
   const a = p.basisdaten.objektadresse;
-  return `${a.strasse} ${a.hausnummer}, ${a.plz} ${a.ort}`.trim();
+  return `${a.strasse} ${a.hausnummer}, ${a.plz} ${a.ort}`.replace(/^[\s,]+|[\s,]+$/g, "") || p.projektname || "Projekt";
 };
+
+/** Landlords registered without a Projekt, plus the owners of every Projekt (contact taken from their first one). */
+function allKunden(db: MockDb): MockKunde[] {
+  const owners = new Map<string, MockKunde>(db.kunden.map((k) => [k.id, k]));
+  for (const p of db.projekte) {
+    if (!owners.has(p.ownerUserId)) owners.set(p.ownerUserId, { id: p.ownerUserId, firma: "", ...p.basisdaten.kontakt });
+  }
+  return [...owners.values()];
+}
+
+const toKundeOption = (k: MockKunde): KundeOption => ({ id: k.id, name: k.firma || `${k.vorname} ${k.nachname}`.trim(), email: k.email });
+
+const EMPTY_ADRESSE = { strasse: "", hausnummer: "", plz: "", ort: "" };
+
+function emptyProjekt(kunde: MockKunde, input: NeuesProjekt): MockProjekt {
+  return {
+    id: uid("p"),
+    ownerUserId: kunde.id,
+    projektname: input.projektname,
+    vertragsstatus: input.vertragsstatus,
+    basisdaten: {
+      objektadresse: { strasse: input.strasse, hausnummer: input.hausnummer, plz: input.plz, ort: input.ort },
+      kontakt: { vorname: kunde.vorname, nachname: kunde.nachname, email: kunde.email, telefon: kunde.telefon },
+      rechnungsadresse: EMPTY_ADRESSE,
+    },
+    mieter: [],
+    weitereZaehler: [],
+    preise: { arbeitspreisPv: null, arbeitspreisReststrom: null, grundgebuehr: null, abschlag: null, startdatum: "" },
+    steuer: { umsatzsteuerpflichtig: false, ustId: "", reststromtarif: null },
+    bemerkung: { kundeNotiz: "", interneNotiz: "" },
+    updatedAt: new Date().toISOString(),
+  };
+}
 
 /** Replaces any open invitation of the projekt, so "send again" always yields one valid link. */
 function issueInvitation(db: MockDb, p: Projekt, email: string): Invitation {
@@ -500,6 +535,31 @@ export const mockApi: Api = {
       if (!p) throw new ApiError("notfound", "Projekt nicht gefunden.");
       return mockBereitschaft(p);
     },
+
+    async create(kundeId, input) {
+      await wait();
+      needAdmin();
+      const db = loadDb();
+      const kunde = allKunden(db).find((k) => k.id === kundeId);
+      if (!kunde) throw new ApiError("notfound", "Vermieter nicht gefunden.");
+      const p = emptyProjekt(kunde, input);
+      db.projekte.unshift(p);
+      saveDb(db);
+      return { id: p.id };
+    },
+
+    async remove(id) {
+      await wait();
+      needAdmin();
+      const db = loadDb();
+      const p = db.projekte.find((x) => x.id === id);
+      if (!p) throw new ApiError("notfound", "Projekt nicht gefunden.");
+      // Mirrors the API: Mieter are Stromverträge there, which block the delete.
+      if (p.mieter.length > 0) throw new ApiError("validation", PROJEKT_IN_USE_MESSAGE);
+      db.projekte = db.projekte.filter((x) => x.id !== id);
+      db.invitations = db.invitations.filter((i) => i.projektId !== id);
+      saveDb(db);
+    },
   },
 
   termine: {
@@ -630,6 +690,27 @@ export const mockApi: Api = {
   },
 
   admin: {
+    async kunden() {
+      await wait(100);
+      needAdmin();
+      return allKunden(loadDb()).map(toKundeOption);
+    },
+
+    async createKunde(input) {
+      await wait();
+      needAdmin();
+      const db = loadDb();
+      const email = input.email.toLowerCase();
+      // The API answers a duplicate email with 409 conflict; the form checks the list first, this is the fallback.
+      if (allKunden(db).some((k) => k.email.toLowerCase() === email)) {
+        throw new ApiError("validation", "Diesen Vermieter gibt es schon.", [{ path: ["email"], message: "Diese E-Mail-Adresse ist schon vergeben" }]);
+      }
+      const kunde: MockKunde = { ...input, email, id: uid("u") };
+      db.kunden.push(kunde);
+      saveDb(db);
+      return toKundeOption(kunde);
+    },
+
     async outbox() {
       await wait(100);
       needAdmin();

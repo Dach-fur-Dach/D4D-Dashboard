@@ -1,4 +1,4 @@
-import type { AuditEntry, ChatMessage, Invitation, OutboxMail, Projekt, Role, TeamMember, Termin } from "@d4d/shared";
+import type { AuditEntry, ChatMessage, Invitation, NeuerKunde, OutboxMail, Projekt, Role, TeamMember, Termin } from "@d4d/shared";
 
 /**
  * DEMO DATA ONLY. Fictional people on reserved .test / example domains.
@@ -21,9 +21,16 @@ export interface PasswordReset {
   createdAt: string;
 }
 
+/** A landlord registered by an admin before any Projekt of theirs exists. The id doubles as the Projekt's ownerUserId. */
+export type MockKunde = NeuerKunde & { id: string };
+
+/** The API keeps a projektname next to the address; the UI's Projekt has none, so the mock stores it only for the list label. */
+export type MockProjekt = Projekt & { projektname?: string };
+
 export interface MockDb {
   users: MockUser[];
-  projekte: Projekt[];
+  kunden: MockKunde[];
+  projekte: MockProjekt[];
   audit: AuditEntry[];
   outbox: OutboxMail[];
   invitations: Invitation[];
@@ -229,5 +236,5 @@ export function createSeed(): MockDb {
     },
   ];
 
-  return { users, projekte, audit: [], outbox: [], invitations, resets: [], termine: [], chat: {} };
+  return { users, kunden: [], projekte, audit: [], outbox: [], invitations, resets: [], termine: [], chat: {} };
 }

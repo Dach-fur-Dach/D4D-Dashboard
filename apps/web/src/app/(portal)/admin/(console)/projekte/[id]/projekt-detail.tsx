@@ -18,6 +18,7 @@ import { SectionNav } from "@/components/meine-daten/section-nav";
 import { SelectField } from "@/components/ui/fields";
 import { useToast } from "@/components/ui/toast";
 import { BereitschaftCard } from "./bereitschaft-card";
+import { ProjektLoeschen } from "./projekt-loeschen";
 
 export function ProjektDetail({ id }: { id: string }) {
   const toast = useToast();
@@ -175,6 +176,8 @@ export function ProjektDetail({ id }: { id: string }) {
                   </ul>
                 )}
               </section>
+
+              <ProjektLoeschen id={projekt.id} objekt={konto.data?.find((p) => p.id === id)?.objekt ?? "Projekt"} />
             </div>
           </div>
         </div>

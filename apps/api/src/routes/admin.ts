@@ -6,7 +6,7 @@ import { getAbrechnungsbereitschaft, withBereitschaft } from "../services/abrech
 import { listAllAudit, listAuditForProjekt, pageAllAudit, pageAuditForProjekt } from "../services/audit";
 import { inviteKunde } from "../services/einladung";
 import { createKunde, getKunde, listKunden, updateKunde } from "../services/kunde";
-import { createProjekt, listAllProjekte, pageAllProjekte } from "../services/projekt";
+import { createProjekt, deleteProjekt, listAllProjekte, pageAllProjekte } from "../services/projekt";
 import { getAdminUebersicht } from "../services/uebersicht";
 import { uuid } from "../validation/fields";
 import { auditListQuery, einladungInput, kundeCreateInput, kundeAdminUpdateInput, projektCreateInput } from "../validation/inputs";
@@ -63,6 +63,11 @@ export function adminRoutes({ config, db, guards, projektAccess }: Deps): Router
     }
     const { items, nextCursor } = await pageAllProjekte(db, page);
     res.json({ items: await withBereitschaft(db, items), nextCursor });
+  });
+
+  router.delete("/admin/projekte/:projektId", requireRole("admin"), projektAccess, async (req, res) => {
+    await deleteProjekt(db, principalOf(req), projektIdOf(req));
+    res.status(204).end();
   });
 
   router.get("/admin/uebersicht", requireRole("admin"), async (_req, res) => {

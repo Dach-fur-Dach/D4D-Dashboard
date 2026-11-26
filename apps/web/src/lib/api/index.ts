@@ -11,7 +11,10 @@ import type {
   TeamMember,
   Termin,
   TerminInput,
+  KundeOption,
   KundeProjekt,
+  NeuerKunde,
+  NeuesProjekt,
   OutboxMail,
   PasswordLinkType,
   Projekt,
@@ -69,6 +72,10 @@ export interface Api {
     audit(id: string): Promise<AuditEntry[]>;
     /** Admin only: the billing readiness checklist of one Projekt. */
     bereitschaft(id: string): Promise<Abrechnungsbereitschaft>;
+    /** Admin: registers a building for an existing landlord. */
+    create(kundeId: string, input: NeuesProjekt): Promise<{ id: string }>;
+    /** Admin: fails while the building still has Mieter (Stromverträge). */
+    remove(id: string): Promise<void>;
   };
   termine: {
     team(): Promise<TeamMember[]>;
@@ -85,6 +92,8 @@ export interface Api {
     clear(): Promise<void>;
   };
   admin: {
+    kunden(): Promise<KundeOption[]>;
+    createKunde(input: NeuerKunde): Promise<KundeOption>;
     outbox(): Promise<OutboxMail[]>;
     invitations(): Promise<Invitation[]>;
     /** Sends a new invitation, or a fresh link when one is already open for the projekt. */

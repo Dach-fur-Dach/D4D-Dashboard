@@ -56,6 +56,11 @@ const withAllPrefixes = (routes: string[]) =>
 let counter = 0;
 const unique = (prefix: string) => `${prefix} ${++counter}`;
 
+async function newProjekt(): Promise<string> {
+  const [row] = await db.insert(projekt).values({ kundeId: ids.kundeA, projektname: unique("Matrix Projekt") }).returning({ id: projekt.id });
+  return row.id;
+}
+
 async function newWohnung(projektId = ids.projektA): Promise<string> {
   const [row] = await db.insert(wohnung).values({ projektId, bezeichnung: unique("Matrix WE") }).returning({ id: wohnung.id });
   return row.id;
@@ -195,6 +200,11 @@ const ROUTES: RouteCase[] = [
     call: async () => ({ path: `/api/admin/kunden/${ids.kundeA}/projekte`, body: { projektname: unique("Matrix Projekt") } }),
   },
   { route: "GET /api/admin/projekte", expected: adminOnly(200), call: async () => ({ path: "/api/admin/projekte" }) },
+  {
+    route: "DELETE /api/admin/projekte/:projektId",
+    expected: adminOnly(204),
+    call: async () => ({ path: `/api/admin/projekte/${await newProjekt()}` }),
+  },
   { route: "GET /api/admin/uebersicht", expected: adminOnly(200), call: async () => ({ path: "/api/admin/uebersicht" }) },
   {
     route: "GET /api/admin/projekte/:projektId/abrechnungsbereitschaft",
