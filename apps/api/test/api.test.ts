@@ -333,3 +333,69 @@ describe("demo logins", () => {
     assert.equal(me.body.kunde.firma, "Berger Hausverwaltung GmbH");
   });
 });
+
+describe("change log", () => {
+  type AuditRow = { entitaet: string; entitaetId: string; aktion: string; actorRole: string; actorEmail: string; changes: string[]; at: string };
+  type ListRow = { id: string; zuletztGeaendert: { at: string; actorEmail: string; actorRole: string } | null };
+  const signInsOf = (rows: AuditRow[], userId: string) => rows.filter((r) => r.entitaet === "anmeldung" && r.entitaetId === userId);
+
+  test("a sign-in is recorded once per session, with no changed fields", async () => {
+    assert.equal((await call("POST", "/konto/anmeldung", berger)).status, 204);
+    assert.equal((await call("POST", "/konto/anmeldung", berger)).status, 204);
+    const rows = (await call("GET", "/admin/audit?actorRole=kunde", admin)).body as AuditRow[];
+    const signIns = signInsOf(rows, DEMO_PERSONAS.berger.userId);
+    assert.equal(signIns.length, 1);
+    assert.deepEqual([signIns[0].aktion, signIns[0].actorEmail, signIns[0].changes], ["anmelden", DEMO_PERSONAS.berger.email, []]);
+  });
+
+  test("parallel sign-in calls of one user still write one row", async () => {
+    await Promise.all([call("POST", "/konto/anmeldung", mueller), call("POST", "/konto/anmeldung", mueller)]);
+    const rows = (await call("GET", "/admin/audit", admin)).body as AuditRow[];
+    assert.equal(signInsOf(rows, DEMO_PERSONAS.mueller.userId).length, 1);
+  });
+
+  test("an admin without MFA is not recorded, and the route needs a token", async () => {
+    const aal1 = await token(DEMO_PERSONAS.admin.userId, DEMO_PERSONAS.admin.email, false);
+    assert.equal((await call("POST", "/konto/anmeldung", aal1)).status, 403);
+    assert.equal((await call("POST", "/konto/anmeldung")).status, 401);
+  });
+
+  test("a kunde cannot read the portal-wide log", async () => {
+    assert.equal((await call("GET", "/admin/audit", mueller)).status, 403);
+    assert.equal((await call("GET", "/admin/audit?actorRole=kunde", berger)).status, 403);
+  });
+
+  test("the portal-wide log filters by actor role, pages and rejects an unknown role", async () => {
+    assert.equal((await call("POST", "/konto/anmeldung", admin)).status, 204);
+    const adminRows = (await call("GET", "/admin/audit?actorRole=admin", admin)).body as AuditRow[];
+    assert.ok(adminRows.length > 0);
+    assert.ok(adminRows.every((r) => r.actorRole === "admin"));
+    assert.equal((await call("GET", "/admin/audit?actorRole=mieter", admin)).status, 400);
+    const page = await call("GET", "/admin/audit?limit=1", admin);
+    assert.equal(page.body.items.length, 1);
+    assert.equal(typeof page.body.nextCursor, "string");
+  });
+
+  test("the landlord's own Kunde changes and sign-ins appear in the Projekt log", async () => {
+    assert.equal((await call("PATCH", "/kunde", mueller, { telefon: "+49 30 0000042" })).status, 200);
+    const rows = (await call("GET", `/admin/projekte/${muellerProjekt.id}/audit`, admin)).body as AuditRow[];
+    assert.deepEqual([rows[0].entitaet, rows[0].aktion, rows[0].changes], ["kunde", "aendern", ["telefon"]]);
+    assert.equal(signInsOf(rows, DEMO_PERSONAS.mueller.userId).length, 1);
+    assert.ok(!rows.some((r) => r.entitaet === "anmeldung" && r.entitaetId !== DEMO_PERSONAS.mueller.userId), "another user's sign-in leaked");
+    const paged = (await call("GET", `/admin/projekte/${muellerProjekt.id}/audit?limit=200`, admin)).body.items as AuditRow[];
+    assert.deepEqual(paged, rows);
+  });
+
+  test("the admin lists carry the newest change of each Projekt", async () => {
+    assert.equal((await call("PATCH", "/kunde", mueller, { telefon: "+49 30 0000043" })).status, 200);
+    const newest = (await call("GET", `/admin/projekte/${muellerProjekt.id}/audit`, admin)).body[0] as AuditRow;
+    const expected = { actorEmail: DEMO_PERSONAS.mueller.email, actorRole: "kunde", at: new Date(newest.at).toISOString() };
+    const lastOf = (rows: ListRow[]) => {
+      const last = rows.find((r) => r.id === muellerProjekt.id)?.zuletztGeaendert;
+      return last && { ...last, at: new Date(last.at).toISOString() };
+    };
+    assert.deepEqual(lastOf((await call("GET", "/admin/projekte", admin)).body), expected);
+    assert.deepEqual(lastOf((await call("GET", "/admin/projekte?limit=200", admin)).body.items), expected);
+    assert.deepEqual(lastOf((await call("GET", "/admin/uebersicht", admin)).body.projekte), expected);
+  });
+});
