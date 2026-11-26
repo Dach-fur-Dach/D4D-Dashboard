@@ -10,9 +10,11 @@ import { writeAudit } from "./audit";
 import { kontoStatus } from "./kunde";
 import { olderThan, sortKeyOf, toPage } from "./page";
 
+// ${projekt}.id, not ${projekt.id}: without a join Drizzle renders the column as a bare "id",
+// which Postgres resolves to the subquery's own table and every count becomes 0 (#40).
 const counts = {
-  wohnungCount: sql<number>`(select count(*)::int from ${wohnung} w where w.projekt_id = ${projekt.id})`,
-  zaehlerCount: sql<number>`(select count(*)::int from ${zaehler} z where z.projekt_id = ${projekt.id})`,
+  wohnungCount: sql<number>`(select count(*)::int from ${wohnung} w where w.projekt_id = ${projekt}.id)`,
+  zaehlerCount: sql<number>`(select count(*)::int from ${zaehler} z where z.projekt_id = ${projekt}.id)`,
 };
 
 const summaryColumns = {

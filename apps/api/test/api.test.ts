@@ -139,6 +139,18 @@ describe("ownership", () => {
     assert.equal((await call("GET", "/projekte", berger)).body.length, 2);
   });
 
+  test("a landlord's list counts the Wohnungen and Zähler of each building (#40)", async () => {
+    for (const p of (await call("GET", "/projekte", berger)).body as { id: string; wohnungCount: number; zaehlerCount: number }[]) {
+      assert.equal(p.wohnungCount, (await call("GET", `/projekte/${p.id}/wohnungen`, berger)).body.length);
+      assert.equal(p.zaehlerCount, (await call("GET", `/projekte/${p.id}/zaehler`, berger)).body.length);
+    }
+  });
+
+  test("the admin Kunde list counts each landlord's Projekte (#40)", async () => {
+    const kunden = (await call("GET", "/admin/kunden", admin)).body as { email: string; projektCount: number }[];
+    assert.equal(kunden.find((k) => k.email === DEMO_PERSONAS.berger.email)?.projektCount, 2);
+  });
+
   test("another landlord's Projekt is 404, not 403", async () => {
     assert.equal((await call("GET", `/projekte/${bergerProjekt.id}`, mueller)).status, 404);
     assert.equal((await call("GET", `/projekte/${bergerProjekt.id}/stromvertraege`, mueller)).status, 404);
