@@ -4,11 +4,12 @@ import type { Deps } from "../deps";
 import { notFound } from "../http/errors";
 import { getAbrechnungsbereitschaft, withBereitschaft } from "../services/abrechnungsbereitschaft";
 import { listAllAudit, listAuditForProjekt, pageAllAudit, pageAuditForProjekt } from "../services/audit";
+import { inviteKunde } from "../services/einladung";
 import { createKunde, getKunde, listKunden, updateKunde } from "../services/kunde";
 import { createProjekt, listAllProjekte, pageAllProjekte } from "../services/projekt";
 import { getAdminUebersicht } from "../services/uebersicht";
 import { uuid } from "../validation/fields";
-import { auditListQuery, kundeCreateInput, kundeAdminUpdateInput, projektCreateInput } from "../validation/inputs";
+import { auditListQuery, einladungInput, kundeCreateInput, kundeAdminUpdateInput, projektCreateInput } from "../validation/inputs";
 import { pageRequestOf } from "../validation/pagination";
 
 function idParam(value: unknown): string {
@@ -18,7 +19,7 @@ function idParam(value: unknown): string {
 }
 
 /** D4D staff only. requireRole("admin") also demands an MFA-verified session. */
-export function adminRoutes({ db, guards, projektAccess }: Deps): Router {
+export function adminRoutes({ config, db, guards, projektAccess }: Deps): Router {
   const router = Router();
   const { requireRole } = guards;
 
@@ -38,6 +39,12 @@ export function adminRoutes({ db, guards, projektAccess }: Deps): Router {
 
   router.patch("/admin/kunden/:kundeId", requireRole("admin"), async (req, res) => {
     res.json(await updateKunde(db, principalOf(req), idParam(req.params.kundeId), kundeAdminUpdateInput.parse(req.body)));
+  });
+
+  // Strict rate limit (rate-limit.ts): every call sends an email through Supabase.
+  router.post("/admin/kunden/:kundeId/einladen", requireRole("admin"), async (req, res) => {
+    einladungInput.parse(req.body ?? {});
+    res.json(await inviteKunde(db, config, principalOf(req), idParam(req.params.kundeId)));
   });
 
   router.post("/admin/kunden/:kundeId/projekte", requireRole("admin"), async (req, res) => {

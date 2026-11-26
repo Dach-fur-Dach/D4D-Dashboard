@@ -109,6 +109,9 @@ export function LoginView() {
               )}
               <TextField label="E-Mail" type="email" autoComplete="username" value={email} onChange={setEmail} placeholder="name@beispiel.de" />
               <PasswordField label="Passwort" value={password} onChange={setPassword} />
+              <Link href="/passwort-vergessen" className="-mt-3 self-end text-[13px] font-medium text-ink-soft underline-offset-4 hover:text-ink hover:underline">
+                Passwort vergessen?
+              </Link>
               {error && (
                 <p role="alert" className="rounded-sm bg-white/70 px-3 py-2 text-[14px] leading-5 text-danger shadow-[inset_0_0_0_1.5px_var(--danger)]">
                   {error}

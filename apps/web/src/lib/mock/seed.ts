@@ -15,12 +15,20 @@ export interface MockUser {
   mfaEnabled: boolean;
 }
 
+export interface PasswordReset {
+  token: string;
+  userId: string;
+  createdAt: string;
+}
+
 export interface MockDb {
   users: MockUser[];
   projekte: Projekt[];
   audit: AuditEntry[];
   outbox: OutboxMail[];
   invitations: Invitation[];
+  /** Open password reset links. Simulated: the mail lands in the outbox. */
+  resets: PasswordReset[];
   termine: Termin[];
   chat: Record<string, ChatMessage[]>;
 }
@@ -221,5 +229,5 @@ export function createSeed(): MockDb {
     },
   ];
 
-  return { users, projekte, audit: [], outbox: [], invitations, termine: [], chat: {} };
+  return { users, projekte, audit: [], outbox: [], invitations, resets: [], termine: [], chat: {} };
 }

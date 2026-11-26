@@ -58,14 +58,16 @@ Page background is `#e8f5fc` under an animated sky gradient (`.sky`), still when
 ## 5. Layout and navigation
 - App shell (`components/shell.tsx`): from `lg` (1024 px) a glass sidebar (288 px) on the left and one content card on the right, max width 1600 px. Below `lg` a glass top bar with icon navigation and the building switcher as its own card.
 - The building switcher (`projekt-switcher.tsx`) selects the active Projekt; every customer page follows it.
-- Navigation for `kunde`: Dashboard, Immobilien, Wohneinheiten, Abrechnung, Zähler, Reststrom, Meine Daten, Fragen & Antworten. Immobilien to Reststrom are locked until the active Projekt reaches the portal step (`portalFreigeschaltet` from the API).
-- Navigation for `admin`: Projekte, Protokoll, Einladungen, Sicherheit (2FA).
+- Navigation for `kunde`: Dashboard, Immobilien, Wohneinheiten, Abrechnung, Zähler, Reststrom, Meine Daten, Fragen & Antworten, Konto. Immobilien to Reststrom are locked until the active Projekt reaches the portal step (`portalFreigeschaltet` from the API).
+- Navigation for `admin`: Projekte, Protokoll, Einladungen, Sicherheit (2FA), Konto.
 - Breakpoints: Tailwind defaults (`sm` 640, `md` 768, `lg` 1024 px).
 
 ## 6. Pages
 | Route | Role | Purpose | Status |
 |---|---|---|---|
-| `/login` | public | Email and password sign-in, admin TOTP code | Built |
+| `/login` | public | Email and password sign-in, admin TOTP code, link to "Passwort vergessen?" | Built |
+| `/passwort-setzen` | public | Opens an invitation or reset link (`token_hash`, `type`), new password twice, then signs in (admin TOTP step if needed) | Built |
+| `/passwort-vergessen` | public | Requests a reset email, same neutral answer whether the account exists or not | Built |
 | `/registrieren` | public | Self sign-up | Mock only; sign-ups are off in Supabase |
 | `/uebersicht` | kunde | Dashboard: journey step card, counts (Wohneinheiten, Zähler, Angaben), open items, service cards | Built |
 | `/meine-daten` and `/meine-daten/[section]` | kunde | Sections Basisdaten, Mieter & Zähler, Weitere Zähler, Preise & Abschläge, Steuerliche Angaben, Bemerkungen, with progress | Built |
@@ -73,11 +75,11 @@ Page background is `#e8f5fc` under an animated sky gradient (`.sky`), still when
 | `/abrechnung`, `/reststrom` | kunde | Prices, Abschlag, Reststromtarif | Built from existing data only, no invoices or consumption yet |
 | `/fragen-antworten` | kunde | FAQ accordion | Built |
 | `/admin` | admin | Projekt list with landlord, Vertragsstatus, Abrechnungsbereitschaft badge ("Bereit" or "N offen"), progress, account status, last change (date, actor email, Vermieter or Dach für Dach) | Built |
-| `/admin/projekte/[id]` | admin | Projekt detail: Abrechnungsbereitschaft checklist with links to the section to fix, sections read-only with an edit button, Vertragsstatus, Änderungsprotokoll (changes to the Projekt and its Vermieter, the Vermieter's sign-ins) | Built |
+| `/admin/projekte/[id]` | admin | Projekt detail: Abrechnungsbereitschaft checklist with links to the section to fix, sections read-only with an edit button, Vertragsstatus, "Einladen" button for the landlord's login, Änderungsprotokoll (changes to the Projekt and its Vermieter, the Vermieter's sign-ins) | Built |
 | `/admin/protokoll` | admin | Every change and sign-in across the portal, filter by role, loaded page by page | Built |
 | `/admin/einladungen` | admin | Invitations | No backend (invitations dropped from the schema) |
 | `/admin/2fa` | admin | TOTP enrollment | Built |
-| `/konto` | kunde | Account, password | Not built |
+| `/konto` | kunde, admin | Change the password (current password, new one twice) | Built. Admins need a finished 2FA session |
 
 Every page has a loading state (`LoadingBlocks`) and an error state with retry (`ErrorState`), both in `components/page-state.tsx`, under a `PageHeader` with title, subtitle and actions.
 
@@ -112,6 +114,6 @@ Every page has a loading state (`LoadingBlocks`) and an error state with retry (
 - Which screens of `app.dachfuerdach.de` to mirror, and which to do differently.
 - A warning color and type scale tokens.
 - Session expired behavior (redirect to `/login` with a message?).
-- `/konto` page: what a landlord can change themselves.
+- `/konto` page: what a landlord can change besides the password.
 - Remove the dropped chat, booking, invitation and self sign-up UI, or keep it for later.
 - Navigation for tenants once they get access.

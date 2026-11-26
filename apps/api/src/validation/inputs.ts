@@ -21,6 +21,8 @@ export const kundeCreateInput = kundeShape.strict();
 export const kundeAdminUpdateInput = nonEmpty(kundeShape.partial());
 /** No email: it is unique across all landlords, so a 409 would confirm another landlord's address. Admins change it. */
 export const kundeSelfUpdateInput = nonEmpty(kundeShape.omit({ email: true }).partial());
+/** The invitation goes to the Kunde's stored email; the body carries nothing, so an admin cannot redirect it. */
+export const einladungInput = z.object({}).strict();
 export type KundeCreateInput = z.infer<typeof kundeCreateInput>;
 export type KundeUpdateInput = z.infer<typeof kundeAdminUpdateInput>;
 

@@ -424,7 +424,10 @@ export interface OutboxMail {
   at: string;
   to: string;
   subject: string;
+  /** Empty for mails that belong to no projekt, such as a password reset. */
   projektId: string;
+  /** Mock only: the link the simulated mail carries, so the flow can be clicked through locally. */
+  link?: string;
 }
 
 /** Whether the landlord of a projekt can already sign in. */
@@ -478,11 +481,21 @@ export interface InvitationPreview {
   objekt: string;
 }
 
-export const MIN_PASSWORD_LENGTH = 8;
+export const MIN_PASSWORD_LENGTH = 10;
 
-export const registrationSchema = z.object({
-  password: z.string().min(MIN_PASSWORD_LENGTH, `Mindestens ${MIN_PASSWORD_LENGTH} Zeichen`),
-});
+const newPassword = z.string().min(MIN_PASSWORD_LENGTH, `Mindestens ${MIN_PASSWORD_LENGTH} Zeichen`);
+
+export const registrationSchema = z.object({ password: newPassword });
+
+/** A new password typed twice, on /passwort-setzen and /konto. */
+export const passwordChoiceSchema = z
+  .object({ password: newPassword, confirm: z.string() })
+  .refine((v) => v.password === v.confirm, { path: ["confirm"], message: "Die Passwörter stimmen nicht überein." });
+export type PasswordChoice = z.infer<typeof passwordChoiceSchema>;
+
+/** The two Supabase email links that lead to /passwort-setzen. */
+export const PASSWORD_LINK_TYPES = ["invite", "recovery"] as const;
+export type PasswordLinkType = (typeof PASSWORD_LINK_TYPES)[number];
 
 /* ------------------------------------------------------------------ */
 /* Termine (meeting booking)                                           */
