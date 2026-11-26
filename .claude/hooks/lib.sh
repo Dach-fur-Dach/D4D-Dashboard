@@ -8,7 +8,17 @@ if ! command -v jq >/dev/null 2>&1; then
 fi
 
 INPUT=$(cat)
-ROOT=${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}
+
+# The checkout the session works in. CLAUDE_PROJECT_DIR always names the main checkout, but Claude Code worktrees live
+# inside it under .claude/worktrees/, so rooting there made every worktree file look like a protected .claude/ path and
+# put the read gate and the session log check on the main checkout's copies. The hook input's cwd names the real one.
+session_root() {
+  local cwd
+  cwd=$(jq -r '.cwd // empty' <<<"$INPUT")
+  [ -n "$cwd" ] && git -C "$cwd" rev-parse --show-toplevel 2>/dev/null && return
+  printf '%s' "${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
+}
+ROOT=$(session_root)
 SESSION=$(jq -r '.session_id // "unknown"' <<<"$INPUT")
 STATE="$ROOT/.claude/.state/$SESSION"
 mkdir -p "$STATE"
