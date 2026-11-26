@@ -12,6 +12,11 @@ const journeyStep = z.number().int().min(1).max(6).nullable().openapi({ descript
 const row = (name: string, table: string, extra: z.ZodRawShape = {}) =>
   z.object({ id, ...extra }).passthrough().openapi(name, { description: `A row of \`${table}\`, columns as in docs/DATABASE.md` });
 
+const lastChange = z
+  .object({ at: timestamp, actorEmail: z.string(), actorRole: z.enum(userRole.enumValues) })
+  .nullable()
+  .openapi("LastChange", { description: "Newest audit entry of the Projekt, its landlord's Kunde record or the landlord's sign-ins; null when there is none" });
+
 export const schemas = {
   error: z
     .object({
@@ -23,7 +28,7 @@ export const schemas = {
   kunde: row("Kunde", "kunde"),
   kundeListItem: row("KundeListItem", "kunde", { konto: z.enum(["aktiv", "keine_einladung"]) }),
   projekt: row("Projekt", "projekt"),
-  projektSummary: row("ProjektSummary", "projekt", { wohnungCount: z.number().int(), zaehlerCount: z.number().int() }),
+  projektSummary: row("ProjektSummary", "projekt", { wohnungCount: z.number().int(), zaehlerCount: z.number().int(), zuletztGeaendert: lastChange }),
   kundeProjekt: z
     .object({ id, schritt: journeyStep, schrittLabel: z.string().nullable(), portalFreigeschaltet: z.boolean() })
     .passthrough()
@@ -38,7 +43,7 @@ export const schemas = {
   abrechnung: row("Abrechnung", "abrechnung"),
   uebersicht: z
     .object({
-      projekte: z.array(z.object({ id }).passthrough()),
+      projekte: z.array(z.object({ id, zuletztGeaendert: lastChange }).passthrough()),
       kunden: z.array(z.object({ id }).passthrough()),
       wohnungen: z.array(z.object({ id }).passthrough()),
       zaehler: z.array(z.object({ id }).passthrough()),

@@ -2,12 +2,12 @@ import { Router } from "express";
 import { principalOf, projektIdOf } from "../auth/principal";
 import type { Deps } from "../deps";
 import { notFound } from "../http/errors";
-import { listAuditForProjekt, pageAuditForProjekt } from "../services/audit";
+import { listAllAudit, listAuditForProjekt, pageAllAudit, pageAuditForProjekt } from "../services/audit";
 import { createKunde, getKunde, listKunden, updateKunde } from "../services/kunde";
 import { createProjekt, listAllProjekte, pageAllProjekte } from "../services/projekt";
 import { getAdminUebersicht } from "../services/uebersicht";
 import { uuid } from "../validation/fields";
-import { kundeCreateInput, kundeAdminUpdateInput, projektCreateInput } from "../validation/inputs";
+import { auditListQuery, kundeCreateInput, kundeAdminUpdateInput, projektCreateInput } from "../validation/inputs";
 import { pageRequestOf } from "../validation/pagination";
 
 function idParam(value: unknown): string {
@@ -59,6 +59,14 @@ export function adminRoutes({ db, guards, projektAccess }: Deps): Router {
   router.get("/admin/projekte/:projektId/audit", requireRole("admin"), projektAccess, async (req, res) => {
     const page = pageRequestOf(req.query);
     res.json(page ? await pageAuditForProjekt(db, projektIdOf(req), page) : await listAuditForProjekt(db, projektIdOf(req)));
+  });
+
+  /* ---------- Protokoll ---------- */
+
+  router.get("/admin/audit", requireRole("admin"), async (req, res) => {
+    const filter = auditListQuery.parse(req.query);
+    const page = pageRequestOf(req.query);
+    res.json(page ? await pageAllAudit(db, filter, page) : await listAllAudit(db, filter));
   });
 
   return router;

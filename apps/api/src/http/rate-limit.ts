@@ -86,8 +86,8 @@ const SWEEP_THROTTLE_MS = 1000;
 
 export type Policy = "strict" | "docs" | "api";
 
-/** Account linking probes for emails and the demo login mints tokens, so both get the strict policy. */
-const STRICT_ROUTES = new Set(["POST /konto/verknuepfen", "POST /demo/login"]);
+/** Account linking probes for emails, the demo login mints tokens and the sign-in record writes rows: all get the strict policy. */
+const STRICT_ROUTES = new Set(["POST /konto/verknuepfen", "POST /konto/anmeldung", "POST /demo/login"]);
 const DOCS_ROUTES = new Set(["GET /openapi.json", "GET /docs"]);
 
 /** Express matches routes case-insensitively and with an optional trailing slash, so the policy lookup must too. */

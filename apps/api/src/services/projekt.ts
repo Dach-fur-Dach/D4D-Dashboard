@@ -6,7 +6,7 @@ import { notFound } from "../http/errors";
 import { changedFields } from "../validation/fields";
 import type { ProjektCreateInput, ProjektUpdateInput } from "../validation/inputs";
 import type { PageRequest } from "../validation/pagination";
-import { writeAudit } from "./audit";
+import { lastChangeOfProjekt, writeAudit } from "./audit";
 import { kontoStatus } from "./kunde";
 import { olderThan, sortKeyOf, toPage } from "./page";
 
@@ -92,7 +92,7 @@ export async function listProjekteOfKunde(db: Db, kundeId: string) {
   return rows.map(({ vertragsstatus: status, ...rest }) => ({ ...rest, ...journeyOf(status) }));
 }
 
-const adminSummaryColumns = { ...summaryColumns, kundeId: kunde.id, ...kundeSummaryColumns };
+const adminSummaryColumns = { ...summaryColumns, kundeId: kunde.id, ...kundeSummaryColumns, zuletztGeaendert: lastChangeOfProjekt };
 
 export function listAllProjekte(db: Db) {
   return db

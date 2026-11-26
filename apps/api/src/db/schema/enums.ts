@@ -25,5 +25,5 @@ export const zaehlerArt = pgEnum("zaehler_art", [
 ]);
 export const zaehlerBauart = pgEnum("zaehler_bauart", ["ehz", "drei_punkt"]);
 
-export const auditEntitaet = pgEnum("audit_entitaet", ["kunde", "projekt", "wohnung", "zaehler", "stromvertrag"]);
-export const auditAktion = pgEnum("audit_aktion", ["anlegen", "aendern", "loeschen"]);
+export const auditEntitaet = pgEnum("audit_entitaet", ["kunde", "projekt", "wohnung", "zaehler", "stromvertrag", "anmeldung"]);
+export const auditAktion = pgEnum("audit_aktion", ["anlegen", "aendern", "loeschen", "anmelden"]);

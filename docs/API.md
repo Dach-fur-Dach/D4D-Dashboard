@@ -36,7 +36,7 @@ Deprecation plan for the unversioned `/api`:
 
 ### Pagination
 
-`GET /api/admin/projekte` and `GET /api/admin/projekte/:projektId/audit` page with a cursor:
+`GET /api/admin/projekte`, `GET /api/admin/projekte/:projektId/audit` and `GET /api/admin/audit` page with a cursor:
 
 - Without `limit` and `cursor` they answer as before: a plain array (the audit route: the newest 200 entries).
 - With `limit` (1 to 200, default 50) or `cursor` they answer `{ "items": [...], "nextCursor": "..." }`. Pass `nextCursor` as `cursor` to get the next page; it is `null` on the last page.
@@ -78,9 +78,10 @@ Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies ta
 | GET, POST | `/api/admin/kunden` | List with account status, create |
 | GET, PATCH | `/api/admin/kunden/:kundeId` | Read, change |
 | POST | `/api/admin/kunden/:kundeId/projekte` | New building for a Kunde |
-| GET | `/api/admin/projekte` | All buildings with Kunde and account status. Paginated with `limit` / `cursor` |
-| GET | `/api/admin/uebersicht` | Every Projekt with its Kunde, Wohnungen, Zähler and Stromverträge in one response (five queries), for the admin overview |
-| GET | `/api/admin/projekte/:projektId/audit` | Changes, newest first: the last 200, or paginated with `limit` / `cursor` |
+| GET | `/api/admin/projekte` | All buildings with Kunde, account status and `zuletztGeaendert` (newest audit entry in the Projekt log scope: date, actor email, actor role; null when none). Paginated with `limit` / `cursor` |
+| GET | `/api/admin/uebersicht` | Every Projekt with its Kunde, Wohnungen, Zähler and Stromverträge in one response (five queries), for the admin overview. Projekt rows carry `zuletztGeaendert` as above |
+| GET | `/api/admin/projekte/:projektId/audit` | Changes to the Projekt, to its landlord's Kunde record and the landlord's sign-ins, newest first: the last 200, or paginated with `limit` / `cursor` |
+| GET | `/api/admin/audit` | Every audit entry across the portal, newest first: the last 200, or paginated. Optional `actorRole` (`kunde` or `admin`) |
 
 ### Public
 
@@ -96,6 +97,7 @@ Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies ta
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | POST | `/api/konto/verknuepfen` | signed in, no role yet, strict rate limit | Links the new Supabase user to the Kunde with the same email, once. Unknown email, already linked Kunde and a second login all answer 404 |
+| POST | `/api/konto/anmeldung` | kunde, admin (with MFA), strict rate limit | Records the sign-in in the audit log (`anmeldung` / `anmelden`, no field names), at most once per user within 30 minutes. Answers 204. The web calls it once after a sign-in and ignores failures |
 
 An admin creates the Kunde first. The landlord then signs up with Supabase (password or Google) using that email and calls `verknuepfen` with the new session. Supabase must have "Confirm email" on: the API trusts the `email` claim of the token for the match.
 
@@ -126,7 +128,7 @@ Every request on the API router (`/api/v1` and `/api`) passes one in-process lim
 
 | Policy | Routes | Default | Config |
 |---|---|---|---|
-| strict | `POST /konto/verknuepfen` (probes for emails), `POST /demo/login` (mints tokens) | 30 per 15 minutes | `RATE_LIMIT_STRICT_MAX`, `RATE_LIMIT_STRICT_WINDOW_SECONDS` |
+| strict | `POST /konto/verknuepfen` (probes for emails), `POST /konto/anmeldung` (writes audit rows), `POST /demo/login` (mints tokens) | 30 per 15 minutes | `RATE_LIMIT_STRICT_MAX`, `RATE_LIMIT_STRICT_WINDOW_SECONDS` |
 | docs | `GET /openapi.json`, `GET /docs` | 600 per minute | `RATE_LIMIT_DOCS_MAX`, `RATE_LIMIT_WINDOW_SECONDS` |
 | api | Every other path under the prefix, including unknown ones | 300 per minute | `RATE_LIMIT_API_MAX`, `RATE_LIMIT_WINDOW_SECONDS` |
 | none | `GET /health` (outside the prefix) | Not limited | |

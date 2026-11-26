@@ -87,6 +87,11 @@ const ROUTES: RouteCase[] = [
     call: async () => ({ path: "/api/konto/verknuepfen" }),
   },
   {
+    route: "POST /api/konto/anmeldung",
+    expected: { anonym: 401, kundeA: 204, kundeB: 204, adminAal1: "mfa_required", adminAal2: 204 },
+    call: async () => ({ path: "/api/konto/anmeldung" }),
+  },
+  {
     route: "GET /api/me",
     expected: { anonym: 401, kundeA: 200, kundeB: 200, adminAal1: "mfa_required", adminAal2: 200 },
     call: async () => ({ path: "/api/me" }),
@@ -184,6 +189,7 @@ const ROUTES: RouteCase[] = [
     expected: adminOnly(200),
     call: async () => ({ path: `/api/admin/projekte/${ids.projektA}/audit` }),
   },
+  { route: "GET /api/admin/audit", expected: adminOnly(200), call: async () => ({ path: "/api/admin/audit" }) },
 
   /* ---------- demo logins (mounted only when DEMO_LOGINS=true, which production refuses) ---------- */
   { route: "GET /api/demo/personas", expected: everyone(200), call: async () => ({ path: "/api/demo/personas" }) },

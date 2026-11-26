@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { messstellenbetreiberArt, serviceModell, strompreismodell, vertragsstatus, zaehlerArt, zaehlerBauart } from "../db/schema";
+import { messstellenbetreiberArt, serviceModell, strompreismodell, userRole, vertragsstatus, zaehlerArt, zaehlerBauart } from "../db/schema";
 import { email, euro, eurPerKwh, isoDate, nonEmpty, optionalText, plz, requiredText, uuid } from "./fields";
 
 /* ---------- kunde ---------- */
@@ -111,3 +111,6 @@ export const stromvertragCreateInput = stromvertragShape.extend({ wohnungId: uui
 export const stromvertragUpdateInput = nonEmpty(stromvertragShape.partial());
 export type StromvertragCreateInput = z.infer<typeof stromvertragCreateInput>;
 export type StromvertragUpdateInput = z.infer<typeof stromvertragUpdateInput>;
+
+/** Query of GET /admin/audit next to limit and cursor, which pageRequestOf() reads. */
+export const auditListQuery = z.object({ actorRole: z.enum(userRole.enumValues).optional() });

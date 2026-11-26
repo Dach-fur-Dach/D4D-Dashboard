@@ -61,6 +61,7 @@ before(async () => {
 
   const kundeId = (await call("POST", "/api/admin/kunden", admin, { vorname: "Paula", nachname: "Seiten", email: "paula.seiten@example.test" })).body.id;
   auditProjektId = (await call("POST", `/api/admin/kunden/${kundeId}/projekte`, admin, { projektname: "Blättern" })).body.id;
+  // With the Kunde and Projekt creation entries, the Projekt log holds 9 entries.
   for (let i = 1; i <= 7; i++) {
     assert.equal((await call("PATCH", `/api/projekte/${auditProjektId}`, admin, { abschlagDefault: i })).status, 200);
   }
@@ -91,13 +92,13 @@ describe("cursor pagination", () => {
   test("without limit or cursor the audit route keeps its plain array", async () => {
     const res = await call("GET", `/api/admin/projekte/${auditProjektId}/audit`, admin);
     assert.ok(Array.isArray(res.body));
-    assert.equal(res.body.length, 8);
+    assert.equal(res.body.length, 9);
   });
 
   test("audit pages return every entry exactly once, in the unpaginated order", async () => {
     const all = (await call("GET", `/api/v1/admin/projekte/${auditProjektId}/audit`, admin)).body as Row[];
     const pages = await allPages(`/api/v1/admin/projekte/${auditProjektId}/audit`, admin, 3);
-    assert.deepEqual(pages.map((p) => p.length), [3, 3, 2]);
+    assert.deepEqual(pages.map((p) => p.length), [3, 3, 3]);
     assert.deepEqual(pages.flat().map((r) => r.id), all.map((r) => r.id));
   });
 
@@ -111,7 +112,7 @@ describe("cursor pagination", () => {
   test("a page response is items plus nextCursor, the last page has none", async () => {
     const res = await call("GET", `/api/admin/projekte/${auditProjektId}/audit?limit=200`, admin);
     assert.deepEqual(Object.keys(res.body).sort(), ["items", "nextCursor"]);
-    assert.equal(res.body.items.length, 8);
+    assert.equal(res.body.items.length, 9);
     assert.equal(res.body.nextCursor, null);
   });
 

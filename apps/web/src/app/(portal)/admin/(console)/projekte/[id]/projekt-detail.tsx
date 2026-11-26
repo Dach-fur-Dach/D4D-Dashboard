@@ -7,6 +7,7 @@ import { SECTION_LABEL, VERTRAGSSTATUS, VERTRAGSSTATUS_LABEL, isAdminProjekt, pr
 import { api } from "@/lib/api";
 import { useAsync } from "@/lib/hooks";
 import { formatDateTime } from "@/lib/utils";
+import { AuditEntryDetails } from "@/components/audit-entry";
 import { ErrorState, LoadingBlocks } from "@/components/page-state";
 import { KontoBadge } from "@/components/status-badge";
 import { ProgressMeter } from "@/components/progress-meter";
@@ -118,20 +119,12 @@ export function ProjektDetail({ id }: { id: string }) {
                   <History className="size-4" aria-hidden /> Änderungsprotokoll
                 </h2>
                 {!audit.data?.length ? (
-                  <p className="text-[13px] text-ink-soft">Noch keine Änderungen an Preisen oder Steuerdaten.</p>
+                  <p className="text-[13px] text-ink-soft">Noch keine Änderungen oder Anmeldungen.</p>
                 ) : (
                   <ul className="space-y-3">
                     {audit.data.map((a) => (
-                      <li key={a.id} className="text-[13px] leading-[18px]">
-                        <p className="font-semibold">
-                          {a.section === "preise" ? "Preise" : "Steuer"} · {a.actorEmail}
-                        </p>
-                        <p className="text-ink-soft">{formatDateTime(a.at)}</p>
-                        <ul className="mt-1 list-disc pl-4">
-                          {a.changes.map((c) => (
-                            <li key={c}>{c}</li>
-                          ))}
-                        </ul>
+                      <li key={a.id}>
+                        <AuditEntryDetails entry={a} />
                       </li>
                     ))}
                   </ul>

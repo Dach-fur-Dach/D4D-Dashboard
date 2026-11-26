@@ -8,6 +8,7 @@ import {
   projektCreateInput,
   stromvertragCreateInput,
   stromvertragUpdateInput,
+  auditListQuery,
   wohnungInput,
   zaehlerAdminCreateInput,
   zaehlerAdminUpdateInput,
@@ -25,6 +26,8 @@ type RouteSpec = {
   access: Access;
   summary: string;
   body?: z.ZodTypeAny;
+  /** Query parameters besides `limit` and `cursor`. */
+  query?: z.AnyZodObject;
   /** Set on list routes that page when `limit` or `cursor` is given: the unpaginated item and the page object. */
   paged?: { item: z.ZodTypeAny; page: z.ZodTypeAny };
   response?: z.ZodTypeAny;
@@ -33,6 +36,7 @@ type RouteSpec = {
 
 const P = "/projekte/:projektId";
 const list = (item: z.ZodTypeAny) => z.array(item);
+const auditPaged = { item: schemas.auditEntry, page: pageOf("AuditEntryPage", schemas.auditEntry) };
 
 const ROUTES: RouteSpec[] = [
   { method: "get", path: "/me", access: "kunde, admin", summary: "Role, MFA state, own Kunde record", response: schemas.me },
@@ -40,6 +44,7 @@ const ROUTES: RouteSpec[] = [
   { method: "patch", path: "/kunde", access: "kunde", summary: "Change own Kunde (not the email)", body: kundeSelfUpdateInput, response: schemas.kunde },
   { method: "get", path: "/projekte", access: "kunde", summary: "Own buildings with counts, journey step and portal unlock", response: list(schemas.kundeProjektSummary) },
   { method: "post", path: "/konto/verknuepfen", access: "signed in", summary: "Link a new login to the Kunde with the same email", response: schemas.kunde, status: 201 },
+  { method: "post", path: "/konto/anmeldung", access: "kunde, admin", summary: "Record a sign-in in the audit log, at most once per user within 30 minutes", status: 204 },
 
   { method: "get", path: P, access: "kunde, admin", summary: "One Projekt. A kunde receives the KundeProjekt view", response: z.union([schemas.projekt, schemas.kundeProjekt]) },
   { method: "patch", path: P, access: "kunde, admin", summary: "Change a Projekt. A kunde may send a subset of these fields only and receives the KundeProjekt view", body: projektAdminUpdateInput, response: z.union([schemas.projekt, schemas.kundeProjekt]) },
@@ -64,7 +69,8 @@ const ROUTES: RouteSpec[] = [
   { method: "post", path: "/admin/kunden/:kundeId/projekte", access: "admin", summary: "New building for a Kunde", body: projektCreateInput, response: schemas.projekt, status: 201 },
   { method: "get", path: "/admin/projekte", access: "admin", summary: "All buildings with Kunde and account status", paged: { item: schemas.projektSummary, page: pageOf("ProjektSummaryPage", schemas.projektSummary) } },
   { method: "get", path: "/admin/uebersicht", access: "admin", summary: "Every Projekt with its rows, for the admin overview", response: schemas.uebersicht },
-  { method: "get", path: "/admin/projekte/:projektId/audit", access: "admin", summary: "Changes to a Projekt, newest first (the newest 200 when unpaginated)", paged: { item: schemas.auditEntry, page: pageOf("AuditEntryPage", schemas.auditEntry) } },
+  { method: "get", path: "/admin/projekte/:projektId/audit", access: "admin", summary: "Changes to a Projekt, its landlord's Kunde record and the landlord's sign-ins, newest first (the newest 200 when unpaginated)", paged: auditPaged },
+  { method: "get", path: "/admin/audit", access: "admin", summary: "Every audit entry, newest first (the newest 200 when unpaginated), optionally by actor role", query: auditListQuery, paged: auditPaged },
 
   { method: "get", path: "/openapi.json", access: "public", summary: "This document" },
   { method: "get", path: "/docs", access: "public", summary: "Swagger UI for this document" },
@@ -104,7 +110,7 @@ function register(registry: OpenAPIRegistry, route: RouteSpec) {
     security: isPublic ? [] : [{ bearerAuth: [] }],
     request: {
       params: pathParams(route.path),
-      query: route.paged ? pageQuery : undefined,
+      query: route.paged ? pageQuery.merge(route.query ?? z.object({})) : route.query,
       body: route.body ? { content: json(route.body), required: true } : undefined,
     },
     responses: {

@@ -1,5 +1,6 @@
 import type {
   AuditEntry,
+  AuditPage,
   ChatEvent,
   ChatMessage,
   DayAvailability,
@@ -14,6 +15,7 @@ import type {
   Projekt,
   ProjektListItem,
   ProjektSummary,
+  Role,
   SectionKey,
   SessionUser,
   Vertragsstatus,
@@ -54,6 +56,7 @@ export interface Api {
     get(id: string): Promise<Projekt | KundeProjekt>;
     saveSection(id: string, key: SectionKey, data: unknown): Promise<Projekt | KundeProjekt>;
     setStatus(id: string, status: Vertragsstatus): Promise<{ projekt: Projekt; inviteSentTo?: string }>;
+    /** The Projekt's change log, including its landlord's Vermieter changes and sign-ins. */
     audit(id: string): Promise<AuditEntry[]>;
   };
   termine: {
@@ -75,6 +78,8 @@ export interface Api {
     invitations(): Promise<Invitation[]>;
     /** Sends a new invitation, or a fresh link when one is already open for the projekt. */
     invite(input: InvitationInput): Promise<Invitation>;
+    /** Every change log entry across the portal, newest first, one page at a time. */
+    audit(query: { actorRole?: Role; cursor?: string }): Promise<AuditPage>;
   };
   dev: {
     resetDemoData(): Promise<void>;

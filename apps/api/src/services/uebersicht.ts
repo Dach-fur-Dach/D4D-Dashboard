@@ -1,6 +1,7 @@
 import { asc, desc, eq, getTableColumns } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { kunde, projekt, stromvertrag, wohnung, zaehler } from "../db/schema";
+import { lastChangeOfProjekt } from "./audit";
 import { kundeColumns } from "./kunde";
 import { kundeSummaryColumns } from "./projekt";
 
@@ -11,7 +12,7 @@ import { kundeSummaryColumns } from "./projekt";
 export async function getAdminUebersicht(db: Db) {
   const [projekte, kunden, wohnungen, zaehlerRows, stromvertraege] = await Promise.all([
     db
-      .select({ ...getTableColumns(projekt), ...kundeSummaryColumns })
+      .select({ ...getTableColumns(projekt), ...kundeSummaryColumns, zuletztGeaendert: lastChangeOfProjekt })
       .from(projekt)
       .innerJoin(kunde, eq(kunde.id, projekt.kundeId))
       .orderBy(desc(projekt.updatedAt)),

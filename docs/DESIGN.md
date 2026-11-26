@@ -59,7 +59,7 @@ Page background is `#e8f5fc` under an animated sky gradient (`.sky`), still when
 - App shell (`components/shell.tsx`): from `lg` (1024 px) a glass sidebar (288 px) on the left and one content card on the right, max width 1600 px. Below `lg` a glass top bar with icon navigation and the building switcher as its own card.
 - The building switcher (`projekt-switcher.tsx`) selects the active Projekt; every customer page follows it.
 - Navigation for `kunde`: Dashboard, Immobilien, Wohneinheiten, Abrechnung, Zähler, Reststrom, Meine Daten, Fragen & Antworten. Immobilien to Reststrom are locked until the active Projekt reaches the portal step (`portalFreigeschaltet` from the API).
-- Navigation for `admin`: Projekte, Einladungen, Sicherheit (2FA).
+- Navigation for `admin`: Projekte, Protokoll, Einladungen, Sicherheit (2FA).
 - Breakpoints: Tailwind defaults (`sm` 640, `md` 768, `lg` 1024 px).
 
 ## 6. Pages
@@ -72,8 +72,9 @@ Page background is `#e8f5fc` under an animated sky gradient (`.sky`), still when
 | `/immobilien`, `/wohneinheiten`, `/zaehler` | kunde | Building, flats and meters of the active Projekt, read views | Built, locked until portal step |
 | `/abrechnung`, `/reststrom` | kunde | Prices, Abschlag, Reststromtarif | Built from existing data only, no invoices or consumption yet |
 | `/fragen-antworten` | kunde | FAQ accordion | Built |
-| `/admin` | admin | Projekt list with landlord, Vertragsstatus, progress, account status | Built |
-| `/admin/projekte/[id]` | admin | Projekt detail: sections read-only with an edit button, Vertragsstatus | Built |
+| `/admin` | admin | Projekt list with landlord, Vertragsstatus, progress, account status, last change (date, actor email, Vermieter or Dach für Dach) | Built |
+| `/admin/projekte/[id]` | admin | Projekt detail: sections read-only with an edit button, Vertragsstatus, Änderungsprotokoll (changes to the Projekt and its Vermieter, the Vermieter's sign-ins) | Built |
+| `/admin/protokoll` | admin | Every change and sign-in across the portal, filter by role, loaded page by page | Built |
 | `/admin/einladungen` | admin | Invitations | No backend (invitations dropped from the schema) |
 | `/admin/2fa` | admin | TOTP enrollment | Built |
 | `/konto` | kunde | Account, password | Not built |

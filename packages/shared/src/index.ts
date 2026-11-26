@@ -294,14 +294,61 @@ export function isPortalUnlocked(status: Vertragsstatus | null): boolean {
 /* Admin-only records                                                  */
 /* ------------------------------------------------------------------ */
 
+export const ROLE_LABEL: Record<Role, string> = {
+  kunde: "Vermieter",
+  admin: "Dach für Dach",
+};
+
+/** Mirrors the audit_entitaet and audit_aktion enums of the API. */
+export const AUDIT_ENTITAETEN = ["kunde", "projekt", "wohnung", "zaehler", "stromvertrag", "anmeldung"] as const;
+export type AuditEntitaet = (typeof AUDIT_ENTITAETEN)[number];
+export const AUDIT_AKTIONEN = ["anlegen", "aendern", "loeschen", "anmelden"] as const;
+export type AuditAktion = (typeof AUDIT_AKTIONEN)[number];
+
+const AUDIT_ENTITAET_LABEL: Record<AuditEntitaet, string> = {
+  kunde: "Vermieter",
+  projekt: "Projekt",
+  wohnung: "Wohnung",
+  zaehler: "Zähler",
+  stromvertrag: "Stromvertrag",
+  anmeldung: "Anmeldung",
+};
+
+const AUDIT_AKTION_LABEL: Record<AuditAktion, string> = {
+  anlegen: "angelegt",
+  aendern: "geändert",
+  loeschen: "gelöscht",
+  anmelden: "",
+};
+
+/** One audit entry. Only the names of changed fields are stored, never their values. */
 export interface AuditEntry {
   id: string;
-  projektId: string;
+  /** Null for entries that belong to a person, not a building: Vermieter changes and sign-ins. */
+  projektId: string | null;
   at: string;
   actorEmail: string;
   actorRole: Role;
-  section: "preise" | "steuer";
+  entitaet: AuditEntitaet;
+  aktion: AuditAktion;
   changes: string[];
+}
+
+/** "Zähler geändert", "Wohnung angelegt", "Anmeldung". */
+export function auditLabel(e: Pick<AuditEntry, "entitaet" | "aktion">): string {
+  return [AUDIT_ENTITAET_LABEL[e.entitaet], AUDIT_AKTION_LABEL[e.aktion]].filter(Boolean).join(" ");
+}
+
+export interface AuditPage {
+  items: AuditEntry[];
+  nextCursor: string | null;
+}
+
+/** The newest audit entry of a Projekt, shown in the admin list. */
+export interface LastChange {
+  at: string;
+  actorEmail: string;
+  actorRole: Role;
 }
 
 export interface OutboxMail {
@@ -331,6 +378,7 @@ export interface ProjektListItem {
   konto: KontoStatus;
   mieterCount: number;
   updatedAt: string;
+  zuletztGeaendert: LastChange | null;
 }
 
 /* ------------------------------------------------------------------ */
