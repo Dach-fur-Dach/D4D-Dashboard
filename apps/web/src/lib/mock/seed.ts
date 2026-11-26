@@ -124,7 +124,7 @@ export function createSeed(): MockDb {
           vorname: "Greta",
           name: "Schulz",
           wohnung: "EG links",
-          rechnungsadresse: "",
+          rechnungsadresse: "Beispielweg 4, 50667 Köln",
           zaehler: { zaehlertyp: "Unterzähler", nummerAlt: "1EMH0055001", nummerNeu: "1EMH0066001", einbaudatum: "2026-10-12" },
         },
         {
@@ -132,7 +132,7 @@ export function createSeed(): MockDb {
           vorname: "Hakan",
           name: "Aydin",
           wohnung: "1. OG links",
-          rechnungsadresse: "",
+          rechnungsadresse: "Beispielweg 4, 50667 Köln",
           zaehler: { zaehlertyp: "Unterzähler", nummerAlt: "1EMH0055002", nummerNeu: "1EMH0066002", einbaudatum: "2026-10-12" },
         },
         {
@@ -140,13 +140,14 @@ export function createSeed(): MockDb {
           vorname: "Ines",
           name: "Roth",
           wohnung: "2. OG rechts",
-          rechnungsadresse: "",
+          rechnungsadresse: "Beispielweg 4, 50667 Köln",
           zaehler: { zaehlertyp: "Unterzähler", nummerAlt: "1EMH0055003", nummerNeu: "", einbaudatum: "" },
         },
       ],
       weitereZaehler: [
         { id: "z-3", art: "Allgemeinstrom", nummer: "1EMH0099100", einbaudatum: "2026-10-12" },
         { id: "z-4", art: "PV-Erzeugung", nummer: "1EMH0099101", einbaudatum: "2026-10-14" },
+        { id: "z-5", art: "Summenzähler", nummer: "1EMH0099102", einbaudatum: "2026-10-14" },
       ],
       preise: { arbeitspreisPv: 27, arbeitspreisReststrom: 31, grundgebuehr: 10, abschlag: 62, startdatum: "2026-12-01" },
       steuer: {

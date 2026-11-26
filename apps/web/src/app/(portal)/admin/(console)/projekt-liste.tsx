@@ -7,7 +7,7 @@ import { ROLE_LABEL, VERTRAGSSTATUS, VERTRAGSSTATUS_LABEL, type LastChange, type
 import { api } from "@/lib/api";
 import { useAsync } from "@/lib/hooks";
 import { cn, formatDateTime } from "@/lib/utils";
-import { KontoBadge, StatusBadge } from "@/components/status-badge";
+import { BereitschaftBadge, KontoBadge, StatusBadge } from "@/components/status-badge";
 import { ProgressMeter } from "@/components/progress-meter";
 import { ErrorState, LoadingBlocks, PageHeader } from "@/components/page-state";
 
@@ -79,6 +79,7 @@ export function ProjektListe() {
                     <th scope="col" className="px-5 py-3">Objekt</th>
                     <th scope="col" className="hidden px-5 py-3 md:table-cell">Vermieter</th>
                     <th scope="col" className="px-5 py-3">Vertragsstatus</th>
+                    <th scope="col" className="px-5 py-3">Abrechnungsbereit</th>
                     <th scope="col" className="hidden px-5 py-3 lg:table-cell">Angaben</th>
                     <th scope="col" className="hidden px-5 py-3 xl:table-cell">Zuletzt geändert</th>
                     <th scope="col" className="w-10 px-3 py-3"><span className="sr-only">Öffnen</span></th>
@@ -98,6 +99,7 @@ export function ProjektListe() {
                         <span className="mt-1 inline-block"><KontoBadge konto={p.konto} /></span>
                       </td>
                       <td className="px-5 py-4"><StatusBadge status={p.vertragsstatus} /></td>
+                      <td className="px-5 py-4"><BereitschaftBadge bereitschaft={p.bereitschaft} /></td>
                       <td className="hidden px-5 py-4 lg:table-cell">
                         <ProgressMeter done={p.progress.complete} total={p.progress.required} label="Pflichtbereiche" />
                       </td>

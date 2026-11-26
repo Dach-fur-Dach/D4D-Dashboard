@@ -291,6 +291,74 @@ export function isPortalUnlocked(status: Vertragsstatus | null): boolean {
 }
 
 /* ------------------------------------------------------------------ */
+/* Abrechnungsbereitschaft (admin only)                                */
+/* ------------------------------------------------------------------ */
+
+export const BEREITSCHAFT_CHECK_KEYS = [
+  "vertragsstatus",
+  "preise",
+  "reststrom",
+  "netz",
+  "unterschrift",
+  "summenzaehler",
+  "wohnungZaehler",
+  "wohnungVertrag",
+  "doppelteWohnungen",
+  "meloMalo",
+  "abrechnungsluecken",
+  "steuer",
+] as const;
+export type BereitschaftCheckKey = (typeof BEREITSCHAFT_CHECK_KEYS)[number];
+
+/** Where an admin fixes a check: a section of the admin detail page, the Vertragsstatus panel, or nowhere yet. */
+export type BereitschaftSection = SectionKey | "vertragsstatus" | null;
+
+/** A blocker check that fails is "offen" and keeps the Projekt from billing; a non-blocker that fails is a "warnung". */
+export const BEREITSCHAFT_CHECKS: Record<BereitschaftCheckKey, { label: string; blocker: boolean; section: BereitschaftSection }> = {
+  vertragsstatus: { label: "Vertragsstatus", blocker: true, section: "vertragsstatus" },
+  preise: { label: "Preise und Abschlag", blocker: true, section: "preise" },
+  reststrom: { label: "Reststromanbieter und Tarif", blocker: true, section: "preise" },
+  netz: { label: "Netzbetreiber, Messstellenbetreiber, Startdatum", blocker: true, section: "basisdaten" },
+  unterschrift: { label: "Unterschriebener Auftrag", blocker: true, section: "vertragsstatus" },
+  summenzaehler: { label: "Summenzähler", blocker: true, section: "weitereZaehler" },
+  wohnungZaehler: { label: "Zähler je Wohneinheit", blocker: true, section: "mieter" },
+  wohnungVertrag: { label: "Stromvertrag je Wohneinheit", blocker: true, section: "mieter" },
+  doppelteWohnungen: { label: "Doppelte Wohneinheiten", blocker: true, section: "mieter" },
+  meloMalo: { label: "MeLo und MaLo", blocker: false, section: "mieter" },
+  abrechnungsluecken: { label: "Lücken in den Abrechnungen", blocker: false, section: null },
+  steuer: { label: "Steuerliche Angaben", blocker: false, section: "steuer" },
+};
+
+export const bereitschaftCheckSchema = z.object({
+  key: z.enum(BEREITSCHAFT_CHECK_KEYS),
+  label: z.string(),
+  status: z.enum(["ok", "offen", "warnung"]),
+  detail: z.string(),
+  section: z.enum([...SECTION_KEYS, "vertragsstatus"]).nullable(),
+});
+export type BereitschaftCheck = z.infer<typeof bereitschaftCheckSchema>;
+
+/** The badge in the admin Projekt list: "bereit" once no blocker is open. Warnungen never block. */
+export const bereitschaftSummarySchema = z.object({
+  status: z.enum(["bereit", "offen"]),
+  offeneBlocker: z.number().int().nonnegative(),
+  warnungen: z.number().int().nonnegative(),
+});
+export type BereitschaftSummary = z.infer<typeof bereitschaftSummarySchema>;
+
+export const abrechnungsbereitschaftSchema = bereitschaftSummarySchema.extend({
+  projektId: z.string(),
+  checks: z.array(bereitschaftCheckSchema),
+});
+export type Abrechnungsbereitschaft = z.infer<typeof abrechnungsbereitschaftSchema>;
+
+export function summarizeBereitschaft(checks: Pick<BereitschaftCheck, "status">[]): BereitschaftSummary {
+  const offeneBlocker = checks.filter((c) => c.status === "offen").length;
+  const warnungen = checks.filter((c) => c.status === "warnung").length;
+  return { status: offeneBlocker === 0 ? "bereit" : "offen", offeneBlocker, warnungen };
+}
+
+/* ------------------------------------------------------------------ */
 /* Admin-only records                                                  */
 /* ------------------------------------------------------------------ */
 
@@ -377,6 +445,7 @@ export interface ProjektListItem {
   progress: ProjektProgress;
   konto: KontoStatus;
   mieterCount: number;
+  bereitschaft: BereitschaftSummary;
   updatedAt: string;
   zuletztGeaendert: LastChange | null;
 }

@@ -1,4 +1,5 @@
 import type {
+  Abrechnungsbereitschaft,
   AuditEntry,
   AuditPage,
   ChatEvent,
@@ -58,6 +59,8 @@ export interface Api {
     setStatus(id: string, status: Vertragsstatus): Promise<{ projekt: Projekt; inviteSentTo?: string }>;
     /** The Projekt's change log, including its landlord's Vermieter changes and sign-ins. */
     audit(id: string): Promise<AuditEntry[]>;
+    /** Admin only: the billing readiness checklist of one Projekt. */
+    bereitschaft(id: string): Promise<Abrechnungsbereitschaft>;
   };
   termine: {
     team(): Promise<TeamMember[]>;

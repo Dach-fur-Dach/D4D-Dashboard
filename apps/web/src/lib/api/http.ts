@@ -1,10 +1,12 @@
 import {
+  abrechnungsbereitschaftSchema,
   projektProgress,
   toKundeView,
   VERTRAGSSTATUS,
   ZAEHLER_ARTEN,
   type AuditEntry,
   type AuditPage,
+  type BereitschaftSummary,
   type ChatMessage,
   type KontoStatus,
   type LastChange,
@@ -96,7 +98,13 @@ interface ApiVertrag {
   enddatum: string | null;
 }
 
-type ApiProjektListRow = ApiProjekt & { kundeName: string | null; kundeEmail: string | null; konto: KontoStatus; zuletztGeaendert: LastChange | null };
+type ApiProjektListRow = ApiProjekt & {
+  kundeName: string | null;
+  kundeEmail: string | null;
+  konto: KontoStatus;
+  zuletztGeaendert: LastChange | null;
+  bereitschaft: BereitschaftSummary;
+};
 
 /** GET /admin/uebersicht: every row the admin overview needs, for all Projekte in one response. */
 interface ApiUebersicht {
@@ -579,6 +587,7 @@ function toProjektListe(u: ApiUebersicht): ProjektListItem[] {
       progress: projektProgress(p),
       konto: r.konto,
       mieterCount: p.mieter.length,
+      bereitschaft: r.bereitschaft,
       updatedAt: r.updatedAt,
       zuletztGeaendert: r.zuletztGeaendert,
     }];
@@ -660,6 +669,9 @@ export const httpApi: Api = {
     },
     async audit(id) {
       return get<AuditEntry[]>(`/admin/projekte/${id}/audit`);
+    },
+    async bereitschaft(id) {
+      return abrechnungsbereitschaftSchema.parse(await get<unknown>(`/admin/projekte/${id}/abrechnungsbereitschaft`));
     },
   },
 

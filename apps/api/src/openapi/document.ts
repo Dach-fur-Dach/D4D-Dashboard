@@ -67,8 +67,9 @@ const ROUTES: RouteSpec[] = [
   { method: "get", path: "/admin/kunden/:kundeId", access: "admin", summary: "One Kunde", response: schemas.kunde },
   { method: "patch", path: "/admin/kunden/:kundeId", access: "admin", summary: "Change a Kunde", body: kundeAdminUpdateInput, response: schemas.kunde },
   { method: "post", path: "/admin/kunden/:kundeId/projekte", access: "admin", summary: "New building for a Kunde", body: projektCreateInput, response: schemas.projekt, status: 201 },
-  { method: "get", path: "/admin/projekte", access: "admin", summary: "All buildings with Kunde and account status", paged: { item: schemas.projektSummary, page: pageOf("ProjektSummaryPage", schemas.projektSummary) } },
+  { method: "get", path: "/admin/projekte", access: "admin", summary: "All buildings with Kunde, account status and Abrechnungsbereitschaft badge", paged: { item: schemas.projektSummary, page: pageOf("ProjektSummaryPage", schemas.projektSummary) } },
   { method: "get", path: "/admin/uebersicht", access: "admin", summary: "Every Projekt with its rows, for the admin overview", response: schemas.uebersicht },
+  { method: "get", path: "/admin/projekte/:projektId/abrechnungsbereitschaft", access: "admin", summary: "Billing readiness checklist of a Projekt", response: schemas.abrechnungsbereitschaft },
   { method: "get", path: "/admin/projekte/:projektId/audit", access: "admin", summary: "Changes to a Projekt, its landlord's Kunde record and the landlord's sign-ins, newest first (the newest 200 when unpaginated)", paged: auditPaged },
   { method: "get", path: "/admin/audit", access: "admin", summary: "Every audit entry, newest first (the newest 200 when unpaginated), optionally by actor role", query: auditListQuery, paged: auditPaged },
 
