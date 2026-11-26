@@ -61,6 +61,7 @@ const ROUTES: RouteSpec[] = [
   { method: "post", path: "/admin/kunden", access: "admin", summary: "Create a Kunde", body: kundeCreateInput, response: schemas.kunde, status: 201 },
   { method: "get", path: "/admin/kunden/:kundeId", access: "admin", summary: "One Kunde", response: schemas.kunde },
   { method: "patch", path: "/admin/kunden/:kundeId", access: "admin", summary: "Change a Kunde", body: kundeAdminUpdateInput, response: schemas.kunde },
+  { method: "post", path: "/admin/kunden/:kundeId/einladen", access: "admin", summary: "Send a Supabase invitation to the Kunde's email (strict rate limit)", response: schemas.einladung },
   { method: "post", path: "/admin/kunden/:kundeId/projekte", access: "admin", summary: "New building for a Kunde", body: projektCreateInput, response: schemas.projekt, status: 201 },
   { method: "get", path: "/admin/projekte", access: "admin", summary: "All buildings with Kunde and account status", paged: { item: schemas.projektSummary, page: pageOf("ProjektSummaryPage", schemas.projektSummary) } },
   { method: "get", path: "/admin/uebersicht", access: "admin", summary: "Every Projekt with its rows, for the admin overview", response: schemas.uebersicht },

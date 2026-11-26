@@ -173,6 +173,12 @@ const ROUTES: RouteCase[] = [
     call: async () => ({ path: `/api/admin/kunden/${ids.kundeA}`, body: { telefon: "+49 30 0000098" } }),
   },
   {
+    route: "POST /api/admin/kunden/:kundeId/einladen",
+    // The matrix config has no Supabase service role key, so even the admin gets the not-configured answer.
+    expected: adminOnly(503),
+    call: async () => ({ path: `/api/admin/kunden/${ids.kundeA}/einladen` }),
+  },
+  {
     route: "POST /api/admin/kunden/:kundeId/projekte",
     expected: adminOnly(201),
     call: async () => ({ path: `/api/admin/kunden/${ids.kundeA}/projekte`, body: { projektname: unique("Matrix Projekt") } }),

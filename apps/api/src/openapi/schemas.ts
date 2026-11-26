@@ -70,6 +70,7 @@ export const schemas = {
     .openapi("Me"),
   demoPersona: z.object({ persona: z.string(), label: z.string(), email: z.string(), role: z.enum(userRole.enumValues) }).openapi("DemoPersona"),
   token: z.object({ accessToken: z.string(), tokenType: z.literal("bearer"), expiresIn: z.number().int() }).openapi("Token"),
+  einladung: z.object({ email: z.string() }).openapi("Einladung", { description: "The address Supabase sent the invitation to" }),
   health: z.object({ ok: z.literal(true) }).openapi("Health"),
 };
 
