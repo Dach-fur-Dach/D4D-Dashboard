@@ -398,6 +398,7 @@ export interface ProjektListItem {
   progress: ProjektProgress;
   konto: KontoStatus;
   mieterCount: number;
+  bereitschaft: BereitschaftSummary;
   updatedAt: string;
 }
 

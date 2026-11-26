@@ -16,6 +16,7 @@ import { AdminSections } from "@/components/meine-daten/admin-sections";
 import { SectionNav } from "@/components/meine-daten/section-nav";
 import { SelectField } from "@/components/ui/fields";
 import { useToast } from "@/components/ui/toast";
+import { BereitschaftCard } from "./bereitschaft-card";
 
 export function ProjektDetail({ id }: { id: string }) {
   const toast = useToast();
@@ -61,7 +62,8 @@ export function ProjektDetail({ id }: { id: string }) {
           <ProjectHero projekt={projekt} cta={false} />
 
           <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
-            <div className="order-2 min-w-0 xl:order-1">
+            <div className="order-2 min-w-0 space-y-5 xl:order-1">
+              <BereitschaftCard projektId={projekt.id} version={projekt.updatedAt} />
               <AdminSections
                 key={projekt.id}
                 projekt={projekt}
@@ -74,7 +76,7 @@ export function ProjektDetail({ id }: { id: string }) {
             </div>
 
             <div className="order-1 space-y-5 xl:sticky xl:top-5 xl:order-2">
-              <section className="glass-inner rounded-lg p-4">
+              <section id="vertragsstatus" className="glass-inner scroll-mt-6 rounded-lg p-4">
                 <SelectField
                   label="Vertragsstatus"
                   value={projekt.vertragsstatus ? VERTRAGSSTATUS_LABEL[projekt.vertragsstatus] : ""}

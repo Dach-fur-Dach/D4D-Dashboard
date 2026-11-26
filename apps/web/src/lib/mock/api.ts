@@ -4,6 +4,7 @@ import {
   projektProgress,
   registrationSchema,
   sectionSchemaFor,
+  summarizeBereitschaft,
   terminInputSchema,
   toKundeView,
   type AuditEntry,
@@ -26,6 +27,7 @@ import type { Api, LoginResult } from "@/lib/api";
 import { loadDb, resetDb, saveDb } from "./store";
 import { DEMO_GOOGLE_EMAIL, DEMO_TEAM, type MockDb, type MockUser } from "./seed";
 import { composeAnswer, retrieve } from "./rag";
+import { mockBereitschaft } from "./bereitschaft";
 
 const wait = (ms = 180 + Math.random() * 160) => new Promise((r) => setTimeout(r, ms));
 
@@ -327,6 +329,7 @@ export const mockApi: Api = {
         progress: projektProgress(p),
         konto: kontoStatus(db, p),
         mieterCount: p.mieter.length,
+        bereitschaft: summarizeBereitschaft(mockBereitschaft(p).checks),
         updatedAt: p.updatedAt,
       }));
     },
@@ -403,6 +406,14 @@ export const mockApi: Api = {
       await wait(100);
       needAdmin();
       return loadDb().audit.filter((a) => a.projektId === id);
+    },
+
+    async bereitschaft(id) {
+      await wait(100);
+      needAdmin();
+      const p = loadDb().projekte.find((x) => x.id === id);
+      if (!p) throw new ApiError("notfound", "Projekt nicht gefunden.");
+      return mockBereitschaft(p);
     },
   },
 

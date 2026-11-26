@@ -72,8 +72,8 @@ Page background is `#e8f5fc` under an animated sky gradient (`.sky`), still when
 | `/immobilien`, `/wohneinheiten`, `/zaehler` | kunde | Building, flats and meters of the active Projekt, read views | Built, locked until portal step |
 | `/abrechnung`, `/reststrom` | kunde | Prices, Abschlag, Reststromtarif | Built from existing data only, no invoices or consumption yet |
 | `/fragen-antworten` | kunde | FAQ accordion | Built |
-| `/admin` | admin | Projekt list with landlord, Vertragsstatus, progress, account status | Built |
-| `/admin/projekte/[id]` | admin | Projekt detail: sections read-only with an edit button, Vertragsstatus | Built |
+| `/admin` | admin | Projekt list with landlord, Vertragsstatus, Abrechnungsbereitschaft badge ("Bereit" or "N offen"), progress, account status | Built |
+| `/admin/projekte/[id]` | admin | Projekt detail: Abrechnungsbereitschaft checklist with links to the section to fix, sections read-only with an edit button, Vertragsstatus | Built |
 | `/admin/einladungen` | admin | Invitations | No backend (invitations dropped from the schema) |
 | `/admin/2fa` | admin | TOTP enrollment | Built |
 | `/konto` | kunde | Account, password | Not built |

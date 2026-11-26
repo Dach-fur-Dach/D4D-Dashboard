@@ -1,4 +1,5 @@
 import type {
+  Abrechnungsbereitschaft,
   AuditEntry,
   ChatEvent,
   ChatMessage,
@@ -55,6 +56,8 @@ export interface Api {
     saveSection(id: string, key: SectionKey, data: unknown): Promise<Projekt | KundeProjekt>;
     setStatus(id: string, status: Vertragsstatus): Promise<{ projekt: Projekt; inviteSentTo?: string }>;
     audit(id: string): Promise<AuditEntry[]>;
+    /** Admin only: the billing readiness checklist of one Projekt. */
+    bereitschaft(id: string): Promise<Abrechnungsbereitschaft>;
   };
   termine: {
     team(): Promise<TeamMember[]>;
