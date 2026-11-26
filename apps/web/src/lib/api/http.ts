@@ -280,9 +280,11 @@ async function loadKundeProjekt(id: string) {
   return { ...toKundeView(toProjekt(parts)), portalFreigeschaltet: parts.projekt.portalFreigeschaltet === true };
 }
 
-const objektLabel = (p: ApiProjekt) =>
-  [p.objektStrasse, p.objektHausnummer].filter(Boolean).join(" ") + (p.objektOrt ? `, ${[p.objektPlz, p.objektOrt].filter(Boolean).join(" ")}` : "") ||
-  (p.projektname ?? "Projekt");
+const objektLabel = (p: ApiProjekt) => {
+  const strasse = [p.objektStrasse, p.objektHausnummer].filter(Boolean).join(" ");
+  const ort = p.objektOrt ? [p.objektPlz, p.objektOrt].filter(Boolean).join(" ") : "";
+  return [strasse, ort].filter(Boolean).join(", ") || (p.projektname ?? "Projekt");
+};
 
 /* ---------------- mapping: UI sections to API calls ---------------- */
 
