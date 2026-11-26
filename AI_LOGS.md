@@ -6,6 +6,7 @@ Earlier entries from the pre-monorepo Portal repository are not carried over. Th
 
 | Date | Entry | Human | Agent | Status | Review needed |
 |---|---|---|---|---|---|
+| 2026-11-26 | [mcp-connection-plan](ai-docs/2026-11-26_1019_mcp-connection-plan.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: MCP inside the API process, sign-in option and gaps G1 to G3, tenant data rule, SDK v2 needs zod 4 |
 | 2026-11-20 | [security-fixes](ai-docs/2026-11-20_1541_security-fixes.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: kunde view and journey mapping (O4), #15 field rule, CSP built at deploy time, Supabase console checklist still to run, O3 and O8 open |
 | 2026-11-20 | [api-rate-limits](ai-docs/2026-11-20_1515_api-rate-limits.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: limiter runs before auth and verifies the token itself; no-op shim until routes/ drops the old calls; TRUST_PROXY hop count |
 | 2026-11-20 | [scaling-roadmap](ai-docs/2026-11-20_1512_scaling-roadmap.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: capacity estimate is arithmetic, k6 baseline placeholder (#19), Redis deferral not yet in DECISIONS, early region decision |
