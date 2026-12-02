@@ -257,3 +257,142 @@ Do this once before relying on it, and after plan changes **[paid]**:
 2. Note the counts, change some rows, wait a few minutes, then restore to a time before the change (5.2).
 3. Run 5.3 steps 1 to 4 and confirm the change is gone.
 4. Record the date and the restore duration in `docs/DECISIONS.md` (backup decision) or the ops issue, and delete the scratch project.
+
+## 6. Supabase Auth hardening checklist **[console]**
+
+For P1a6. Closes threat model O1, O2 and O9 once every box is ticked. Nothing here can be done from code, and no agent changes these settings. Work in the Supabase project that holds the real data (eu-west-1). Read-only SQL runs in the SQL Editor; it contains no secrets but returns real emails, so do not copy the results into issues or chat.
+
+### 6.1 TOTP for every admin (O1)
+
+Until an admin has a verified TOTP factor, anyone with that admin's password can enroll their own factor and pass aal2.
+
+1. Authentication > Multi-Factor: TOTP is enabled (it is, the web enrollment uses it). Leave phone MFA off.
+2. List admins without a verified TOTP factor:
+   ```sql
+   SELECT u.email, u.last_sign_in_at
+   FROM profile p JOIN auth.users u ON u.id = p.user_id
+   WHERE p.role = 'admin'
+     AND NOT EXISTS (
+       SELECT 1 FROM auth.mfa_factors f
+       WHERE f.user_id = p.user_id AND f.factor_type = 'totp' AND f.status = 'verified');
+   ```
+3. Ask each listed admin to sign in on the portal now and finish the 2FA setup (QR code) in one sitting.
+4. Unverified leftovers from aborted enrollments: `SELECT u.email, f.created_at FROM auth.mfa_factors f JOIN auth.users u ON u.id = f.user_id WHERE f.status = 'unverified';`. Delete them in Authentication > Users > the user > Factors, after asking the person.
+5. Run step 2 again. Done when it returns no rows.
+6. An admin who cannot finish today: remove the admin profile until then (`DELETE FROM profile WHERE user_id = '<id>';` only after checking the row is the right one), so the password alone opens nothing.
+
+### 6.2 Sign-ups off, email confirmation on (O2)
+
+Account linking trusts a confirmed email (`apps/api/src/services/kunde.ts`). With sign-ups open, anyone can create a login; with "Confirm email" off, the email would not be proven.
+
+1. Authentication > Sign In / Providers > User Signups: turn **off** "Allow new users to sign up". Landlord logins are created by D4D until invitations exist (Authentication > Users > Add user > Send invitation).
+2. Same page, Email provider: "Confirm email" stays **on**.
+3. Check: the setting shows as off after a page reload, and Authentication > Users > Add user still works for staff. The portal has no self-registration page in http mode, so the console setting is the only gate.
+4. Before ever turning sign-ups on again: compare the imported Kunde emails with the people they belong to (sheet import log, security review Medium).
+
+### 6.3 Demo profiles and stale accounts (O9)
+
+The 2026-11-18 import kept 4 profiles. The demo personas (`apps/api/src/db/demo-personas.ts`, emails on `.test` domains, user ids `00000000-0000-4000-8000-0000000000a*`) must not exist in this project.
+
+1. List every profile with its login:
+   ```sql
+   SELECT p.role, u.email, u.created_at, u.last_sign_in_at
+   FROM profile p JOIN auth.users u ON u.id = p.user_id
+   ORDER BY p.role, u.email;
+   ```
+2. Any row with a `.test` email or a `00000000-0000-4000-8000-...` id: delete the user in Authentication > Users (the profile goes with it, `ON DELETE CASCADE`).
+3. Any `kunde` profile whose Kunde is not linked (`SELECT p.user_id FROM profile p LEFT JOIN kunde k ON k.user_id = p.user_id WHERE p.role = 'kunde' AND k.id IS NULL;`): it blocks that person's account linking. Delete it after checking who it is.
+4. Render env still has `DEMO_LOGINS=false` (Section 2.1); the config refuses demo logins in production anyway.
+
+### 6.4 After the checklist
+
+Tick O1, O2 and O9 in `docs/THREAT-MODEL.md` Section 5 in a docs PR with the date, without pasting any query results.
+
+## 7. Einladung und Passwort (Supabase) **[console]**
+
+How a landlord gets a login, and how anyone resets or changes a password. The code: `POST /api/admin/kunden/:kundeId/einladen` (`apps/api/src/services/einladung.ts`) calls the Supabase Auth admin API; the web pages `/passwort-setzen` and `/passwort-vergessen` use supabase-js; `/konto` calls `POST /api/konto/passwort` (`apps/api/src/services/passwort.ts`), which checks the current password on the server and sets the new one through the same admin API. Nothing here works until 7.1 to 7.3 are done.
+
+### 7.1 API settings on Render
+
+Render, API service, **Environment** (mark the key as secret):
+
+| Variable | Value |
+|---|---|
+| `SUPABASE_URL` | `https://<project-ref>.supabase.co` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase, Project Settings > API Keys, the secret (service role) key. Server only: never in Vercel, never with a `NEXT_PUBLIC_` prefix, never in chat or issues |
+| `WEB_URL` | The web app's URL, e.g. the Vercel production URL, without a trailing slash |
+
+Without all three the invite button answers "Einladungen sind auf diesem Server noch nicht eingerichtet" (API: `503 einladung_nicht_konfiguriert`). Without `SUPABASE_URL` and the key, `/konto` cannot change a password (API: `503 passwort_nicht_konfiguriert`). The key bypasses every Supabase restriction, so rotate it like the other API keys (Section 4.2) and update Render the same day.
+
+### 7.2 Auth URL configuration
+
+Supabase, Authentication > URL Configuration:
+
+1. **Site URL**: the web app's production URL (the same value as `WEB_URL`).
+2. **Redirect URLs** (allow list), one per line:
+   - `<web URL>/passwort-setzen`
+   - `http://localhost:3000/passwort-setzen`
+3. Authentication > Sign In / Providers > Email: keep "Confirm email" on and sign-ups off (Section 6.2). Set the minimum password length to 10, the same rule the web pages show.
+4. Turn **on** "Secure password change". `/konto` no longer calls supabase-js `updateUser`, so the setting does not affect it, and it stops a stolen session token from setting a new password directly unless the session signed in recently. Check right after: open a fresh reset link from `/passwort-vergessen` and set a password on `/passwort-setzen`. If Supabase refuses there ("Bitte melden Sie sich ab und setzen Sie Ihr Passwort über „Passwort vergessen?“ neu."), turn the setting off again and note it in `docs/THREAT-MODEL.md`.
+5. Authentication > Emails, security notifications (where the project offers them): turn on the "Password changed" notification, so a person learns about a change they did not make. Every change through `/konto` is also in the audit log (`Anmeldung geändert`, field `passwort`).
+
+### 7.3 Email templates (German, formal)
+
+Supabase, Authentication > Emails > Templates. The links use `token_hash`, which `/passwort-setzen` exchanges with `verifyOtp`. Do not use `{{ .ConfirmationURL }}`: that link logs the person in through a URL fragment the page does not read.
+
+**Invite user**
+
+- Subject: `Ihr Zugang zum Dach für Dach Kundenportal`
+- Body:
+  ```html
+  <p>Guten Tag,</p>
+  <p>Dach für Dach hat für Sie einen Zugang zum Kundenportal eingerichtet. Dort sehen Sie, wie weit Ihr Mieterstrom-Projekt ist, und ergänzen die Daten, die wir noch von Ihnen brauchen.</p>
+  <p><a href="{{ .SiteURL }}/passwort-setzen?token_hash={{ .TokenHash }}&type=invite">Passwort festlegen und Zugang öffnen</a></p>
+  <p>Der Link ist eine Stunde gültig und funktioniert einmal. Ist er abgelaufen, fordern Sie auf der Anmeldeseite über „Passwort vergessen?“ einen neuen an.</p>
+  <p>Freundliche Grüße<br>Ihr Team von Dach für Dach</p>
+  ```
+
+**Reset password**
+
+- Subject: `Passwort zurücksetzen`
+- Body:
+  ```html
+  <p>Guten Tag,</p>
+  <p>Sie haben ein neues Passwort für das Dach für Dach Kundenportal angefordert.</p>
+  <p><a href="{{ .SiteURL }}/passwort-setzen?token_hash={{ .TokenHash }}&type=recovery">Neues Passwort festlegen</a></p>
+  <p>Der Link ist eine Stunde gültig und funktioniert einmal. Wenn Sie kein neues Passwort angefordert haben, können Sie diese E-Mail ignorieren. Ihr bisheriges Passwort bleibt dann gültig.</p>
+  <p>Freundliche Grüße<br>Ihr Team von Dach für Dach</p>
+  ```
+
+Both texts and `/passwort-vergessen` say one hour, the default of "Email OTP expiration" (Authentication > Emails), which applies to both links. If you raise it (for example to 24 hours so invitations last longer), change both templates and the message in `apps/web/src/app/passwort-vergessen/passwort-vergessen-view.tsx`.
+
+`{{ .SiteURL }}` always points at the production web app. To click a link against `http://localhost:3000` while testing, replace `{{ .SiteURL }}/passwort-setzen` in the link with `{{ .RedirectTo }}` for the test and switch back afterwards; the web and the API send their own `/passwort-setzen` URL as redirect, which must be on the allow list of 7.2.
+
+### 7.4 Mail delivery limits
+
+- The built-in Supabase mailer only delivers to addresses of the project's team members (Organization > Team) and only a few mails per hour. Real landlords never receive it.
+- For testing: use the team members' own addresses, or set up custom SMTP first.
+- Before inviting real landlords: Project Settings > Authentication > SMTP Settings with the D4D mail provider, a sender like `portal@<D4D domain>`, and the rate limit under Authentication > Rate Limits raised to what the provider allows. An invitation refused by the limit shows "Der E-Mail-Versand ist gerade ausgelastet" (API: `429 mail_limit`).
+
+### 7.5 Known limits
+
+- An admin with a TOTP factor who forgot the password: Supabase may refuse the new password on the aal1 session of the reset link ("Dafür ist eine Anmeldung mit Zwei-Faktor-Code nötig"). Then reset the password in Authentication > Users for that person.
+- The account status in the admin list is "Konto aktiv" or "Nicht eingeladen". An open invitation is not stored, so "Erneut einladen" shows only after a send on the same page. Inviting again while a link is open sends a fresh one.
+- Inviting an address that already has a Supabase login is refused ("Für diese E-Mail-Adresse gibt es bereits ein Konto"). Ask the landlord to use "Passwort vergessen?".
+- Each invitation writes an audit row (`kunde`, `aendern`, `einladung`) without the address.
+
+### 7.6 Test checklist for P1a6
+
+Use two of your own addresses that are team members of the Supabase project (7.4), here `<test-adresse-1>` for the landlord and your admin login. Never use a real landlord's address. Mark the test data as synthetic so it can be deleted afterwards.
+
+1. Settings 7.1 to 7.3 are in place, Render and Vercel have redeployed.
+2. Sign in as admin (password and TOTP). Create a Kunde "Testvermieter" with `<test-adresse-1>` and a Projekt "Teststraße 1" for it. The web has no form for new Kunden yet: use Swagger UI at `<API URL>/api/v1/docs` with your admin access token (`POST /admin/kunden`, then `POST /admin/kunden/{kundeId}/projekte`), or insert both rows in the Supabase SQL Editor.
+3. Open the Projekt in the admin, under Fortschritt click **Einladen**. Expect the toast "Einladung versendet" with `<test-adresse-1>`.
+4. Open the invitation mail, click the link. `/passwort-setzen` shows the address. Try a short password and two different ones: the rules and errors show. Set a valid one. Expect to land on `/uebersicht` as Testvermieter (account linked on the way).
+5. Click the same mail link again: expect "Link nicht gültig" with "Neuen Link anfordern".
+6. In the admin, the Projekt now shows "Konto aktiv" and no invite button. Calling the route again answers "Für diese E-Mail-Adresse gibt es bereits ein Konto".
+7. Sign out. On `/login` click **Passwort vergessen?**, enter `<test-adresse-1>`: the neutral message shows. Enter an address without an account: the same message shows, and no mail arrives.
+8. Open the reset mail, set a new password, land on `/uebersicht`. Sign out and sign in with the new password.
+9. Open **Konto**: a wrong current password shows "Das aktuelle Passwort ist falsch"; a correct one plus a new password shows "Passwort geändert". Sign in again with it.
+10. As admin, open **Konto** and change your own password with your TOTP session. If Supabase refuses, note the German message and the setting in 7.2.
+11. Clean up: delete the Testvermieter login in Authentication > Users, then the Kunde and Projekt rows (or keep them marked as test data).

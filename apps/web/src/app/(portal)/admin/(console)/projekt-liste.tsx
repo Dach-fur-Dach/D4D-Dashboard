@@ -2,13 +2,14 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronRight, Search } from "lucide-react";
-import { VERTRAGSSTATUS, VERTRAGSSTATUS_LABEL, type Vertragsstatus } from "@d4d/shared";
+import { ChevronRight, Plus, Search } from "lucide-react";
+import { ROLE_LABEL, VERTRAGSSTATUS, VERTRAGSSTATUS_LABEL, type LastChange, type Vertragsstatus } from "@d4d/shared";
 import { api } from "@/lib/api";
 import { useAsync } from "@/lib/hooks";
 import { cn, formatDateTime } from "@/lib/utils";
-import { KontoBadge, StatusBadge } from "@/components/status-badge";
+import { BereitschaftBadge, KontoBadge, StatusBadge } from "@/components/status-badge";
 import { ProgressMeter } from "@/components/progress-meter";
+import { buttonVariants } from "@/components/ui/button";
 import { ErrorState, LoadingBlocks, PageHeader } from "@/components/page-state";
 
 export function ProjektListe() {
@@ -33,7 +34,15 @@ export function ProjektListe() {
 
   return (
     <>
-      <PageHeader title="Projekte" subtitle="Alle Vermieter-Projekte mit Fortschritt der Angaben und Stand der Einladung." />
+      <PageHeader
+        title="Projekte"
+        subtitle="Alle Vermieter-Projekte mit Fortschritt der Angaben und Stand der Einladung."
+        actions={
+          <Link href="/admin/projekte/neu" className={buttonVariants()}>
+            <Plus className="size-4" aria-hidden /> Neues Projekt
+          </Link>
+        }
+      />
       {loading && !data && <LoadingBlocks rows={2} />}
       {error && !data && <ErrorState message={error.message} onRetry={reload} />}
       {data && (
@@ -79,8 +88,9 @@ export function ProjektListe() {
                     <th scope="col" className="px-5 py-3">Objekt</th>
                     <th scope="col" className="hidden px-5 py-3 md:table-cell">Vermieter</th>
                     <th scope="col" className="px-5 py-3">Vertragsstatus</th>
+                    <th scope="col" className="px-5 py-3">Abrechnungsbereit</th>
                     <th scope="col" className="hidden px-5 py-3 lg:table-cell">Angaben</th>
-                    <th scope="col" className="hidden px-5 py-3 xl:table-cell">Geändert</th>
+                    <th scope="col" className="hidden px-5 py-3 xl:table-cell">Zuletzt geändert</th>
                     <th scope="col" className="w-10 px-3 py-3"><span className="sr-only">Öffnen</span></th>
                   </tr>
                 </thead>
@@ -98,10 +108,11 @@ export function ProjektListe() {
                         <span className="mt-1 inline-block"><KontoBadge konto={p.konto} /></span>
                       </td>
                       <td className="px-5 py-4"><StatusBadge status={p.vertragsstatus} /></td>
+                      <td className="px-5 py-4"><BereitschaftBadge bereitschaft={p.bereitschaft} /></td>
                       <td className="hidden px-5 py-4 lg:table-cell">
                         <ProgressMeter done={p.progress.complete} total={p.progress.required} label="Pflichtbereiche" />
                       </td>
-                      <td className="hidden px-5 py-4 text-ink-soft xl:table-cell">{formatDateTime(p.updatedAt)}</td>
+                      <td className="hidden px-5 py-4 xl:table-cell"><LastChangeCell change={p.zuletztGeaendert} /></td>
                       <td className="px-3 py-4 text-ink-soft"><ChevronRight className="size-4" aria-hidden /></td>
                     </tr>
                   ))}
@@ -113,6 +124,18 @@ export function ProjektListe() {
           <p className="text-[13px] text-ink-soft" aria-live="polite">{rows.length} von {data.length} Projekten</p>
         </div>
       )}
+    </>
+  );
+}
+
+function LastChangeCell({ change }: { change: LastChange | null }) {
+  if (!change) return <span className="text-ink-soft">Noch keine Einträge</span>;
+  return (
+    <>
+      {formatDateTime(change.at)}
+      <span className="block text-[12px] text-ink-soft">
+        {change.actorEmail} ({ROLE_LABEL[change.actorRole]})
+      </span>
     </>
   );
 }

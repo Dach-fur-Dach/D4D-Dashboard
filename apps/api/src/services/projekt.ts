@@ -1,18 +1,20 @@
 import { asc, desc, eq, sql } from "drizzle-orm";
 import type { Principal } from "../auth/principal";
 import type { Db } from "../db/client";
-import { kunde, projekt, wohnung, zaehler } from "../db/schema";
-import { notFound } from "../http/errors";
+import { kunde, projekt, stromvertrag, vertragsstatus, wohnung, zaehler } from "../db/schema";
+import { conflict, notFound } from "../http/errors";
 import { changedFields } from "../validation/fields";
 import type { ProjektCreateInput, ProjektUpdateInput } from "../validation/inputs";
 import type { PageRequest } from "../validation/pagination";
-import { writeAudit } from "./audit";
+import { lastChangeOfProjekt, writeAudit } from "./audit";
 import { kontoStatus } from "./kunde";
 import { olderThan, sortKeyOf, toPage } from "./page";
 
+// ${projekt}.id, not ${projekt.id}: without a join Drizzle renders the column as a bare "id",
+// which Postgres resolves to the subquery's own table and every count becomes 0 (#40).
 const counts = {
-  wohnungCount: sql<number>`(select count(*)::int from ${wohnung} w where w.projekt_id = ${projekt.id})`,
-  zaehlerCount: sql<number>`(select count(*)::int from ${zaehler} z where z.projekt_id = ${projekt.id})`,
+  wohnungCount: sql<number>`(select count(*)::int from ${wohnung} w where w.projekt_id = ${projekt}.id)`,
+  zaehlerCount: sql<number>`(select count(*)::int from ${zaehler} z where z.projekt_id = ${projekt}.id)`,
 };
 
 const summaryColumns = {
@@ -35,11 +37,62 @@ export const kundeSummaryColumns = {
   konto: kontoStatus,
 };
 
-export function listProjekteOfKunde(db: Db, kundeId: string) {
-  return db.select(summaryColumns).from(projekt).where(eq(projekt.kundeId, kundeId)).orderBy(asc(projekt.createdAt));
+type Vertragsstatus = (typeof vertragsstatus.enumValues)[number];
+type JourneyStep = { schritt: number; schrittLabel: string; portalFreigeschaltet: boolean };
+
+/**
+ * What a kunde learns about the Vertragsstatus: the journey step the Dashboard shows and whether the portal sections
+ * are open. The raw value stays with D4D staff (docs/ARCHITECTURE.md, threat model O4). A Record, so a new status
+ * cannot compile until someone decides which kunde step, if any, it shows (docs/DECISIONS.md 2026-11-20).
+ */
+const JOURNEY: Record<Vertragsstatus, JourneyStep> = {
+  beauftragung: { schritt: 1, schrittLabel: "Beauftragung", portalFreigeschaltet: false },
+  kickoff: { schritt: 2, schrittLabel: "Kickoff Call", portalFreigeschaltet: false },
+  mieterstromvertraege: { schritt: 3, schrittLabel: "Mieterstromverträge", portalFreigeschaltet: false },
+  installation: { schritt: 4, schrittLabel: "Installation", portalFreigeschaltet: false },
+  kundenportal: { schritt: 5, schrittLabel: "Kundenportal", portalFreigeschaltet: true },
+  jahresabrechnung: { schritt: 6, schrittLabel: "Jahresabrechnung", portalFreigeschaltet: true },
+};
+const NO_STEP = { schritt: null, schrittLabel: null, portalFreigeschaltet: false } as const;
+
+export function journeyOf(status: Vertragsstatus | null) {
+  return status === null ? NO_STEP : JOURNEY[status];
 }
 
-const adminSummaryColumns = { ...summaryColumns, kundeId: kunde.id, ...kundeSummaryColumns };
+type ProjektRow = typeof projekt.$inferSelect;
+
+/** Allowlist: a column added to projekt stays hidden from kunden until it is named here. */
+export function toKundeProjekt(row: ProjektRow) {
+  return {
+    id: row.id,
+    kundeId: row.kundeId,
+    projektname: row.projektname,
+    objektStrasse: row.objektStrasse,
+    objektHausnummer: row.objektHausnummer,
+    objektPlz: row.objektPlz,
+    objektOrt: row.objektOrt,
+    grundgebuehrDefault: row.grundgebuehrDefault,
+    pvArbeitspreisDefault: row.pvArbeitspreisDefault,
+    reststrompreisDefault: row.reststrompreisDefault,
+    abschlagDefault: row.abschlagDefault,
+    oekostrom: row.oekostrom,
+    reststromAnbieter: row.reststromAnbieter,
+    reststromTarif: row.reststromTarif,
+    startdatum: row.startdatum,
+    netzbetreiber: row.netzbetreiber,
+    kundeNotiz: row.kundeNotiz,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    ...journeyOf(row.vertragsstatus),
+  };
+}
+
+export async function listProjekteOfKunde(db: Db, kundeId: string) {
+  const rows = await db.select(summaryColumns).from(projekt).where(eq(projekt.kundeId, kundeId)).orderBy(asc(projekt.createdAt));
+  return rows.map(({ vertragsstatus: status, ...rest }) => ({ ...rest, ...journeyOf(status) }));
+}
+
+const adminSummaryColumns = { ...summaryColumns, kundeId: kunde.id, ...kundeSummaryColumns, zuletztGeaendert: lastChangeOfProjekt };
 
 export function listAllProjekte(db: Db) {
   return db
@@ -73,6 +126,25 @@ export async function createProjekt(db: Db, actor: Principal, kundeId: string, i
     const [row] = await tx.insert(projekt).values({ ...input, kundeId }).returning();
     await writeAudit(tx, actor, { entitaet: "projekt", entitaetId: row.id, projektId: row.id, aktion: "anlegen", changes: changedFields(input) });
     return row;
+  });
+}
+
+/**
+ * Wohnungen and Zähler go with the Projekt (cascade). Stromverträge never do: they are checked here, and the restrict key on
+ * stromvertrag.wohnung_id backs that up, so tenant contracts and invoices are never removed by this route.
+ */
+export function deleteProjekt(db: Db, actor: Principal, projektId: string) {
+  return db.transaction(async (tx) => {
+    const [vertrag] = await tx
+      .select({ id: stromvertrag.id })
+      .from(stromvertrag)
+      .innerJoin(wohnung, eq(wohnung.id, stromvertrag.wohnungId))
+      .where(eq(wohnung.projektId, projektId))
+      .limit(1);
+    if (vertrag) throw conflict("in_use");
+    const [row] = await tx.delete(projekt).where(eq(projekt.id, projektId)).returning({ id: projekt.id });
+    if (!row) throw notFound();
+    await writeAudit(tx, actor, { entitaet: "projekt", entitaetId: projektId, projektId, aktion: "loeschen", changes: [] });
   });
 }
 

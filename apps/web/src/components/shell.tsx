@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Activity, Building2, ClipboardList, CircleHelp, DoorOpen, FileText, FolderKanban, House, LogOut, Lock, Send, ShieldCheck, FlaskConical, Zap } from "lucide-react";
-import { SECTION_KEYS, SECTION_LABEL, isPortalUnlocked } from "@d4d/shared";
+import { Activity, Building2, ClipboardList, CircleHelp, DoorOpen, FileText, FolderKanban, History, House, LogOut, Lock, Send, ShieldCheck, FlaskConical, UserRound, Zap } from "lucide-react";
+import { SECTION_KEYS, SECTION_LABEL } from "@d4d/shared";
 import { Logo } from "@/components/logo";
 import { cn, initials } from "@/lib/utils";
 import { sectionHref } from "@/lib/sections";
@@ -29,11 +29,14 @@ const kundeNav: NavItem[] = [
   { href: "/reststrom", label: "Reststrom", icon: Zap, gated: true },
   { href: "/meine-daten", label: "Meine Daten", icon: ClipboardList },
   { href: "/fragen-antworten", label: "Fragen & Antworten", icon: CircleHelp },
+  { href: "/konto", label: "Konto", icon: UserRound },
 ];
 const adminNav: NavItem[] = [
   { href: "/admin", label: "Projekte", icon: FolderKanban },
+  { href: "/admin/protokoll", label: "Protokoll", icon: History },
   { href: "/admin/einladungen", label: "Einladungen", icon: Send },
   { href: "/admin/2fa", label: "Sicherheit (2FA)", icon: ShieldCheck },
+  { href: "/konto", label: "Konto", icon: UserRound },
 ];
 
 /** Section links under "Meine Daten": one page per section. */
@@ -72,7 +75,7 @@ function ShellFrame({ session, children }: { session: Session; children: React.R
   const router = useRouter();
   const active = useActiveProjekt().active;
   const progress = active?.progress;
-  const isLocked = (item: NavItem) => !!item.gated && !!active && !isPortalUnlocked(active.vertragsstatus);
+  const isLocked = (item: NavItem) => !!item.gated && !!active && !active.portalFreigeschaltet;
   const nav = session.role === "admin" ? (session.mfa ? adminNav : adminNav.filter((n) => n.href === "/admin/2fa")) : kundeNav;
 
   const isActive = (href: string) => (href === "/admin" ? pathname === "/admin" || pathname.startsWith("/admin/projekte") : pathname.startsWith(href));

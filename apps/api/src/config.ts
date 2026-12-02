@@ -13,6 +13,12 @@ const envSchema = z
     /** Legacy Supabase projects sign with a shared HS256 secret. Local development uses one too. */
     SUPABASE_JWT_SECRET: z.string().min(32).optional(),
     SUPABASE_JWT_ISSUER: z.string().url().optional(),
+    /** Invitations need all three. Project URL, e.g. https://<project-ref>.supabase.co */
+    SUPABASE_URL: z.string().url().optional(),
+    /** Server only: calls the Supabase Auth admin API. A secret, never logged or sent to the web. */
+    SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
+    /** Public URL of the web app. Invitation links lead to WEB_URL/passwort-setzen. */
+    WEB_URL: z.string().url().optional(),
     DEMO_LOGINS: z
       .enum(["true", "false"])
       .default("false")

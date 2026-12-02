@@ -4,13 +4,15 @@ import {
   kundeAdminUpdateInput,
   kundeCreateInput,
   kundeSelfUpdateInput,
+  passwortAenderungInput,
   projektAdminUpdateInput,
   projektCreateInput,
   stromvertragCreateInput,
   stromvertragUpdateInput,
+  auditListQuery,
   wohnungInput,
-  zaehlerCreateInput,
-  zaehlerUpdateInput,
+  zaehlerAdminCreateInput,
+  zaehlerAdminUpdateInput,
 } from "../validation/inputs";
 import { demoLoginInput } from "../routes/demo";
 import { pageQuery } from "../validation/pagination";
@@ -25,6 +27,8 @@ type RouteSpec = {
   access: Access;
   summary: string;
   body?: z.ZodTypeAny;
+  /** Query parameters besides `limit` and `cursor`. */
+  query?: z.AnyZodObject;
   /** Set on list routes that page when `limit` or `cursor` is given: the unpaginated item and the page object. */
   paged?: { item: z.ZodTypeAny; page: z.ZodTypeAny };
   response?: z.ZodTypeAny;
@@ -33,23 +37,26 @@ type RouteSpec = {
 
 const P = "/projekte/:projektId";
 const list = (item: z.ZodTypeAny) => z.array(item);
+const auditPaged = { item: schemas.auditEntry, page: pageOf("AuditEntryPage", schemas.auditEntry) };
 
 const ROUTES: RouteSpec[] = [
   { method: "get", path: "/me", access: "kunde, admin", summary: "Role, MFA state, own Kunde record", response: schemas.me },
   { method: "get", path: "/kunde", access: "kunde", summary: "Own contact, billing address, tax status", response: schemas.kunde },
   { method: "patch", path: "/kunde", access: "kunde", summary: "Change own Kunde (not the email)", body: kundeSelfUpdateInput, response: schemas.kunde },
-  { method: "get", path: "/projekte", access: "kunde", summary: "Own buildings with counts", response: list(schemas.projektSummary) },
+  { method: "get", path: "/projekte", access: "kunde", summary: "Own buildings with counts, journey step and portal unlock", response: list(schemas.kundeProjektSummary) },
   { method: "post", path: "/konto/verknuepfen", access: "signed in", summary: "Link a new login to the Kunde with the same email", response: schemas.kunde, status: 201 },
+  { method: "post", path: "/konto/anmeldung", access: "kunde, admin", summary: "Record a sign-in in the audit log, at most once per user within 30 minutes", status: 204 },
+  { method: "post", path: "/konto/passwort", access: "kunde, admin", summary: "Change the own password after checking the current one on the server (strict rate limit)", body: passwortAenderungInput, status: 204 },
 
-  { method: "get", path: P, access: "kunde, admin", summary: "One Projekt", response: schemas.projekt },
-  { method: "patch", path: P, access: "kunde, admin", summary: "Change a Projekt. A kunde may send a subset of these fields only", body: projektAdminUpdateInput, response: schemas.projekt },
+  { method: "get", path: P, access: "kunde, admin", summary: "One Projekt. A kunde receives the KundeProjekt view", response: z.union([schemas.projekt, schemas.kundeProjekt]) },
+  { method: "patch", path: P, access: "kunde, admin", summary: "Change a Projekt. A kunde may send a subset of these fields only and receives the KundeProjekt view", body: projektAdminUpdateInput, response: z.union([schemas.projekt, schemas.kundeProjekt]) },
   { method: "get", path: `${P}/wohnungen`, access: "kunde, admin", summary: "Wohnungen of the Projekt", response: list(schemas.wohnung) },
   { method: "post", path: `${P}/wohnungen`, access: "kunde, admin", summary: "Add a Wohnung", body: wohnungInput, response: schemas.wohnung, status: 201 },
   { method: "patch", path: `${P}/wohnungen/:wohnungId`, access: "kunde, admin", summary: "Rename a Wohnung", body: wohnungInput, response: schemas.wohnung },
   { method: "delete", path: `${P}/wohnungen/:wohnungId`, access: "kunde, admin", summary: "Delete a Wohnung (409 while contracts exist)", status: 204 },
   { method: "get", path: `${P}/zaehler`, access: "kunde, admin", summary: "Zähler of the Projekt", response: list(schemas.zaehler) },
-  { method: "post", path: `${P}/zaehler`, access: "kunde, admin", summary: "Add a Zähler", body: zaehlerCreateInput, response: schemas.zaehler, status: 201 },
-  { method: "patch", path: `${P}/zaehler/:zaehlerId`, access: "kunde, admin", summary: "Change a Zähler", body: zaehlerUpdateInput, response: schemas.zaehler },
+  { method: "post", path: `${P}/zaehler`, access: "kunde, admin", summary: "Add a Zähler. A kunde may not send zaehlernummerD4d or melo", body: zaehlerAdminCreateInput, response: schemas.zaehler, status: 201 },
+  { method: "patch", path: `${P}/zaehler/:zaehlerId`, access: "kunde, admin", summary: "Change a Zähler. A kunde may not send zaehlernummerD4d or melo", body: zaehlerAdminUpdateInput, response: schemas.zaehler },
   { method: "delete", path: `${P}/zaehler/:zaehlerId`, access: "kunde, admin", summary: "Delete a Zähler", status: 204 },
   { method: "get", path: `${P}/stromvertraege`, access: "kunde, admin", summary: "Stromverträge of the Projekt", response: list(schemas.stromvertrag) },
   { method: "post", path: `${P}/stromvertraege`, access: "kunde, admin", summary: "Add a Stromvertrag (missing prices come from the Projekt)", body: stromvertragCreateInput, response: schemas.stromvertrag, status: 201 },
@@ -61,10 +68,14 @@ const ROUTES: RouteSpec[] = [
   { method: "post", path: "/admin/kunden", access: "admin", summary: "Create a Kunde", body: kundeCreateInput, response: schemas.kunde, status: 201 },
   { method: "get", path: "/admin/kunden/:kundeId", access: "admin", summary: "One Kunde", response: schemas.kunde },
   { method: "patch", path: "/admin/kunden/:kundeId", access: "admin", summary: "Change a Kunde", body: kundeAdminUpdateInput, response: schemas.kunde },
+  { method: "post", path: "/admin/kunden/:kundeId/einladen", access: "admin", summary: "Send a Supabase invitation to the Kunde's email (strict rate limit)", response: schemas.einladung },
   { method: "post", path: "/admin/kunden/:kundeId/projekte", access: "admin", summary: "New building for a Kunde", body: projektCreateInput, response: schemas.projekt, status: 201 },
-  { method: "get", path: "/admin/projekte", access: "admin", summary: "All buildings with Kunde and account status", paged: { item: schemas.projektSummary, page: pageOf("ProjektSummaryPage", schemas.projektSummary) } },
+  { method: "get", path: "/admin/projekte", access: "admin", summary: "All buildings with Kunde, account status and Abrechnungsbereitschaft badge", paged: { item: schemas.projektSummary, page: pageOf("ProjektSummaryPage", schemas.projektSummary) } },
+  { method: "delete", path: "/admin/projekte/:projektId", access: "admin", summary: "Delete a Projekt with its Wohnungen and Zähler (409 while Stromverträge exist)", status: 204 },
   { method: "get", path: "/admin/uebersicht", access: "admin", summary: "Every Projekt with its rows, for the admin overview", response: schemas.uebersicht },
-  { method: "get", path: "/admin/projekte/:projektId/audit", access: "admin", summary: "Changes to a Projekt, newest first (the newest 200 when unpaginated)", paged: { item: schemas.auditEntry, page: pageOf("AuditEntryPage", schemas.auditEntry) } },
+  { method: "get", path: "/admin/projekte/:projektId/abrechnungsbereitschaft", access: "admin", summary: "Billing readiness checklist of a Projekt", response: schemas.abrechnungsbereitschaft },
+  { method: "get", path: "/admin/projekte/:projektId/audit", access: "admin", summary: "Changes to a Projekt, its landlord's Kunde record and the landlord's sign-ins, newest first (the newest 200 when unpaginated)", paged: auditPaged },
+  { method: "get", path: "/admin/audit", access: "admin", summary: "Every audit entry, newest first (the newest 200 when unpaginated), optionally by actor role", query: auditListQuery, paged: auditPaged },
 
   { method: "get", path: "/openapi.json", access: "public", summary: "This document" },
   { method: "get", path: "/docs", access: "public", summary: "Swagger UI for this document" },
@@ -104,7 +115,7 @@ function register(registry: OpenAPIRegistry, route: RouteSpec) {
     security: isPublic ? [] : [{ bearerAuth: [] }],
     request: {
       params: pathParams(route.path),
-      query: route.paged ? pageQuery : undefined,
+      query: route.paged ? pageQuery.merge(route.query ?? z.object({})) : route.query,
       body: route.body ? { content: json(route.body), required: true } : undefined,
     },
     responses: {

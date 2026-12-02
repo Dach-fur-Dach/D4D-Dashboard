@@ -25,7 +25,7 @@ export function listKunden(db: Db) {
     .select({
       ...kundeColumns,
       konto: kontoStatus,
-      projektCount: sql<number>`(select count(*)::int from ${projekt} p where p.kunde_id = ${kunde.id})`,
+      projektCount: sql<number>`(select count(*)::int from ${projekt} p where p.kunde_id = ${kunde}.id)`,
     })
     .from(kunde)
     .orderBy(asc(kunde.nachname), asc(kunde.vorname));

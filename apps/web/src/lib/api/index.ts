@@ -1,5 +1,7 @@
 import type {
+  Abrechnungsbereitschaft,
   AuditEntry,
+  AuditPage,
   ChatEvent,
   ChatMessage,
   DayAvailability,
@@ -9,11 +11,16 @@ import type {
   TeamMember,
   Termin,
   TerminInput,
+  KundeOption,
   KundeProjekt,
+  NeuerKunde,
+  NeuesProjekt,
   OutboxMail,
+  PasswordLinkType,
   Projekt,
   ProjektListItem,
   ProjektSummary,
+  Role,
   SectionKey,
   SessionUser,
   Vertragsstatus,
@@ -44,6 +51,13 @@ export interface Api {
     invitation(token: string): Promise<InvitationPreview>;
     register(token: string, password: string): Promise<SessionUser>;
     registerWithGoogle(token: string): Promise<SessionUser>;
+    /** Opens an invitation or reset link from an email. Afterwards the person is signed in and must set a password. */
+    openPasswordLink(tokenHash: string, type: PasswordLinkType): Promise<{ email: string }>;
+    /** Sets the password after `openPasswordLink` and starts the session like a normal sign-in. */
+    setPassword(password: string): Promise<LoginResult>;
+    /** Always resolves the same way, whether the account exists or not. `demoLink` only in mock mode. */
+    requestPasswordReset(email: string): Promise<{ demoLink?: string }>;
+    changePassword(currentPassword: string, newPassword: string): Promise<void>;
   };
   projekte: {
     /** The signed-in landlord's projects, one per building. */
@@ -54,7 +68,14 @@ export interface Api {
     get(id: string): Promise<Projekt | KundeProjekt>;
     saveSection(id: string, key: SectionKey, data: unknown): Promise<Projekt | KundeProjekt>;
     setStatus(id: string, status: Vertragsstatus): Promise<{ projekt: Projekt; inviteSentTo?: string }>;
+    /** The Projekt's change log, including its landlord's Vermieter changes and sign-ins. */
     audit(id: string): Promise<AuditEntry[]>;
+    /** Admin only: the billing readiness checklist of one Projekt. */
+    bereitschaft(id: string): Promise<Abrechnungsbereitschaft>;
+    /** Admin: registers a building for an existing landlord. */
+    create(kundeId: string, input: NeuesProjekt): Promise<{ id: string }>;
+    /** Admin: fails while the building still has Mieter (Stromverträge). */
+    remove(id: string): Promise<void>;
   };
   termine: {
     team(): Promise<TeamMember[]>;
@@ -71,10 +92,16 @@ export interface Api {
     clear(): Promise<void>;
   };
   admin: {
+    kunden(): Promise<KundeOption[]>;
+    createKunde(input: NeuerKunde): Promise<KundeOption>;
     outbox(): Promise<OutboxMail[]>;
     invitations(): Promise<Invitation[]>;
     /** Sends a new invitation, or a fresh link when one is already open for the projekt. */
     invite(input: InvitationInput): Promise<Invitation>;
+    /** Every change log entry across the portal, newest first, one page at a time. */
+    audit(query: { actorRole?: Role; cursor?: string }): Promise<AuditPage>;
+    /** Sends the invitation email to the landlord of the projekt, at the email stored for them. */
+    sendInvite(projektId: string): Promise<{ email: string }>;
   };
   dev: {
     resetDemoData(): Promise<void>;

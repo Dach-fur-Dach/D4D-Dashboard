@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { after, before, describe, test } from "node:test";
+import { abrechnungsbereitschaftSchema, bereitschaftSummarySchema } from "@d4d/shared";
 import { SignJWT } from "jose";
 import { createApp } from "../src/app";
 import { createTokenVerifier, signLocalToken } from "../src/auth/token";
 import { loadConfig } from "../src/config";
 import { createDb } from "../src/db/client";
 import { DEMO_PERSONAS } from "../src/db/demo-personas";
+import { vertragsstatus } from "../src/db/schema";
+import { journeyOf } from "../src/services/projekt";
 
 const config = loadConfig({
   NODE_ENV: "test",
@@ -131,10 +134,53 @@ describe("admin access", () => {
   });
 });
 
+describe("Abrechnungsbereitschaft", () => {
+  const path = () => `/admin/projekte/${muellerProjekt.id}/abrechnungsbereitschaft`;
+
+  test("is admin only: a kunde gets 403, even for their own Projekt", async () => {
+    assert.equal((await call("GET", path(), mueller)).status, 403);
+  });
+
+  test("an admin gets the checklist of a seeded Projekt", async () => {
+    const res = await call("GET", path(), admin);
+    assert.equal(res.status, 200);
+    const result = abrechnungsbereitschaftSchema.parse(res.body);
+    assert.equal(result.projektId, muellerProjekt.id);
+    assert.equal(result.checks.length, 12);
+    // Lindenweg 3 has no Summenzähler and its contracts have no Rechnungsadresse in the seed.
+    const statusOf = (key: string) => result.checks.find((c) => c.key === key)?.status;
+    assert.deepEqual([statusOf("vertragsstatus"), statusOf("summenzaehler"), statusOf("wohnungVertrag")], ["ok", "offen", "offen"]);
+    assert.equal(result.status, "offen");
+    assert.equal(result.offeneBlocker, result.checks.filter((c) => c.status === "offen").length);
+  });
+
+  test("the admin lists carry the same badge as the checklist", async () => {
+    const detail = abrechnungsbereitschaftSchema.parse((await call("GET", path(), admin)).body);
+    const badge = { status: detail.status, offeneBlocker: detail.offeneBlocker, warnungen: detail.warnungen };
+    const list = (await call("GET", "/admin/projekte", admin)).body as { id: string; bereitschaft: unknown }[];
+    const overview = (await call("GET", "/admin/uebersicht", admin)).body.projekte as { id: string; bereitschaft: unknown }[];
+    assert.deepEqual(list.find((p) => p.id === muellerProjekt.id)?.bereitschaft, badge);
+    assert.deepEqual(overview.find((p) => p.id === muellerProjekt.id)?.bereitschaft, badge);
+    assert.ok(list.every((p) => bereitschaftSummarySchema.safeParse(p.bereitschaft).success));
+  });
+});
+
 describe("ownership", () => {
   test("a landlord lists only their own buildings", async () => {
     assert.equal((await call("GET", "/projekte", mueller)).body.length, 1);
     assert.equal((await call("GET", "/projekte", berger)).body.length, 2);
+  });
+
+  test("a landlord's list counts the Wohnungen and Zähler of each building (#40)", async () => {
+    for (const p of (await call("GET", "/projekte", berger)).body as { id: string; wohnungCount: number; zaehlerCount: number }[]) {
+      assert.equal(p.wohnungCount, (await call("GET", `/projekte/${p.id}/wohnungen`, berger)).body.length);
+      assert.equal(p.zaehlerCount, (await call("GET", `/projekte/${p.id}/zaehler`, berger)).body.length);
+    }
+  });
+
+  test("the admin Kunde list counts each landlord's Projekte (#40)", async () => {
+    const kunden = (await call("GET", "/admin/kunden", admin)).body as { email: string; projektCount: number }[];
+    assert.equal(kunden.find((k) => k.email === DEMO_PERSONAS.berger.email)?.projektCount, 2);
   });
 
   test("another landlord's Projekt is 404, not 403", async () => {
@@ -205,8 +251,89 @@ describe("validation and changes", () => {
     assert.deepEqual((await call("POST", path, admin)).body, { error: "vertrag_laeuft_noch" });
   });
 
+  test("deleting a Projekt removes its Wohnungen and Zähler and keeps the Kunde", async () => {
+    const kundeId = (await call("GET", "/kunde", mueller)).body.id;
+    const created = (await call("POST", `/admin/kunden/${kundeId}/projekte`, admin, { projektname: "Wird gelöscht" })).body;
+    const wohnung = (await call("POST", `/projekte/${created.id}/wohnungen`, admin, { bezeichnung: "WE 1" })).body;
+    await call("POST", `/projekte/${created.id}/zaehler`, admin, { art: "unterzaehler", wohnungId: wohnung.id });
+
+    assert.equal((await call("DELETE", `/admin/projekte/${created.id}`, admin)).status, 204);
+    assert.equal((await call("GET", `/projekte/${created.id}`, admin)).status, 404);
+    assert.equal((await call("DELETE", `/admin/projekte/${created.id}`, admin)).status, 404);
+    assert.equal((await call("GET", `/admin/kunden/${kundeId}`, admin)).status, 200);
+    const left = await pool.query(
+      "select (select count(*)::int from wohnung where projekt_id = $1) + (select count(*)::int from zaehler where projekt_id = $1) as n",
+      [created.id],
+    );
+    assert.equal(left.rows[0].n, 0);
+    const audit = await pool.query("select aktion from audit_log where entitaet = 'projekt' and entitaet_id = $1 order by at", [created.id]);
+    assert.deepEqual(audit.rows.map((r) => r.aktion), ["anlegen", "loeschen"]);
+  });
+
+  test("a Projekt with Stromverträge cannot be deleted", async () => {
+    assert.deepEqual((await call("DELETE", `/admin/projekte/${muellerProjekt.id}`, admin)).body, { error: "in_use" });
+    assert.equal((await call("GET", `/projekte/${muellerProjekt.id}`, mueller)).status, 200);
+  });
+
   test("Abrechnungen are empty until the billing data arrives", async () => {
     assert.deepEqual((await call("GET", `/projekte/${muellerProjekt.id}/abrechnungen`, mueller)).body, []);
+  });
+});
+
+describe("kunde view of a Projekt", () => {
+  const ADMIN_ONLY = ["vertragsstatus", "strompreismodell", "serviceModell", "unterschriftAuftrag", "messstellenbetreiber", "gatewayTyp", "gatewaySeriennummer"];
+  const assertNoAdminFields = (row: Json) => {
+    for (const key of ADMIN_ONLY) assert.ok(!(key in row), `kunde received ${key}`);
+  };
+
+  test("the Projekt list carries the journey step and the unlock flag, not the Vertragsstatus", async () => {
+    const list = (await call("GET", "/projekte", berger)).body as Json[];
+    assert.equal(list.length, 2);
+    list.forEach(assertNoAdminFields);
+    const bySchritt = list.map((p) => [p.schritt, p.portalFreigeschaltet]).sort();
+    assert.deepEqual(bySchritt, [[4, false], [5, true]]);
+  });
+
+  test("GET and PATCH of one Projekt return the kunde view to a kunde", async () => {
+    const got = await call("GET", `/projekte/${muellerProjekt.id}`, mueller);
+    assertNoAdminFields(got.body);
+    assert.deepEqual([got.body.schritt, got.body.schrittLabel, got.body.portalFreigeschaltet], [5, "Kundenportal", true]);
+    const patched = await call("PATCH", `/projekte/${muellerProjekt.id}`, mueller, { kundeNotiz: "Bitte vorher klingeln" });
+    assert.equal(patched.status, 200);
+    assertNoAdminFields(patched.body);
+    assert.equal(patched.body.kundeNotiz, "Bitte vorher klingeln");
+  });
+
+  test("every Vertragsstatus maps to one kunde step, and only Kundenportal and later unlock", () => {
+    const steps = vertragsstatus.enumValues.map((status) => journeyOf(status));
+    assert.deepEqual(steps.map((s) => s.schritt), [1, 2, 3, 4, 5, 6]);
+    assert.deepEqual(steps.map((s) => s.portalFreigeschaltet), [false, false, false, false, true, true]);
+    assert.deepEqual(steps.map((s) => s.schrittLabel), ["Beauftragung", "Kickoff Call", "Mieterstromverträge", "Installation", "Kundenportal", "Jahresabrechnung"]);
+    assert.deepEqual(journeyOf(null), { schritt: null, schrittLabel: null, portalFreigeschaltet: false });
+  });
+
+  test("an admin still gets the full row", async () => {
+    const got = (await call("GET", `/projekte/${muellerProjekt.id}`, admin)).body as Json;
+    assert.equal(got.vertragsstatus, "kundenportal");
+    assert.equal(got.gatewayTyp, "PPC SMGw");
+  });
+});
+
+describe("Zähler numbers that are unique across landlords", () => {
+  const zaehlerPath = () => `/projekte/${muellerProjekt.id}/zaehler`;
+
+  test("a landlord cannot set the D4D Zählernummer or the MeLo", async () => {
+    for (const body of [{ zaehlernummerD4d: "1D4D9990001" }, { melo: "DE0000000000000000000000000000001" }]) {
+      assert.equal((await call("POST", zaehlerPath(), mueller, { art: "allgemeinstrom", ...body })).status, 400);
+      const [own] = (await call("GET", zaehlerPath(), mueller)).body as Json[];
+      assert.equal((await call("PATCH", `${zaehlerPath()}/${own.id}`, mueller, body)).status, 400);
+    }
+  });
+
+  test("a landlord can still set the old Zählernummer, and an admin both", async () => {
+    assert.equal((await call("POST", zaehlerPath(), mueller, { art: "allgemeinstrom", zaehlernummerAlt: "1EMH9990001" })).status, 201);
+    const res = await call("POST", zaehlerPath(), admin, { art: "allgemeinstrom", zaehlernummerD4d: "1D4D9990002", melo: "DE0000000000000000000000000000002" });
+    assert.equal(res.status, 201);
   });
 });
 
@@ -260,5 +387,71 @@ describe("demo logins", () => {
     const login = await call("POST", "/demo/login", undefined, { persona: "berger" });
     const me = await call("GET", "/me", login.body.accessToken);
     assert.equal(me.body.kunde.firma, "Berger Hausverwaltung GmbH");
+  });
+});
+
+describe("change log", () => {
+  type AuditRow = { entitaet: string; entitaetId: string; aktion: string; actorRole: string; actorEmail: string; changes: string[]; at: string };
+  type ListRow = { id: string; zuletztGeaendert: { at: string; actorEmail: string; actorRole: string } | null };
+  const signInsOf = (rows: AuditRow[], userId: string) => rows.filter((r) => r.entitaet === "anmeldung" && r.entitaetId === userId);
+
+  test("a sign-in is recorded once per session, with no changed fields", async () => {
+    assert.equal((await call("POST", "/konto/anmeldung", berger)).status, 204);
+    assert.equal((await call("POST", "/konto/anmeldung", berger)).status, 204);
+    const rows = (await call("GET", "/admin/audit?actorRole=kunde", admin)).body as AuditRow[];
+    const signIns = signInsOf(rows, DEMO_PERSONAS.berger.userId);
+    assert.equal(signIns.length, 1);
+    assert.deepEqual([signIns[0].aktion, signIns[0].actorEmail, signIns[0].changes], ["anmelden", DEMO_PERSONAS.berger.email, []]);
+  });
+
+  test("parallel sign-in calls of one user still write one row", async () => {
+    await Promise.all([call("POST", "/konto/anmeldung", mueller), call("POST", "/konto/anmeldung", mueller)]);
+    const rows = (await call("GET", "/admin/audit", admin)).body as AuditRow[];
+    assert.equal(signInsOf(rows, DEMO_PERSONAS.mueller.userId).length, 1);
+  });
+
+  test("an admin without MFA is not recorded, and the route needs a token", async () => {
+    const aal1 = await token(DEMO_PERSONAS.admin.userId, DEMO_PERSONAS.admin.email, false);
+    assert.equal((await call("POST", "/konto/anmeldung", aal1)).status, 403);
+    assert.equal((await call("POST", "/konto/anmeldung")).status, 401);
+  });
+
+  test("a kunde cannot read the portal-wide log", async () => {
+    assert.equal((await call("GET", "/admin/audit", mueller)).status, 403);
+    assert.equal((await call("GET", "/admin/audit?actorRole=kunde", berger)).status, 403);
+  });
+
+  test("the portal-wide log filters by actor role, pages and rejects an unknown role", async () => {
+    assert.equal((await call("POST", "/konto/anmeldung", admin)).status, 204);
+    const adminRows = (await call("GET", "/admin/audit?actorRole=admin", admin)).body as AuditRow[];
+    assert.ok(adminRows.length > 0);
+    assert.ok(adminRows.every((r) => r.actorRole === "admin"));
+    assert.equal((await call("GET", "/admin/audit?actorRole=mieter", admin)).status, 400);
+    const page = await call("GET", "/admin/audit?limit=1", admin);
+    assert.equal(page.body.items.length, 1);
+    assert.equal(typeof page.body.nextCursor, "string");
+  });
+
+  test("the landlord's own Kunde changes and sign-ins appear in the Projekt log", async () => {
+    assert.equal((await call("PATCH", "/kunde", mueller, { telefon: "+49 30 0000042" })).status, 200);
+    const rows = (await call("GET", `/admin/projekte/${muellerProjekt.id}/audit`, admin)).body as AuditRow[];
+    assert.deepEqual([rows[0].entitaet, rows[0].aktion, rows[0].changes], ["kunde", "aendern", ["telefon"]]);
+    assert.equal(signInsOf(rows, DEMO_PERSONAS.mueller.userId).length, 1);
+    assert.ok(!rows.some((r) => r.entitaet === "anmeldung" && r.entitaetId !== DEMO_PERSONAS.mueller.userId), "another user's sign-in leaked");
+    const paged = (await call("GET", `/admin/projekte/${muellerProjekt.id}/audit?limit=200`, admin)).body.items as AuditRow[];
+    assert.deepEqual(paged, rows);
+  });
+
+  test("the admin lists carry the newest change of each Projekt", async () => {
+    assert.equal((await call("PATCH", "/kunde", mueller, { telefon: "+49 30 0000043" })).status, 200);
+    const newest = (await call("GET", `/admin/projekte/${muellerProjekt.id}/audit`, admin)).body[0] as AuditRow;
+    const expected = { actorEmail: DEMO_PERSONAS.mueller.email, actorRole: "kunde", at: new Date(newest.at).toISOString() };
+    const lastOf = (rows: ListRow[]) => {
+      const last = rows.find((r) => r.id === muellerProjekt.id)?.zuletztGeaendert;
+      return last && { ...last, at: new Date(last.at).toISOString() };
+    };
+    assert.deepEqual(lastOf((await call("GET", "/admin/projekte", admin)).body), expected);
+    assert.deepEqual(lastOf((await call("GET", "/admin/projekte?limit=200", admin)).body.items), expected);
+    assert.deepEqual(lastOf((await call("GET", "/admin/uebersicht", admin)).body.projekte), expected);
   });
 });

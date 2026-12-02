@@ -8,7 +8,30 @@ if ! command -v jq >/dev/null 2>&1; then
 fi
 
 INPUT=$(cat)
-ROOT=${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}
+
+# The checkout the session works in. CLAUDE_PROJECT_DIR always names the main checkout, but Claude Code worktrees live
+# inside it under .claude/worktrees/, so rooting there made every worktree file look like a protected .claude/ path and
+# put the read gate and the session log check on the main checkout's copies. The hook input's cwd names the real one,
+# but only a checkout of this project counts: a cwd in an unrelated repo must not become the root and switch the gates off.
+PROJECT_DIR=${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}
+
+project_checkouts() { # the main checkout and its worktrees, longest path first so nested worktrees match before it
+  { printf '%s\n' "$PROJECT_DIR"
+    git -C "$PROJECT_DIR" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p'
+  } | awk '{ print length($0) "\t" $0 }' | sort -rn -k1,1 | cut -f2- | awk '!seen[$0]++'
+}
+
+session_root() {
+  local cwd top
+  cwd=$(jq -r '.cwd // empty' <<<"$INPUT")
+  [ -n "$cwd" ] && top=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null)
+  if [ -n "$top" ] && project_checkouts | grep -qxF "$top"; then
+    printf '%s' "$top"
+    return
+  fi
+  printf '%s' "$PROJECT_DIR"
+}
+ROOT=$(session_root)
 SESSION=$(jq -r '.session_id // "unknown"' <<<"$INPUT")
 STATE="$ROOT/.claude/.state/$SESSION"
 mkdir -p "$STATE"
@@ -30,13 +53,18 @@ unanchor() { sed -E 's#\(\^\|/\)##g; s#\^##g; s#\$##g' <<<"$1"; }
 BACKEND_LANE_ANY=$(unanchor "$BACKEND_LANE")
 PROTECTED_ANY=$(unanchor "$PROTECTED")
 
-rel_path() { # absolute or relative path -> repo-relative, empty if outside the repo
-  local p=$1
+rel_path() { # absolute or relative path -> repo-relative, empty if outside every checkout of this project
+  local p=$1 checkout
   case $p in
-    "$ROOT"/*) printf '%s' "${p#"$ROOT"/}" ;;
-    /*) printf '' ;;
-    *) printf '%s' "${p#./}" ;;
+    /*) ;;
+    *) printf '%s' "${p#./}"; return ;;
   esac
+  while IFS= read -r checkout; do
+    case $p in
+      "$checkout"/*) printf '%s' "${p#"$checkout"/}"; return ;;
+    esac
+  done < <(project_checkouts)
+  printf ''
 }
 
 required_docs() {

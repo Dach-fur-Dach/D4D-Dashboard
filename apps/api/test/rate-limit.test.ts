@@ -99,6 +99,7 @@ describe("policy by path", () => {
     ["POST", "/konto/verknuepfen", "strict"],
     ["POST", "/KONTO/Verknuepfen/", "strict"],
     ["POST", "/demo/login", "strict"],
+    ["POST", "/konto/passwort", "strict"],
     ["GET", "/openapi.json", "docs"],
     ["GET", "/docs", "docs"],
     ["GET", "/me", "api"],

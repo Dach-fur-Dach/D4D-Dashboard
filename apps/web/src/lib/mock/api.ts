@@ -1,8 +1,11 @@
 import {
+  isPortalUnlocked,
   invitationInputSchema,
+  MIN_PASSWORD_LENGTH,
   projektProgress,
   registrationSchema,
   sectionSchemaFor,
+  summarizeBereitschaft,
   terminInputSchema,
   toKundeView,
   type AuditEntry,
@@ -11,6 +14,10 @@ import {
   type Invitation,
   type InvitationPreview,
   type KontoStatus,
+  type LastChange,
+  type PasswordLinkType,
+  type KundeOption,
+  type NeuesProjekt,
   type Termin,
   type Projekt,
   type ProjektSummary,
@@ -19,12 +26,13 @@ import {
   type Vertragsstatus,
 } from "@d4d/shared";
 import { uid } from "@/lib/utils";
-import { SESSION_COOKIE, parseSession, type Session } from "@/lib/session";
-import { ApiError } from "@/lib/api/errors";
+import { cookieAttributes, SESSION_COOKIE, parseSession, type Session } from "@/lib/session";
+import { ApiError, PROJEKT_IN_USE_MESSAGE } from "@/lib/api/errors";
 import type { Api, LoginResult } from "@/lib/api";
 import { loadDb, resetDb, saveDb } from "./store";
-import { DEMO_GOOGLE_EMAIL, DEMO_TEAM, type MockDb, type MockUser } from "./seed";
+import { DEMO_GOOGLE_EMAIL, DEMO_TEAM, type MockDb, type MockKunde, type MockProjekt, type MockUser } from "./seed";
 import { composeAnswer, retrieve } from "./rag";
+import { mockBereitschaft } from "./bereitschaft";
 
 const wait = (ms = 180 + Math.random() * 160) => new Promise((r) => setTimeout(r, ms));
 
@@ -37,8 +45,8 @@ function readSession(): Session | null {
 
 function writeSession(s: Session | null) {
   document.cookie = s
-    ? `${SESSION_COOKIE}=${encodeURIComponent(JSON.stringify(s))}; path=/; SameSite=Lax`
-    : `${SESSION_COOKIE}=; path=/; max-age=0; SameSite=Lax`;
+    ? `${SESSION_COOKIE}=${encodeURIComponent(JSON.stringify(s))}${cookieAttributes()}`
+    : `${SESSION_COOKIE}=${cookieAttributes(0)}`;
 }
 
 function need(): Session {
@@ -67,32 +75,21 @@ function accessible(session: Session, projekte: Projekt[], id: string): Projekt 
 
 const view = (role: Session["role"], p: Projekt) => (role === "admin" ? p : toKundeView(p));
 
-const FIELD_LABEL: Record<string, string> = {
-  arbeitspreisPv: "Arbeitspreis PV-Strom",
-  arbeitspreisReststrom: "Arbeitspreis Reststrom",
-  grundgebuehr: "Grundgebühr",
-  abschlag: "Abschlag",
-  startdatum: "Startdatum",
-  umsatzsteuerpflichtig: "Umsatzsteuerpflichtig",
-  ustId: "USt-ID",
-  reststromtarif: "Reststromtarif",
-};
-
-function fmt(v: unknown): string {
-  if (v === null || v === undefined || v === "") return "leer";
-  if (typeof v === "boolean") return v ? "Ja" : "Nein";
-  if (typeof v === "object" && v && "name" in v) return String((v as { name: string }).name);
-  return String(v);
-}
-
+/** Names of the changed fields only, never their values, like the API's audit log. */
 function diff(before: object, after: object): string[] {
   const out: string[] = [];
   for (const k of Object.keys(after)) {
     const a = (before as Record<string, unknown>)[k];
     const b = (after as Record<string, unknown>)[k];
-    if (JSON.stringify(a) !== JSON.stringify(b)) out.push(`${FIELD_LABEL[k] ?? k}: ${fmt(a)} → ${fmt(b)}`);
+    if (JSON.stringify(a) !== JSON.stringify(b)) out.push(k);
   }
   return out;
+}
+
+/** The audit list is kept newest first. */
+function lastChange(audit: AuditEntry[], projektId: string): LastChange | null {
+  const newest = audit.find((a) => a.projektId === projektId);
+  return newest ? { at: newest.at, actorEmail: newest.actorEmail, actorRole: newest.actorRole } : null;
 }
 
 /** Opens the session for a user whose first factor (password or Google) is verified. */
@@ -115,10 +112,43 @@ function kontoStatus(db: MockDb, p: Projekt): KontoStatus {
   return db.invitations.some((i) => i.projektId === p.id && !i.acceptedAt) ? "eingeladen" : "keine_einladung";
 }
 
-const objektLabel = (p: Projekt) => {
+const objektLabel = (p: MockProjekt) => {
   const a = p.basisdaten.objektadresse;
-  return `${a.strasse} ${a.hausnummer}, ${a.plz} ${a.ort}`.trim();
+  return `${a.strasse} ${a.hausnummer}, ${a.plz} ${a.ort}`.replace(/^[\s,]+|[\s,]+$/g, "") || p.projektname || "Projekt";
 };
+
+/** Landlords registered without a Projekt, plus the owners of every Projekt (contact taken from their first one). */
+function allKunden(db: MockDb): MockKunde[] {
+  const owners = new Map<string, MockKunde>(db.kunden.map((k) => [k.id, k]));
+  for (const p of db.projekte) {
+    if (!owners.has(p.ownerUserId)) owners.set(p.ownerUserId, { id: p.ownerUserId, firma: "", ...p.basisdaten.kontakt });
+  }
+  return [...owners.values()];
+}
+
+const toKundeOption = (k: MockKunde): KundeOption => ({ id: k.id, name: k.firma || `${k.vorname} ${k.nachname}`.trim(), email: k.email });
+
+const EMPTY_ADRESSE = { strasse: "", hausnummer: "", plz: "", ort: "" };
+
+function emptyProjekt(kunde: MockKunde, input: NeuesProjekt): MockProjekt {
+  return {
+    id: uid("p"),
+    ownerUserId: kunde.id,
+    projektname: input.projektname,
+    vertragsstatus: input.vertragsstatus,
+    basisdaten: {
+      objektadresse: { strasse: input.strasse, hausnummer: input.hausnummer, plz: input.plz, ort: input.ort },
+      kontakt: { vorname: kunde.vorname, nachname: kunde.nachname, email: kunde.email, telefon: kunde.telefon },
+      rechnungsadresse: EMPTY_ADRESSE,
+    },
+    mieter: [],
+    weitereZaehler: [],
+    preise: { arbeitspreisPv: null, arbeitspreisReststrom: null, grundgebuehr: null, abschlag: null, startdatum: "" },
+    steuer: { umsatzsteuerpflichtig: false, ustId: "", reststromtarif: null },
+    bemerkung: { kundeNotiz: "", interneNotiz: "" },
+    updatedAt: new Date().toISOString(),
+  };
+}
 
 /** Replaces any open invitation of the projekt, so "send again" always yields one valid link. */
 function issueInvitation(db: MockDb, p: Projekt, email: string): Invitation {
@@ -139,8 +169,55 @@ function issueInvitation(db: MockDb, p: Projekt, email: string): Invitation {
     to: email,
     subject: "Ihr Zugang zum Dach für Dach Kundenportal",
     projektId: p.id,
+    link: passwordLink(invitation.token, "invite"),
   });
   return invitation;
+}
+
+const passwordLink = (token: string, type: PasswordLinkType) => `/passwort-setzen?token_hash=${token}&type=${type}`;
+
+/** Supabase lets a reset link live for one hour by default; the mock does the same. */
+const RESET_LIFETIME_MS = 60 * 60 * 1000;
+const INVALID_LINK = "Dieser Link ist ungültig oder abgelaufen. Bitte fordern Sie einen neuen Link an.";
+
+function issueReset(db: MockDb, u: MockUser): string {
+  const token = crypto.randomUUID();
+  const at = new Date().toISOString();
+  db.resets = [...db.resets.filter((r) => r.userId !== u.id), { token, userId: u.id, createdAt: at }];
+  const link = passwordLink(token, "recovery");
+  db.outbox.unshift({ id: uid("mail"), at, to: u.email, subject: "Passwort zurücksetzen", projektId: "", link });
+  return link;
+}
+
+function openReset(db: MockDb, token: string): MockUser {
+  const reset = db.resets.find((r) => r.token === token && Date.now() - Date.parse(r.createdAt) < RESET_LIFETIME_MS);
+  const u = reset && db.users.find((x) => x.id === reset.userId);
+  if (!u) throw new ApiError("notfound", INVALID_LINK);
+  return u;
+}
+
+function checkNewPassword(password: string) {
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    throw new ApiError("validation", `Mindestens ${MIN_PASSWORD_LENGTH} Zeichen.`, [{ path: ["password"], message: `Mindestens ${MIN_PASSWORD_LENGTH} Zeichen.` }]);
+  }
+}
+
+/** The link opened on /passwort-setzen, kept until the password is set, like the session Supabase opens for it. */
+const PASSWORD_LINK = "d4d-mock-password-link";
+
+function pendingLink(): { token: string; type: PasswordLinkType } {
+  const raw = sessionStorage.getItem(PASSWORD_LINK);
+  if (!raw) throw new ApiError("unauthorized", "Bitte öffnen Sie den Link aus der E-Mail erneut.");
+  return JSON.parse(raw) as { token: string; type: PasswordLinkType };
+}
+
+function setPasswordFromReset(token: string, password: string): LoginResult {
+  const db = loadDb();
+  const u = openReset(db, token);
+  u.password = password;
+  db.resets = db.resets.filter((r) => r.token !== token);
+  saveDb(db);
+  return startSession(u);
 }
 
 function openInvitation(db: MockDb, token: string): Invitation {
@@ -287,6 +364,49 @@ export const mockApi: Api = {
       await wait(400);
       return acceptInvitation(token, crypto.randomUUID());
     },
+
+    async openPasswordLink(tokenHash, type) {
+      await wait();
+      writeSession(null);
+      const db = loadDb();
+      const email = type === "invite" ? openInvitation(db, tokenHash).email : openReset(db, tokenHash).email;
+      sessionStorage.setItem(PASSWORD_LINK, JSON.stringify({ token: tokenHash, type }));
+      return { email };
+    },
+
+    async setPassword(password) {
+      await wait(300);
+      checkNewPassword(password);
+      const { token, type } = pendingLink();
+      const result: LoginResult = type === "invite" ? { status: "ok", user: acceptInvitation(token, password) } : setPasswordFromReset(token, password);
+      sessionStorage.removeItem(PASSWORD_LINK);
+      return result;
+    },
+
+    async requestPasswordReset(email) {
+      await wait(300);
+      const db = loadDb();
+      const u = db.users.find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
+      if (!u) return {};
+      const demoLink = issueReset(db, u);
+      saveDb(db);
+      return { demoLink };
+    },
+
+    async changePassword(currentPassword, newPassword) {
+      await wait(300);
+      const s = need();
+      const db = loadDb();
+      const u = db.users.find((x) => x.id === s.uid);
+      if (!u) throw new ApiError("unauthorized", "Konto nicht gefunden.");
+      if (u.password !== currentPassword) {
+        throw new ApiError("validation", "Das aktuelle Passwort ist falsch.", [{ path: ["current"], message: "Das aktuelle Passwort ist falsch." }]);
+      }
+      checkNewPassword(newPassword);
+      if (newPassword === currentPassword) throw new ApiError("validation", "Das neue Passwort muss sich vom bisherigen unterscheiden.");
+      u.password = newPassword;
+      saveDb(db);
+    },
   },
 
   projekte: {
@@ -295,7 +415,13 @@ export const mockApi: Api = {
       const s = need();
       return loadDb()
         .projekte.filter((p) => p.ownerUserId === s.uid)
-        .map((p) => ({ id: p.id, objekt: objektLabel(p), vertragsstatus: p.vertragsstatus, progress: projektProgress(p) }));
+        .map((p) => ({
+          id: p.id,
+          objekt: objektLabel(p),
+          vertragsstatus: p.vertragsstatus,
+          portalFreigeschaltet: isPortalUnlocked(p.vertragsstatus),
+          progress: projektProgress(p),
+        }));
     },
 
     async mine(id) {
@@ -320,7 +446,9 @@ export const mockApi: Api = {
         progress: projektProgress(p),
         konto: kontoStatus(db, p),
         mieterCount: p.mieter.length,
+        bereitschaft: summarizeBereitschaft(mockBereitschaft(p).checks),
         updatedAt: p.updatedAt,
+        zuletztGeaendert: lastChange(db.audit, p.id),
       }));
     },
 
@@ -361,7 +489,9 @@ export const mockApi: Api = {
               at: new Date().toISOString(),
               actorEmail: s.email,
               actorRole: s.role,
-              section: key,
+              // Tax data lives on the landlord's Kunde record in the API, prices on the Projekt.
+              entitaet: key === "steuer" ? "kunde" : "projekt",
+              aktion: "aendern",
               changes,
             };
             db.audit.unshift(entry);
@@ -396,6 +526,39 @@ export const mockApi: Api = {
       await wait(100);
       needAdmin();
       return loadDb().audit.filter((a) => a.projektId === id);
+    },
+
+    async bereitschaft(id) {
+      await wait(100);
+      needAdmin();
+      const p = loadDb().projekte.find((x) => x.id === id);
+      if (!p) throw new ApiError("notfound", "Projekt nicht gefunden.");
+      return mockBereitschaft(p);
+    },
+
+    async create(kundeId, input) {
+      await wait();
+      needAdmin();
+      const db = loadDb();
+      const kunde = allKunden(db).find((k) => k.id === kundeId);
+      if (!kunde) throw new ApiError("notfound", "Vermieter nicht gefunden.");
+      const p = emptyProjekt(kunde, input);
+      db.projekte.unshift(p);
+      saveDb(db);
+      return { id: p.id };
+    },
+
+    async remove(id) {
+      await wait();
+      needAdmin();
+      const db = loadDb();
+      const p = db.projekte.find((x) => x.id === id);
+      if (!p) throw new ApiError("notfound", "Projekt nicht gefunden.");
+      // Mirrors the API: Mieter are Stromverträge there, which block the delete.
+      if (p.mieter.length > 0) throw new ApiError("validation", PROJEKT_IN_USE_MESSAGE);
+      db.projekte = db.projekte.filter((x) => x.id !== id);
+      db.invitations = db.invitations.filter((i) => i.projektId !== id);
+      saveDb(db);
     },
   },
 
@@ -527,6 +690,27 @@ export const mockApi: Api = {
   },
 
   admin: {
+    async kunden() {
+      await wait(100);
+      needAdmin();
+      return allKunden(loadDb()).map(toKundeOption);
+    },
+
+    async createKunde(input) {
+      await wait();
+      needAdmin();
+      const db = loadDb();
+      const email = input.email.toLowerCase();
+      // The API answers a duplicate email with 409 conflict; the form checks the list first, this is the fallback.
+      if (allKunden(db).some((k) => k.email.toLowerCase() === email)) {
+        throw new ApiError("validation", "Diesen Vermieter gibt es schon.", [{ path: ["email"], message: "Diese E-Mail-Adresse ist schon vergeben" }]);
+      }
+      const kunde: MockKunde = { ...input, email, id: uid("u") };
+      db.kunden.push(kunde);
+      saveDb(db);
+      return toKundeOption(kunde);
+    },
+
     async outbox() {
       await wait(100);
       needAdmin();
@@ -537,6 +721,13 @@ export const mockApi: Api = {
       await wait(100);
       needAdmin();
       return loadDb().invitations;
+    },
+
+    async audit({ actorRole }) {
+      await wait(100);
+      needAdmin();
+      const items = loadDb().audit.filter((a) => !actorRole || a.actorRole === actorRole);
+      return { items, nextCursor: null };
     },
 
     async invite(input) {
@@ -553,6 +744,22 @@ export const mockApi: Api = {
       const invitation = issueInvitation(db, p, parsed.data.email);
       saveDb(db);
       return invitation;
+    },
+
+    async sendInvite(projektId) {
+      await wait(300);
+      needAdmin();
+      const db = loadDb();
+      const p = db.projekte.find((x) => x.id === projektId);
+      if (!p) throw new ApiError("notfound", "Projekt nicht gefunden.");
+      if (kontoStatus(db, p) === "aktiv") {
+        throw new ApiError("validation", "Für dieses Projekt gibt es bereits ein Konto. Bitte weisen Sie den Vermieter auf „Passwort vergessen?“ hin.");
+      }
+      const email = p.basisdaten.kontakt.email;
+      if (!email) throw new ApiError("validation", "Für diesen Vermieter ist keine E-Mail-Adresse hinterlegt. Bitte ergänzen Sie sie in den Basisdaten.");
+      issueInvitation(db, p, email);
+      saveDb(db);
+      return { email };
     },
   },
 

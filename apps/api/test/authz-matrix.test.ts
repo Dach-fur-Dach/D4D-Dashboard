@@ -56,6 +56,11 @@ const withAllPrefixes = (routes: string[]) =>
 let counter = 0;
 const unique = (prefix: string) => `${prefix} ${++counter}`;
 
+async function newProjekt(): Promise<string> {
+  const [row] = await db.insert(projekt).values({ kundeId: ids.kundeA, projektname: unique("Matrix Projekt") }).returning({ id: projekt.id });
+  return row.id;
+}
+
 async function newWohnung(projektId = ids.projektA): Promise<string> {
   const [row] = await db.insert(wohnung).values({ projektId, bezeichnung: unique("Matrix WE") }).returning({ id: wohnung.id });
   return row.id;
@@ -85,6 +90,17 @@ const ROUTES: RouteCase[] = [
     // Every login here already has a profile, so linking refuses before it looks for a Kunde.
     expected: { anonym: 401, kundeA: 409, kundeB: 409, adminAal1: 409, adminAal2: 409 },
     call: async () => ({ path: "/api/konto/verknuepfen" }),
+  },
+  {
+    route: "POST /api/konto/anmeldung",
+    expected: { anonym: 401, kundeA: 204, kundeB: 204, adminAal1: "mfa_required", adminAal2: 204 },
+    call: async () => ({ path: "/api/konto/anmeldung" }),
+  },
+  {
+    route: "POST /api/konto/passwort",
+    // The matrix config has no Supabase service role key, so every allowed caller gets the not-configured answer.
+    expected: { anonym: 401, kundeA: 503, kundeB: 503, adminAal1: "mfa_required", adminAal2: 503 },
+    call: async () => ({ path: "/api/konto/passwort", body: { aktuellesPasswort: "altes-passwort-1", neuesPasswort: "neues-passwort-2" } }),
   },
   {
     route: "GET /api/me",
@@ -173,17 +189,34 @@ const ROUTES: RouteCase[] = [
     call: async () => ({ path: `/api/admin/kunden/${ids.kundeA}`, body: { telefon: "+49 30 0000098" } }),
   },
   {
+    route: "POST /api/admin/kunden/:kundeId/einladen",
+    // The matrix config has no Supabase service role key, so even the admin gets the not-configured answer.
+    expected: adminOnly(503),
+    call: async () => ({ path: `/api/admin/kunden/${ids.kundeA}/einladen` }),
+  },
+  {
     route: "POST /api/admin/kunden/:kundeId/projekte",
     expected: adminOnly(201),
     call: async () => ({ path: `/api/admin/kunden/${ids.kundeA}/projekte`, body: { projektname: unique("Matrix Projekt") } }),
   },
   { route: "GET /api/admin/projekte", expected: adminOnly(200), call: async () => ({ path: "/api/admin/projekte" }) },
+  {
+    route: "DELETE /api/admin/projekte/:projektId",
+    expected: adminOnly(204),
+    call: async () => ({ path: `/api/admin/projekte/${await newProjekt()}` }),
+  },
   { route: "GET /api/admin/uebersicht", expected: adminOnly(200), call: async () => ({ path: "/api/admin/uebersicht" }) },
+  {
+    route: "GET /api/admin/projekte/:projektId/abrechnungsbereitschaft",
+    expected: adminOnly(200),
+    call: async () => ({ path: `/api/admin/projekte/${ids.projektA}/abrechnungsbereitschaft` }),
+  },
   {
     route: "GET /api/admin/projekte/:projektId/audit",
     expected: adminOnly(200),
     call: async () => ({ path: `/api/admin/projekte/${ids.projektA}/audit` }),
   },
+  { route: "GET /api/admin/audit", expected: adminOnly(200), call: async () => ({ path: "/api/admin/audit" }) },
 
   /* ---------- demo logins (mounted only when DEMO_LOGINS=true, which production refuses) ---------- */
   { route: "GET /api/demo/personas", expected: everyone(200), call: async () => ({ path: "/api/demo/personas" }) },
@@ -238,6 +271,8 @@ before(async () => {
     DATABASE_URL: isolated.url,
     SUPABASE_JWT_SECRET: "test-secret-test-secret-test-secret-1234",
     DEMO_LOGINS: "true",
+    // Every strict route runs for five personas under two prefixes from one IP; rate limits have their own test.
+    RATE_LIMIT_STRICT_MAX: "1000",
   });
   ({ db, pool } = createDb(config.DATABASE_URL));
   const app = createApp(config, db, createTokenVerifier(config));
@@ -381,9 +416,9 @@ describe("kunde B's own-data routes answer with kunde B's data", () => {
 });
 
 describe("existence probes through unique values", () => {
-  // Bug #15: zaehler_d4d_nummer_key and zaehler_melo_key are unique across all landlords, so a 409 confirms that
-  // another landlord uses the number. Remove the todo once the API answers both requests alike.
-  test("kunde B gets the same answer for kunde A's D4D Zählernummer as for an unused one", { todo: "bug #15" }, async () => {
+  // Bug #15: zaehler_d4d_nummer_key and zaehler_melo_key are unique across all landlords, so a 409 would confirm that
+  // another landlord uses the number. Kunden may not set either field, so both requests are refused alike.
+  test("kunde B gets the same answer for kunde A's D4D Zählernummer as for an unused one", async () => {
     const [{ nummer }] = await db
       .select({ nummer: zaehler.zaehlernummerD4d })
       .from(zaehler)

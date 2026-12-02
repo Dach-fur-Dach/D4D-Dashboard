@@ -18,6 +18,51 @@ Every entry here should trace back to a GitHub issue labeled `needs-decision` wh
 
 ---
 
+## Invitations, password links and password change through Supabase Auth, sign-ins in the audit log
+- **Date:** 2026-11-26
+- **Status:** Decided (approval given by P1a6 in chat on 2026-11-26; P1a6 confirms at review before `backend/dev-testing` merges into `dev`)
+- **Issue:** None (decided directly with the human)
+- **Context:** Landlords had no way to get a login (sign-ups are off, the 2026-11-17 entry dropped the invitation table) and nobody could reset or change a password. The branch `backend/dev-testing` carries this work from `backend/invite-password-flow`, `backend/change-log-signins` and `backend/abrechnung-readiness`. A security review found that it contained a migration, a service-role-key path and a middleware change without a recorded approval, and that the current-password check on `/konto` ran only in the browser.
+- **Decision:**
+  - Migration `0004_audit_sign_in` adds `anmeldung` to `audit_entitaet` and `anmelden` to `audit_aktion`. `POST /konto/anmeldung` records one sign-in per user per 30 minutes.
+  - The API holds `SUPABASE_SERVICE_ROLE_KEY` (server only, `docs/RUNBOOK.md` 7.1) and calls the Supabase Auth admin API with `fetch`, no new dependency. `POST /admin/kunden/:kundeId/einladen` sends a Supabase invitation to the Kunde's stored email; the body carries nothing.
+  - Invitation and reset emails link to `/passwort-setzen?token_hash=...&type=...`, which the web exchanges with `verifyOtp`, then sets the password with `updateUser`. `/passwort-setzen` and `/passwort-vergessen` are public in `apps/web/src/middleware.ts`; `/konto` needs a session and, for admins, MFA.
+  - Changing a known password goes through `POST /konto/passwort`. The API checks the current password with a Supabase password sign-in for the token's email, ends that session, sets the new password through the admin API and writes an audit row (`anmeldung`, `aendern`, `["passwort"]`). This replaces the browser-only check, which a stolen session token could skip by calling `updateUser` itself.
+  - "Secure password change" is turned on in Supabase (supersedes the earlier runbook advice to keep it off), with the "Password changed" notification where available.
+- **Consequences:** Every password check counts against Supabase's sign-in rate limit for the API's IP address, shared by all users. A password change does not end the user's other sessions. If "Secure password change" turns out to block `/passwort-setzen` after `verifyOtp`, it goes back off and the gap is recorded in `docs/THREAT-MODEL.md`. The session log entries for the three source branches are written by the orchestrating session, not in this entry.
+
+## Kunden see the journey step, not the Vertragsstatus
+- **Date:** 2026-11-20
+- **Status:** Decided
+- **Issue:** #36 (option A, chosen by the backend roadmap coordinator under P1a6's delegation)
+- **Context:** `GET /projekte` and `GET` and `PATCH /projekte/:projektId` returned the full `projekt` row to kunden, including `vertragsstatus` and the contract and metering fields that `docs/ARCHITECTURE.md` lists as hidden (threat model O4). The kunde Dashboard stepper ("Schritt N von 6") and the portal lock need some of that information.
+- **Decision:**
+  - Kunden get an allowlisted kunde view (`toKundeProjekt` in `apps/api/src/services/projekt.ts`). It leaves out `vertragsstatus`, `strompreismodell`, `serviceModell`, `unterschriftAuftrag`, `messstellenbetreiber`, `gatewayTyp` and `gatewaySeriennummer`, and adds `schritt`, `schrittLabel` and `portalFreigeschaltet`.
+  - The journey step is shown on purpose: the Dashboard has shown it since 2026-11-09 and the FAQ tells kunden that D4D sets it. What stays hidden is the internal enum value and any future internal status.
+  - Mapping, held in a `Record` over the enum so a new status does not compile until it is mapped:
+
+    | Vertragsstatus | schritt | schrittLabel | portalFreigeschaltet |
+    |---|---|---|---|
+    | `beauftragung` | 1 | Beauftragung | false |
+    | `kickoff` | 2 | Kickoff Call | false |
+    | `mieterstromvertraege` | 3 | Mieterstromverträge | false |
+    | `installation` | 4 | Installation | false |
+    | `kundenportal` | 5 | Kundenportal | true |
+    | `jahresabrechnung` | 6 | Jahresabrechnung | true |
+    | NULL (import gap) | null | null | false |
+
+    Today every status is a journey step, so no status maps to a neighbour. A later admin-only or terminal status maps to the nearest kunde step or to null, recorded in this table.
+  - Admins keep the full row.
+- **Consequences:** `docs/ARCHITECTURE.md` Section 2 now says kunden see the journey step. The web gates the portal on `portalFreigeschaltet`, not on a status it derives. Test: `every Vertragsstatus maps to one kunde step, and only Kundenportal and later unlock` in `apps/api/test/api.test.ts`.
+
+## Kunden cannot set the D4D Zählernummer or the MeLo
+- **Date:** 2026-11-20
+- **Status:** Decided
+- **Issue:** #15 (decision delegated by P1a6 to the backend roadmap coordinator in #36)
+- **Context:** `zaehler_d4d_nummer_key` and `zaehler_melo_key` are unique across all landlords. A kunde could set both on their own Zähler and read `409 conflict` for a value another landlord uses, `201` for an unused one: an existence probe, like the email probe that removed `email` from `kundeSelfUpdateInput`.
+- **Decision:** The kunde shapes of `POST` and `PATCH /projekte/:projektId/zaehler` leave out `zaehlernummerD4d` and `melo` (`zaehlerKundeCreateInput`, `zaehlerKundeUpdateInput` in `apps/api/src/validation/inputs.ts`); `.strict()` answers `400` whether the value is used or not. Admins keep both fields. Kunden still read both and still set the old Zählernummer, MaLo and the other fields. No schema change. The web sends a landlord's new meter number as the old Zählernummer and shows the D4D number read-only.
+- **Consequences:** D4D staff enter D4D numbers and MeLos. Scoping the uniqueness per Projekt (a schema change) stays possible later if landlords should enter them again. The authz matrix case "existence probes through unique values" now runs as a normal test.
+
 ## API versioned under /api/v1, OpenAPI generated from Zod, docs page served by the API
 - **Date:** 2026-11-20
 - **Status:** Decided

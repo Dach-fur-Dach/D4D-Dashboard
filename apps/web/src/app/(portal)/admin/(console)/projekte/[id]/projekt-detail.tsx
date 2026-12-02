@@ -7,15 +7,18 @@ import { SECTION_LABEL, VERTRAGSSTATUS, VERTRAGSSTATUS_LABEL, isAdminProjekt, pr
 import { api } from "@/lib/api";
 import { useAsync } from "@/lib/hooks";
 import { formatDateTime } from "@/lib/utils";
+import { AuditEntryDetails } from "@/components/audit-entry";
 import { ErrorState, LoadingBlocks } from "@/components/page-state";
 import { KontoBadge } from "@/components/status-badge";
 import { ProgressMeter } from "@/components/progress-meter";
-import { buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { ProjectHero } from "@/components/meine-daten/project-hero";
 import { AdminSections } from "@/components/meine-daten/admin-sections";
 import { SectionNav } from "@/components/meine-daten/section-nav";
 import { SelectField } from "@/components/ui/fields";
 import { useToast } from "@/components/ui/toast";
+import { BereitschaftCard } from "./bereitschaft-card";
+import { ProjektLoeschen } from "./projekt-loeschen";
 
 export function ProjektDetail({ id }: { id: string }) {
   const toast = useToast();
@@ -24,6 +27,8 @@ export function ProjektDetail({ id }: { id: string }) {
   const outbox = useAsync(() => api.admin.outbox(), []);
   const konto = useAsync(() => api.projekte.list(), [id]);
   const [projekt, setProjekt] = useState<Projekt>();
+  const [inviting, setInviting] = useState(false);
+  const [invited, setInvited] = useState(false);
 
   useEffect(() => {
     if (data && isAdminProjekt(data)) setProjekt(data);
@@ -45,6 +50,22 @@ export function ProjektDetail({ id }: { id: string }) {
     }
   }
 
+  /** The API cannot tell "invited" from "not invited" (no stored state), so the label follows this page's own send. */
+  async function sendInvite() {
+    setInviting(true);
+    try {
+      const { email } = await api.admin.sendInvite(id);
+      setInvited(true);
+      toast.push({ tone: "success", title: "Einladung versendet", description: `Die E-Mail geht an ${email}.` });
+      konto.reload();
+      outbox.reload();
+    } catch (e) {
+      toast.push({ tone: "danger", title: "Einladung nicht versendet", description: e instanceof Error ? e.message : undefined });
+    } finally {
+      setInviting(false);
+    }
+  }
+
   const mails = (outbox.data ?? []).filter((m) => m.projektId === id);
   const progress = projekt ? projektProgress(projekt) : undefined;
   const kontoStatus = konto.data?.find((p) => p.id === id)?.konto;
@@ -61,7 +82,8 @@ export function ProjektDetail({ id }: { id: string }) {
           <ProjectHero projekt={projekt} cta={false} />
 
           <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
-            <div className="order-2 min-w-0 xl:order-1">
+            <div className="order-2 min-w-0 space-y-5 xl:order-1">
+              <BereitschaftCard projektId={projekt.id} version={projekt.updatedAt} />
               <AdminSections
                 key={projekt.id}
                 projekt={projekt}
@@ -74,7 +96,7 @@ export function ProjektDetail({ id }: { id: string }) {
             </div>
 
             <div className="order-1 space-y-5 xl:sticky xl:top-5 xl:order-2">
-              <section className="glass-inner rounded-lg p-4">
+              <section id="vertragsstatus" className="glass-inner scroll-mt-6 rounded-lg p-4">
                 <SelectField
                   label="Vertragsstatus"
                   value={projekt.vertragsstatus ? VERTRAGSSTATUS_LABEL[projekt.vertragsstatus] : ""}
@@ -83,7 +105,7 @@ export function ProjektDetail({ id }: { id: string }) {
                     if (s && s !== projekt.vertragsstatus) changeStatus(s);
                   }}
                   options={VERTRAGSSTATUS.map((s) => VERTRAGSSTATUS_LABEL[s])}
-                  hint="Nur Dach für Dach kann den Status ändern. Bei „Kundenportal“ geht die Einladung an den Vermieter."
+                  hint="Nur Dach für Dach kann den Status ändern. Die Einladung an den Vermieter senden Sie unter Fortschritt mit „Einladen“."
                 />
                 <p className="mt-3 text-[12px] text-ink-soft">Zuletzt geändert: {formatDateTime(projekt.updatedAt)}</p>
               </section>
@@ -103,10 +125,10 @@ export function ProjektDetail({ id }: { id: string }) {
                 )}
                 <div className="flex flex-wrap items-center gap-2 border-t border-white/70 pt-3">
                   {kontoStatus && <KontoBadge konto={kontoStatus} />}
-                  {kontoStatus !== "aktiv" && (
-                    <Link href={`/admin/einladungen?projekt=${projekt.id}`} className={buttonVariants({ variant: "glass", size: "sm" })}>
-                      <Send className="size-3.5" aria-hidden /> {kontoStatus === "eingeladen" ? "Erneut einladen" : "Einladen"}
-                    </Link>
+                  {kontoStatus && kontoStatus !== "aktiv" && (
+                    <Button variant="glass" size="sm" loading={inviting} onClick={() => void sendInvite()}>
+                      {!inviting && <Send className="size-3.5" aria-hidden />} {kontoStatus === "eingeladen" || invited ? "Erneut einladen" : "Einladen"}
+                    </Button>
                   )}
                 </div>
               </section>
@@ -118,20 +140,12 @@ export function ProjektDetail({ id }: { id: string }) {
                   <History className="size-4" aria-hidden /> Änderungsprotokoll
                 </h2>
                 {!audit.data?.length ? (
-                  <p className="text-[13px] text-ink-soft">Noch keine Änderungen an Preisen oder Steuerdaten.</p>
+                  <p className="text-[13px] text-ink-soft">Noch keine Änderungen oder Anmeldungen.</p>
                 ) : (
                   <ul className="space-y-3">
                     {audit.data.map((a) => (
-                      <li key={a.id} className="text-[13px] leading-[18px]">
-                        <p className="font-semibold">
-                          {a.section === "preise" ? "Preise" : "Steuer"} · {a.actorEmail}
-                        </p>
-                        <p className="text-ink-soft">{formatDateTime(a.at)}</p>
-                        <ul className="mt-1 list-disc pl-4">
-                          {a.changes.map((c) => (
-                            <li key={c}>{c}</li>
-                          ))}
-                        </ul>
+                      <li key={a.id}>
+                        <AuditEntryDetails entry={a} />
                       </li>
                     ))}
                   </ul>
@@ -152,11 +166,18 @@ export function ProjektDetail({ id }: { id: string }) {
                         <p className="text-ink-soft">
                           {m.subject} · {formatDateTime(m.at)}
                         </p>
+                        {m.link && (
+                          <Link href={m.link} className="font-medium underline-offset-4 hover:underline">
+                            Link aus der E-Mail öffnen (Demo)
+                          </Link>
+                        )}
                       </li>
                     ))}
                   </ul>
                 )}
               </section>
+
+              <ProjektLoeschen id={projekt.id} objekt={konto.data?.find((p) => p.id === id)?.objekt ?? "Projekt"} />
             </div>
           </div>
         </div>

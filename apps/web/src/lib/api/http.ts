@@ -1,9 +1,16 @@
 import {
+  abrechnungsbereitschaftSchema,
   projektProgress,
+  toKundeView,
+  VERTRAGSSTATUS,
   ZAEHLER_ARTEN,
   type AuditEntry,
+  type AuditPage,
+  type BereitschaftSummary,
   type ChatMessage,
   type KontoStatus,
+  type LastChange,
+  type KundeOption,
   type KundeProjekt,
   type Mieter,
   type Projekt,
@@ -13,8 +20,8 @@ import {
   type WeitererZaehler,
   type ZaehlerArt,
 } from "@d4d/shared";
-import { SESSION_COOKIE, type Session } from "@/lib/session";
-import { ApiError } from "./errors";
+import { cookieAttributes, SESSION_COOKIE, type Session } from "@/lib/session";
+import { ApiError, PROJEKT_IN_USE_MESSAGE } from "./errors";
 import type { Api, LoginResult } from "./index";
 import { HTTP_DEMO_ACCOUNTS } from "./http-demo-accounts";
 import * as supabaseAuth from "./supabase-auth";
@@ -54,7 +61,10 @@ interface ApiProjekt {
   objektHausnummer: string | null;
   objektPlz: string | null;
   objektOrt: string | null;
-  vertragsstatus: Projekt["vertragsstatus"] | null;
+  /** Admins only. A kunde gets `schritt` and `portalFreigeschaltet` instead (threat model O4). */
+  vertragsstatus?: Projekt["vertragsstatus"] | null;
+  schritt?: number | null;
+  portalFreigeschaltet?: boolean;
   grundgebuehrDefault: number | null;
   pvArbeitspreisDefault: number | null;
   reststrompreisDefault: number | null;
@@ -90,7 +100,13 @@ interface ApiVertrag {
   enddatum: string | null;
 }
 
-type ApiProjektListRow = ApiProjekt & { kundeName: string | null; kundeEmail: string | null; konto: KontoStatus };
+type ApiProjektListRow = ApiProjekt & {
+  kundeName: string | null;
+  kundeEmail: string | null;
+  konto: KontoStatus;
+  zuletztGeaendert: LastChange | null;
+  bereitschaft: BereitschaftSummary;
+};
 
 /** GET /admin/uebersicht: every row the admin overview needs, for all Projekte in one response. */
 interface ApiUebersicht {
@@ -119,7 +135,7 @@ function readCookie(name: string): string | undefined {
 }
 
 function writeCookie(name: string, value: string | null) {
-  document.cookie = value ? `${name}=${encodeURIComponent(value)}; path=/; SameSite=Lax` : `${name}=; path=/; max-age=0; SameSite=Lax`;
+  document.cookie = value ? `${name}=${encodeURIComponent(value)}${cookieAttributes()}` : `${name}=${cookieAttributes(0)}`;
 }
 
 const MESSAGES: Record<number, [ApiError["code"], string]> = {
@@ -128,6 +144,17 @@ const MESSAGES: Record<number, [ApiError["code"], string]> = {
   404: ["notfound", "Nicht gefunden."],
   409: ["validation", "Das ist so nicht möglich. Bitte prüfen Sie Ihre Eingaben."],
   429: ["validation", "Zu viele Versuche. Bitte warten Sie einen Moment."],
+};
+
+/** API error codes with their own German message, whatever the status. */
+const CODE_MESSAGES: Record<string, string> = {
+  konto_existiert: "Für diese E-Mail-Adresse gibt es bereits ein Konto. Bitte weisen Sie den Vermieter auf „Passwort vergessen?“ auf der Anmeldeseite hin.",
+  keine_email: "Für diesen Vermieter ist keine E-Mail-Adresse hinterlegt. Bitte ergänzen Sie sie in den Basisdaten.",
+  mail_limit: "Der E-Mail-Versand ist gerade ausgelastet. Bitte versuchen Sie es in einigen Minuten erneut.",
+  einladung_nicht_konfiguriert: "Einladungen sind auf diesem Server noch nicht eingerichtet. Bitte wenden Sie sich an die Technik.",
+  einladung_fehlgeschlagen: "Die Einladung konnte nicht versendet werden. Bitte versuchen Sie es erneut.",
+  passwort_nicht_konfiguriert: "Das Ändern des Passworts ist auf diesem Server noch nicht eingerichtet. Bitte wenden Sie sich an Dach für Dach.",
+  passwort_fehlgeschlagen: "Das Passwort konnte nicht geändert werden. Bitte versuchen Sie es erneut.",
 };
 
 async function currentToken(): Promise<string | undefined> {
@@ -153,8 +180,10 @@ async function request<T>(method: string, path: string, body?: unknown, explicit
     const issues = data.issues?.map((i) => ({ path: i.path.split("."), message: i.message }));
     throw new ApiError("validation", issues?.[0]?.message ?? "Bitte prüfen Sie Ihre Eingaben.", issues);
   }
+  const known = data.error ? CODE_MESSAGES[data.error] : undefined;
+  if (known) throw new ApiError("validation", known);
   const [code, message] = MESSAGES[res.status] ?? (["validation", "Unbekannter Fehler. Bitte versuchen Sie es erneut."] as const);
-  throw new ApiError(code, message);
+  throw new ApiError(code, message, undefined, res.status);
 }
 
 const get = <T>(path: string) => request<T>("GET", path);
@@ -233,12 +262,18 @@ function toWeitereZaehler(zaehler: ApiZaehler[]): WeitererZaehler[] {
     .map((z) => ({ id: z.id, art: ART_TO_LABEL[z.art], nummer: text(z.zaehlernummerD4d ?? z.zaehlernummerAlt), einbaudatum: text(z.einbaudatum) }));
 }
 
+/** The admin row has the status; a kunde row only the journey step, which the Dashboard stepper shows. */
+function statusOf(p: ApiProjekt): Projekt["vertragsstatus"] {
+  if (p.vertragsstatus !== undefined) return p.vertragsstatus;
+  return p.schritt ? (VERTRAGSSTATUS[p.schritt - 1] ?? null) : null;
+}
+
 function toProjekt(parts: ProjektParts): Projekt {
   const { projekt: p, kunde: k } = parts;
   return {
     id: p.id,
     ownerUserId: p.kundeId,
-    vertragsstatus: p.vertragsstatus,
+    vertragsstatus: statusOf(p),
     basisdaten: {
       objektadresse: { strasse: text(p.objektStrasse), hausnummer: text(p.objektHausnummer), plz: text(p.objektPlz), ort: text(p.objektOrt) },
       kontakt: { vorname: text(k.vorname), nachname: text(k.nachname), email: text(k.email), telefon: text(k.telefon) },
@@ -264,13 +299,21 @@ function toProjekt(parts: ProjektParts): Projekt {
   };
 }
 
-function toKundeProjekt(p: Projekt): KundeProjekt {
-  return { ...p, bemerkung: { kundeNotiz: p.bemerkung.kundeNotiz } };
+/** The unlock flag comes from the API, never from the derived step. */
+async function loadKundeProjekt(id: string) {
+  const parts = await loadParts(id, false);
+  return { ...toKundeView(toProjekt(parts)), portalFreigeschaltet: parts.projekt.portalFreigeschaltet === true };
 }
 
-const objektLabel = (p: ApiProjekt) =>
-  [p.objektStrasse, p.objektHausnummer].filter(Boolean).join(" ") + (p.objektOrt ? `, ${[p.objektPlz, p.objektOrt].filter(Boolean).join(" ")}` : "") ||
-  (p.projektname ?? "Projekt");
+function toKundeOption(k: ApiKunde): KundeOption {
+  return { id: k.id, name: k.firma ?? ([k.vorname, k.nachname].filter(Boolean).join(" ") || "Ohne Namen"), email: k.email };
+}
+
+const objektLabel = (p: ApiProjekt) => {
+  const strasse = [p.objektStrasse, p.objektHausnummer].filter(Boolean).join(" ");
+  const ort = p.objektOrt ? [p.objektPlz, p.objektOrt].filter(Boolean).join(" ") : "";
+  return [strasse, ort].filter(Boolean).join(", ") || (p.projektname ?? "Projekt");
+};
 
 /* ---------------- mapping: UI sections to API calls ---------------- */
 
@@ -310,24 +353,37 @@ async function saveBasisdaten(parts: ProjektParts, d: Projekt["basisdaten"], adm
   );
 }
 
-async function saveUnterzaehler(projektId: string, wohnungId: string, m: Mieter, existing: ApiZaehler | undefined) {
+/** Bug #15: only D4D sets the D4D Zählernummer, so a landlord may not change it; their number goes in as the old one. */
+const D4D_NUMMER_FIXED = "Die neue Zählernummer vergibt Dach für Dach.";
+
+async function saveUnterzaehler(projektId: string, wohnungId: string, m: Mieter, existing: ApiZaehler | undefined, admin: boolean) {
   const fields = {
     zaehlernummerAlt: m.zaehler.nummerAlt,
-    zaehlernummerD4d: m.zaehler.nummerNeu,
+    ...(admin ? { zaehlernummerD4d: m.zaehler.nummerNeu } : {}),
     einbaudatum: nullIfEmpty(m.zaehler.einbaudatum),
   };
   if (existing) await patch(`/projekte/${projektId}/zaehler/${existing.id}`, fields);
-  else if (m.zaehler.nummerAlt || m.zaehler.nummerNeu || m.zaehler.einbaudatum) {
+  else if (m.zaehler.nummerAlt || (admin && m.zaehler.nummerNeu) || m.zaehler.einbaudatum) {
     await post(`/projekte/${projektId}/zaehler`, { art: "unterzaehler", wohnungId, ...fields });
   }
+}
+
+function assertD4dNummerUnchanged(d: { mieter: Mieter[] }, zaehler: ApiZaehler[], vertraege: ApiVertrag[]) {
+  const issues = d.mieter.flatMap((m, i) => {
+    const wohnungId = vertraege.find((v) => v.id === m.id)?.wohnungId;
+    const current = zaehler.find((z) => z.art === "unterzaehler" && z.wohnungId === wohnungId);
+    return m.zaehler.nummerNeu === text(current?.zaehlernummerD4d ?? null) ? [] : [{ path: ["mieter", String(i), "zaehler", "nummerNeu"], message: D4D_NUMMER_FIXED }];
+  });
+  if (issues.length > 0) throw new ApiError("validation", D4D_NUMMER_FIXED, issues);
 }
 
 /**
  * A removed tenant ends their contract today; tenant history is never deleted.
  * A new tenant reuses a Wohnung with the same label when it has no running contract.
  */
-async function saveMieter(parts: ProjektParts, d: { mieter: Mieter[] }) {
+async function saveMieter(parts: ProjektParts, d: { mieter: Mieter[] }, admin: boolean) {
   const pid = parts.projekt.id;
+  if (!admin) assertD4dNummerUnchanged(d, parts.zaehler, parts.vertraege);
   const running = new Map(parts.vertraege.filter((v) => v.enddatum === null).map((v) => [v.id, v]));
   const today = new Date().toISOString().slice(0, 10);
 
@@ -339,7 +395,7 @@ async function saveMieter(parts: ProjektParts, d: { mieter: Mieter[] }) {
       const wohnung = parts.wohnungen.find((w) => w.id === vertrag.wohnungId);
       if (wohnung && wohnung.bezeichnung !== m.wohnung) await patch(`/projekte/${pid}/wohnungen/${wohnung.id}`, { bezeichnung: m.wohnung });
       const meter = parts.zaehler.find((z) => z.art === "unterzaehler" && z.wohnungId === vertrag.wohnungId);
-      await saveUnterzaehler(pid, vertrag.wohnungId, m, meter);
+      await saveUnterzaehler(pid, vertrag.wohnungId, m, meter, admin);
       continue;
     }
     const occupied = new Set(parts.vertraege.filter((v) => v.enddatum === null).map((v) => v.wohnungId));
@@ -347,7 +403,7 @@ async function saveMieter(parts: ProjektParts, d: { mieter: Mieter[] }) {
     const wohnungId = free?.id ?? (await post<ApiWohnung>(`/projekte/${pid}/wohnungen`, { bezeichnung: m.wohnung })).id;
     await post(`/projekte/${pid}/stromvertraege`, { wohnungId, vorname: m.vorname, nachname: m.name, rechnungsadresse: m.rechnungsadresse });
     const meter = parts.zaehler.find((z) => z.art === "unterzaehler" && z.wohnungId === wohnungId);
-    await saveUnterzaehler(pid, wohnungId, m, meter);
+    await saveUnterzaehler(pid, wohnungId, m, meter, admin);
   }
 
   for (const ended of running.values()) {
@@ -355,18 +411,33 @@ async function saveMieter(parts: ProjektParts, d: { mieter: Mieter[] }) {
   }
 }
 
-async function saveWeitereZaehler(parts: ProjektParts, d: { zaehler: WeitererZaehler[] }) {
+/** The form shows one number: the D4D one when set, else the old one. A landlord's number is saved as the old one. */
+function numberFieldOf(current: ApiZaehler | undefined, admin: boolean): "zaehlernummerD4d" | "zaehlernummerAlt" {
+  if (current?.zaehlernummerD4d) return "zaehlernummerD4d";
+  if (!admin) return "zaehlernummerAlt";
+  return current?.zaehlernummerAlt ? "zaehlernummerAlt" : "zaehlernummerD4d";
+}
+
+async function saveWeitereZaehler(parts: ProjektParts, d: { zaehler: WeitererZaehler[] }, admin: boolean) {
   const pid = parts.projekt.id;
   const existing = new Map(parts.zaehler.filter(isBuildingMeter).map((z) => [z.id, z]));
+  const fixed = d.zaehler.flatMap((z, i) => {
+    const current = existing.get(z.id);
+    return !admin && current?.zaehlernummerD4d && z.nummer !== current.zaehlernummerD4d ? [{ path: ["zaehler", String(i), "nummer"], message: D4D_NUMMER_FIXED }] : [];
+  });
+  if (fixed.length > 0) throw new ApiError("validation", D4D_NUMMER_FIXED, fixed);
+
   for (const z of d.zaehler) {
     const fields = { art: LABEL_TO_ART[z.art], einbaudatum: nullIfEmpty(z.einbaudatum) };
     const current = existing.get(z.id);
+    const numberField = numberFieldOf(current, admin);
+    // A landlord cannot send the D4D number at all, not even unchanged.
+    const number = numberField === "zaehlernummerD4d" && !admin ? {} : { [numberField]: z.nummer };
     if (current) {
       existing.delete(z.id);
-      const numberField = current.zaehlernummerD4d || !current.zaehlernummerAlt ? "zaehlernummerD4d" : "zaehlernummerAlt";
-      await patch(`/projekte/${pid}/zaehler/${z.id}`, { ...fields, [numberField]: z.nummer });
+      await patch(`/projekte/${pid}/zaehler/${z.id}`, { ...fields, ...number });
     } else {
-      await post(`/projekte/${pid}/zaehler`, { ...fields, zaehlernummerD4d: z.nummer });
+      await post(`/projekte/${pid}/zaehler`, { ...fields, ...number });
     }
   }
   for (const removed of existing.values()) await request("DELETE", `/projekte/${pid}/zaehler/${removed.id}`);
@@ -421,6 +492,12 @@ function displayName(me: ApiMe): string {
   return me.kunde.firma ?? (person || me.email || "Vermieter");
 }
 
+/** The API names the field aktuellesPasswort; the Konto form shows that message under its "current" field. */
+function withCurrentPasswordPath(err: unknown): unknown {
+  if (!(err instanceof ApiError) || err.issues?.[0]?.path[0] !== "aktuellesPasswort") return err;
+  return new ApiError(err.code, err.message, [{ path: ["current"], message: err.message }]);
+}
+
 const notAvailable = (what: string) => new ApiError("forbidden", `${what} ist noch nicht verfügbar.`);
 
 function storeSession(me: ApiMe, fallbackEmail: string): SessionUser {
@@ -460,9 +537,17 @@ async function linkAccount(): Promise<ApiMe> {
   return requireMe();
 }
 
-/** A failed step after the password leaves neither a Supabase session nor a routing cookie behind. */
+/** Writes the sign-in to the admin change log. The API keeps one entry per session; a failure must never block the sign-in. */
+function recordSignIn(token?: string) {
+  void request("POST", "/konto/anmeldung", undefined, token).catch(() => undefined);
+}
+
 async function supabaseLogin(email: string, password: string): Promise<LoginResult> {
-  const user = await supabaseAuth.signInWithPassword(email, password);
+  return establishSession(await supabaseAuth.signInWithPassword(email, password));
+}
+
+/** After a verified password: routing cookie, account linking, 2FA step. A failed step leaves neither a Supabase session nor a routing cookie behind. */
+async function establishSession(user: { userId: string; email: string }): Promise<LoginResult> {
   try {
     return await afterPassword(user);
   } catch (err) {
@@ -479,7 +564,9 @@ async function afterPassword(user: { userId: string; email: string }): Promise<L
     writeCookie(SESSION_COOKIE, JSON.stringify({ uid: user.userId, email: user.email, name: "D4D Admin", role: "admin", mfa: false } satisfies Session));
     return { status: (await supabaseAuth.hasVerifiedTotp()) ? "totp_required" : "totp_enrollment_required" };
   }
-  return { status: "ok", user: storeSession(me === "no_profile" ? await linkAccount() : me, user.email) };
+  const signedIn = storeSession(me === "no_profile" ? await linkAccount() : me, user.email);
+  recordSignIn();
+  return { status: "ok", user: signedIn };
 }
 
 async function demoLogin(email: string): Promise<LoginResult> {
@@ -488,13 +575,27 @@ async function demoLogin(email: string): Promise<LoginResult> {
   const { accessToken } = await post<{ accessToken: string }>("/demo/login", { persona: account.persona });
   const me = await request<ApiMe>("GET", "/me", undefined, accessToken);
   writeCookie(TOKEN_COOKIE, accessToken);
-  return { status: "ok", user: storeSession(me, email) };
+  const signedIn = storeSession(me, email);
+  recordSignIn(accessToken);
+  return { status: "ok", user: signedIn };
 }
 
 async function completeSecondFactor(code: string, during: "sign-in" | "enrollment"): Promise<SessionUser> {
   if (!supabaseAuth.supabase) throw notAvailable("Die Zwei-Faktor-Prüfung");
   await supabaseAuth.verifyTotp(code, during);
-  return storeSession(await requireMe(), currentSession()?.email ?? "");
+  const signedIn = storeSession(await requireMe(), currentSession()?.email ?? "");
+  recordSignIn();
+  return signedIn;
+}
+
+function requireSupabase(what: string) {
+  if (!supabaseAuth.supabase) throw notAvailable(what);
+}
+
+/** Another person may still be signed in on this browser; the link's session replaces theirs. */
+function clearLocalSession() {
+  writeCookie(TOKEN_COOKIE, null);
+  writeCookie(SESSION_COOKIE, null);
 }
 
 function groupBy<T>(rows: T[], keyOf: (row: T) => string): Map<string, T[]> {
@@ -520,11 +621,13 @@ function toProjektListe(u: ApiUebersicht): ProjektListItem[] {
       objekt: objektLabel(r),
       vermieterName: text(r.kundeName),
       vermieterEmail: text(r.kundeEmail),
-      vertragsstatus: r.vertragsstatus,
+      vertragsstatus: statusOf(r),
       progress: projektProgress(p),
       konto: r.konto,
       mieterCount: p.mieter.length,
+      bereitschaft: r.bereitschaft,
       updatedAt: r.updatedAt,
+      zuletztGeaendert: r.zuletztGeaendert,
     }];
   });
 }
@@ -567,43 +670,90 @@ export const httpApi: Api = {
     async registerWithGoogle() {
       throw notAvailable("Die Registrierung");
     },
+    async openPasswordLink(tokenHash, type) {
+      requireSupabase("Das Setzen des Passworts");
+      clearLocalSession();
+      return { email: (await supabaseAuth.verifyPasswordLink(tokenHash, type)).email };
+    },
+    async setPassword(password) {
+      requireSupabase("Das Setzen des Passworts");
+      const user = await supabaseAuth.currentUser();
+      await supabaseAuth.updatePassword(password);
+      return establishSession(user);
+    },
+    async requestPasswordReset(email) {
+      requireSupabase("Das Zurücksetzen des Passworts");
+      await supabaseAuth.requestPasswordReset(email);
+      return {};
+    },
+    async changePassword(currentPassword, newPassword) {
+      requireSupabase("Das Ändern des Passworts");
+      try {
+        await post("/konto/passwort", { aktuellesPasswort: currentPassword, neuesPasswort: newPassword });
+      } catch (err) {
+        throw withCurrentPasswordPath(err);
+      }
+    },
   },
 
   projekte: {
     async listMine() {
       const list = await get<ApiProjekt[]>("/projekte");
       return Promise.all(
-        list.map(async (p) => ({ id: p.id, objekt: objektLabel(p), vertragsstatus: p.vertragsstatus, progress: projektProgress(await loadFull(p.id)) })),
+        list.map(async (p) => ({
+          id: p.id,
+          objekt: objektLabel(p),
+          vertragsstatus: statusOf(p),
+          portalFreigeschaltet: p.portalFreigeschaltet === true,
+          progress: projektProgress(await loadFull(p.id)),
+        })),
       );
     },
     async mine(id) {
       const projektId = id ?? (await get<ApiProjekt[]>("/projekte"))[0]?.id;
       if (!projektId) throw new ApiError("notfound", "Für Ihr Konto ist noch kein Projekt hinterlegt.");
-      return toKundeProjekt(await loadFull(projektId));
+      return loadKundeProjekt(projektId);
     },
     async list() {
       return toProjektListe(await get<ApiUebersicht>("/admin/uebersicht"));
     },
     async get(id) {
-      const p = await loadFull(id);
-      return isAdmin() ? p : toKundeProjekt(p);
+      return isAdmin() ? loadFull(id) : loadKundeProjekt(id);
     },
     async saveSection(id, key, data) {
       const admin = isAdmin();
       await SAVERS[key](await loadParts(id, admin), data as never, admin);
-      const p = await loadFull(id);
-      return admin ? p : toKundeProjekt(p);
+      return admin ? loadFull(id) : loadKundeProjekt(id);
     },
     async setStatus(id, status) {
       await patch(`/projekte/${id}`, { vertragsstatus: status });
       return { projekt: await loadFull(id) };
     },
     async audit(id) {
-      const rows = await get<{ id: string; projektId: string; at: string; actorEmail: string; actorRole: AuditEntry["actorRole"]; entitaet: string; changes: string[] }[]>(
-        `/admin/projekte/${id}/audit`,
-      );
-      // The UI types section as preise | steuer; the API logs every entity. The label is only displayed.
-      return rows.map((r) => ({ ...r, section: r.entitaet as AuditEntry["section"] }));
+      return get<AuditEntry[]>(`/admin/projekte/${id}/audit`);
+    },
+    async bereitschaft(id) {
+      return abrechnungsbereitschaftSchema.parse(await get<unknown>(`/admin/projekte/${id}/abrechnungsbereitschaft`));
+    },
+    async create(kundeId, input) {
+      const created = await post<ApiProjekt>(`/admin/kunden/${kundeId}/projekte`, {
+        projektname: nullIfEmpty(input.projektname),
+        objektStrasse: nullIfEmpty(input.strasse),
+        objektHausnummer: nullIfEmpty(input.hausnummer),
+        objektPlz: nullIfEmpty(input.plz),
+        objektOrt: nullIfEmpty(input.ort),
+        vertragsstatus: input.vertragsstatus,
+      });
+      return { id: created.id };
+    },
+    async remove(id) {
+      try {
+        await request("DELETE", `/admin/projekte/${id}`);
+      } catch (e) {
+        // The only 409 this route answers is in_use: the Projekt still has Stromverträge.
+        if (e instanceof ApiError && e.status === 409) throw new ApiError("validation", PROJEKT_IN_USE_MESSAGE);
+        throw e;
+      }
     },
   },
 
@@ -638,12 +788,33 @@ export const httpApi: Api = {
   },
 
   admin: {
+    async kunden() {
+      return (await get<ApiKunde[]>("/admin/kunden")).map(toKundeOption);
+    },
+    async createKunde(input) {
+      const created = await post<ApiKunde>("/admin/kunden", {
+        vorname: input.vorname,
+        nachname: input.nachname,
+        email: input.email,
+        firma: nullIfEmpty(input.firma),
+        telefon: nullIfEmpty(input.telefon),
+      });
+      return toKundeOption(created);
+    },
     outbox: async () => [],
     async invitations() {
       throw notAvailable("Einladungen");
     },
     async invite() {
       throw notAvailable("Einladungen");
+    },
+    async audit({ actorRole, cursor }) {
+      const query = new URLSearchParams({ limit: "50", ...(actorRole ? { actorRole } : {}), ...(cursor ? { cursor } : {}) });
+      return get<AuditPage>(`/admin/audit?${query}`);
+    },
+    async sendInvite(projektId) {
+      const { kundeId } = await get<ApiProjekt>(`/projekte/${projektId}`);
+      return post<{ email: string }>(`/admin/kunden/${kundeId}/einladen`, {});
     },
   },
 

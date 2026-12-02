@@ -1,5 +1,6 @@
+import { MIN_PASSWORD_LENGTH } from "@d4d/shared";
 import { z } from "zod";
-import { messstellenbetreiberArt, serviceModell, strompreismodell, vertragsstatus, zaehlerArt, zaehlerBauart } from "../db/schema";
+import { messstellenbetreiberArt, serviceModell, strompreismodell, userRole, vertragsstatus, zaehlerArt, zaehlerBauart } from "../db/schema";
 import { email, euro, eurPerKwh, isoDate, nonEmpty, optionalText, plz, requiredText, uuid } from "./fields";
 
 /* ---------- kunde ---------- */
@@ -21,6 +22,25 @@ export const kundeCreateInput = kundeShape.strict();
 export const kundeAdminUpdateInput = nonEmpty(kundeShape.partial());
 /** No email: it is unique across all landlords, so a 409 would confirm another landlord's address. Admins change it. */
 export const kundeSelfUpdateInput = nonEmpty(kundeShape.omit({ email: true }).partial());
+/** The invitation goes to the Kunde's stored email; the body carries nothing, so an admin cannot redirect it. */
+export const einladungInput = z.object({}).strict();
+
+/* ---------- konto ---------- */
+
+/** Supabase hashes passwords with bcrypt, which reads at most 72 bytes. */
+const MAX_PASSWORD_LENGTH = 72;
+
+export const passwortAenderungInput = z
+  .object({
+    aktuellesPasswort: z.string().min(1).max(MAX_PASSWORD_LENGTH),
+    neuesPasswort: z.string().min(MIN_PASSWORD_LENGTH, `Mindestens ${MIN_PASSWORD_LENGTH} Zeichen`).max(MAX_PASSWORD_LENGTH),
+  })
+  .strict()
+  .refine((v) => v.neuesPasswort !== v.aktuellesPasswort, {
+    path: ["neuesPasswort"],
+    message: "Das neue Passwort muss sich vom bisherigen unterscheiden.",
+  });
+export type PasswortAenderungInput = z.infer<typeof passwortAenderungInput>;
 export type KundeCreateInput = z.infer<typeof kundeCreateInput>;
 export type KundeUpdateInput = z.infer<typeof kundeAdminUpdateInput>;
 
@@ -80,10 +100,17 @@ const zaehlerShape = z.object({
   melo: optionalText(33),
   malo: optionalText(11),
 });
-export const zaehlerCreateInput = zaehlerShape.strict();
-export const zaehlerUpdateInput = nonEmpty(zaehlerShape.partial());
-export type ZaehlerCreateInput = z.infer<typeof zaehlerCreateInput>;
-export type ZaehlerUpdateInput = z.infer<typeof zaehlerUpdateInput>;
+/**
+ * No D4D Zählernummer and no MeLo: both are unique across all landlords, so a 409 would confirm another landlord's
+ * meter (bug #15). D4D staff set them.
+ */
+const zaehlerKundeShape = zaehlerShape.omit({ zaehlernummerD4d: true, melo: true });
+export const zaehlerAdminCreateInput = zaehlerShape.strict();
+export const zaehlerAdminUpdateInput = nonEmpty(zaehlerShape.partial());
+export const zaehlerKundeCreateInput = zaehlerKundeShape.strict();
+export const zaehlerKundeUpdateInput = nonEmpty(zaehlerKundeShape.partial());
+export type ZaehlerCreateInput = z.infer<typeof zaehlerAdminCreateInput>;
+export type ZaehlerUpdateInput = z.infer<typeof zaehlerAdminUpdateInput>;
 
 /* ---------- stromvertrag ---------- */
 
@@ -104,3 +131,6 @@ export const stromvertragCreateInput = stromvertragShape.extend({ wohnungId: uui
 export const stromvertragUpdateInput = nonEmpty(stromvertragShape.partial());
 export type StromvertragCreateInput = z.infer<typeof stromvertragCreateInput>;
 export type StromvertragUpdateInput = z.infer<typeof stromvertragUpdateInput>;
+
+/** Query of GET /admin/audit next to limit and cursor, which pageRequestOf() reads. */
+export const auditListQuery = z.object({ actorRole: z.enum(userRole.enumValues).optional() });

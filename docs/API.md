@@ -36,7 +36,7 @@ Deprecation plan for the unversioned `/api`:
 
 ### Pagination
 
-`GET /api/admin/projekte` and `GET /api/admin/projekte/:projektId/audit` page with a cursor:
+`GET /api/admin/projekte`, `GET /api/admin/projekte/:projektId/audit` and `GET /api/admin/audit` page with a cursor:
 
 - Without `limit` and `cursor` they answer as before: a plain array (the audit route: the newest 200 entries).
 - With `limit` (1 to 200, default 50) or `cursor` they answer `{ "items": [...], "nextCursor": "..." }`. Pass `nextCursor` as `cursor` to get the next page; it is `null` on the last page.
@@ -52,22 +52,24 @@ Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies ta
 | GET | `/api/me` | kunde, admin | Role, MFA state, own Kunde record |
 | GET | `/api/kunde` | kunde | Contact, billing address, tax status |
 | PATCH | `/api/kunde` | kunde | Change them (not the email: admins change it) |
-| GET | `/api/projekte` | kunde | Own buildings with Wohnung and Zähler counts |
+| GET | `/api/projekte` | kunde | Own buildings with Wohnung and Zähler counts, `schritt`, `schrittLabel` and `portalFreigeschaltet` (no `vertragsstatus`) |
 
 ### One building (kunde for their own, admin for any)
 
 | Method | Path | Role | Purpose |
 |---|---|---|---|
-| GET | `/api/projekte/:projektId` | kunde, admin | Projekt |
-| PATCH | `/api/projekte/:projektId` | kunde, admin | Kunde: address, prices, Reststrom, note. Admin: also status, model, metering |
+| GET | `/api/projekte/:projektId` | kunde, admin | Projekt. Admin: the full row. Kunde: the kunde view (below) |
+| PATCH | `/api/projekte/:projektId` | kunde, admin | Kunde: address, prices, Reststrom, note, answered with the kunde view. Admin: also status, model, metering |
 | GET, POST | `/api/projekte/:projektId/wohnungen` | kunde, admin | List, add |
 | PATCH, DELETE | `/api/projekte/:projektId/wohnungen/:wohnungId` | kunde, admin | Rename, delete (409 while contracts exist) |
-| GET, POST | `/api/projekte/:projektId/zaehler` | kunde, admin | List, add |
-| PATCH, DELETE | `/api/projekte/:projektId/zaehler/:zaehlerId` | kunde, admin | Change, delete |
+| GET, POST | `/api/projekte/:projektId/zaehler` | kunde, admin | List, add. A kunde may not send `zaehlernummerD4d` or `melo` (400, bug #15) |
+| PATCH, DELETE | `/api/projekte/:projektId/zaehler/:zaehlerId` | kunde, admin | Change, delete. Same field rule as POST |
 | GET, POST | `/api/projekte/:projektId/stromvertraege` | kunde, admin | List, add (missing prices are copied from the Projekt) |
 | PATCH | `/api/projekte/:projektId/stromvertraege/:vertragId` | kunde, admin | Change, end (`enddatum`) |
 | POST | `/api/projekte/:projektId/stromvertraege/:vertragId/anonymisieren` | admin | Anonymise an ended contract |
 | GET | `/api/projekte/:projektId/abrechnungen` | kunde, admin | Annual invoices (empty until the billing run exists) |
+
+**Kunde view of a Projekt** (`toKundeProjekt` in `apps/api/src/services/projekt.ts`): an allowlist of the `projekt` columns a landlord edits or needs (address, prices, Reststrom, Netzbetreiber, note, timestamps) plus `schritt` (journey step 1 to 6, null while unset), `schrittLabel` and `portalFreigeschaltet` (true from Kundenportal on). The mapping is in `docs/DECISIONS.md` 2026-11-20. Not included: `vertragsstatus`, `strompreismodell`, `serviceModell`, `unterschriftAuftrag`, `messstellenbetreiber`, `gatewayTyp`, `gatewaySeriennummer`. A new column stays hidden from kunden until it is added there.
 
 ### Admin
 
@@ -75,10 +77,14 @@ Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies ta
 |---|---|---|
 | GET, POST | `/api/admin/kunden` | List with account status, create |
 | GET, PATCH | `/api/admin/kunden/:kundeId` | Read, change |
+| POST | `/api/admin/kunden/:kundeId/einladen` | Invitation email through Supabase Auth to the Kunde's stored email (empty body, strict rate limit). Answers `{ "email" }`. Needs `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `WEB_URL`, else 503. Writes an audit row (`kunde`, `aendern`, `["einladung"]`) |
 | POST | `/api/admin/kunden/:kundeId/projekte` | New building for a Kunde |
-| GET | `/api/admin/projekte` | All buildings with Kunde and account status. Paginated with `limit` / `cursor` |
-| GET | `/api/admin/uebersicht` | Every Projekt with its Kunde, Wohnungen, Zähler and Stromverträge in one response (five queries), for the admin overview |
-| GET | `/api/admin/projekte/:projektId/audit` | Changes, newest first: the last 200, or paginated with `limit` / `cursor` |
+| GET | `/api/admin/projekte` | All buildings with Kunde, account status, the Abrechnungsbereitschaft badge (`bereitschaft`) and `zuletztGeaendert` (newest audit entry in the Projekt log scope: date, actor email, actor role; null when none). Paginated with `limit` / `cursor` |
+| DELETE | `/api/admin/projekte/:projektId` | Delete a building with its Wohnungen and Zähler. 409 `in_use` while any Stromvertrag exists. The Kunde stays |
+| GET | `/api/admin/uebersicht` | Every Projekt with its Kunde, Wohnungen, Zähler and Stromverträge in one response (six queries), for the admin overview. Each Projekt carries the `bereitschaft` badge and `zuletztGeaendert` as above |
+| GET | `/api/admin/projekte/:projektId/abrechnungsbereitschaft` | Billing readiness checklist computed from existing rows: each check with `key`, `label`, `status` (`ok`, `offen` for a failed blocker, `warnung`), `detail` and the admin `section` to fix it in, plus `status` (`bereit` or `offen`), `offeneBlocker` and `warnungen` |
+| GET | `/api/admin/projekte/:projektId/audit` | Changes to the Projekt, to its landlord's Kunde record and the landlord's sign-ins, newest first: the last 200, or paginated with `limit` / `cursor` |
+| GET | `/api/admin/audit` | Every audit entry across the portal, newest first: the last 200, or paginated. Optional `actorRole` (`kunde` or `admin`) |
 
 ### Public
 
@@ -94,8 +100,10 @@ Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies ta
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | POST | `/api/konto/verknuepfen` | signed in, no role yet, strict rate limit | Links the new Supabase user to the Kunde with the same email, once. Unknown email, already linked Kunde and a second login all answer 404 |
+| POST | `/api/konto/anmeldung` | kunde, admin (with MFA), strict rate limit | Records the sign-in in the audit log (`anmeldung` / `anmelden`, no field names), at most once per user within 30 minutes. Answers 204. The web calls it once after a sign-in and ignores failures |
+| POST | `/api/konto/passwort` | kunde, admin (with MFA), strict rate limit | Changes the own password. Body `{ "aktuellesPasswort", "neuesPasswort" }` (new one 10 to 72 characters, different from the current one). The API checks the current password with a Supabase password sign-in for the token's email, ends that check session, sets the new password through the Auth admin API and writes an audit row (`anmeldung`, `aendern`, `["passwort"]`, no values). A wrong current password answers 400 `validation` with the issue on `aktuellesPasswort`. Needs `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, else 503 |
 
-An admin creates the Kunde first. The landlord then signs up with Supabase (password or Google) using that email and calls `verknuepfen` with the new session. Supabase must have "Confirm email" on: the API trusts the `email` claim of the token for the match.
+An admin creates the Kunde first and sends the invitation (`einladen`). The landlord sets a password on `/passwort-setzen` from the email link and the web app calls `verknuepfen` with the new session. Supabase must have "Confirm email" on: the API trusts the `email` claim of the token for the match.
 
 ## 3. Errors
 
@@ -115,8 +123,15 @@ Every error body is `{ "error": "<code>" }`, plus `issues` (an array of `{ path,
 | 409 | `anonymisiert` | The Stromvertrag is anonymised and can no longer change | None |
 | 409 | `vertrag_laeuft_noch` | Anonymising needs an ended Stromvertrag | None |
 | 409 | `bereits_registriert` | The Kunde or the login is already linked | None |
-| 429 | `rate_limited` | Rate limit of the route's policy reached (Section 4). The `Retry-After` header gives the seconds to wait | None |
+| 409 | `konto_existiert` | Invitation refused: the Kunde is linked or Supabase already has a login for the email. The landlord uses "Passwort vergessen" | None |
+| 409 | `keine_email` | Invitation refused: the Kunde has no email | None |
+| 429 | `mail_limit` | Supabase refused to send the invitation email (its mail rate limit) | None |
+| 429 | `rate_limited` | Rate limit of the route's policy reached (Section 4). The `Retry-After` header gives the seconds to wait. Also answered when Supabase's own sign-in limit stops a password check, then without `Retry-After` | None |
 | 500 | `internal` | Unexpected error; details are only in the server log | None |
+| 502 | `einladung_fehlgeschlagen` | Supabase answered the invitation with another error | None |
+| 502 | `passwort_fehlgeschlagen` | Supabase answered the password check or change with another error, or not within 10 seconds | None |
+| 503 | `einladung_nicht_konfiguriert` | Invitations need `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `WEB_URL` on the API | None |
+| 503 | `passwort_nicht_konfiguriert` | Password changes need `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` on the API | None |
 
 ## 4. Rate limits
 
@@ -124,7 +139,7 @@ Every request on the API router (`/api/v1` and `/api`) passes one in-process lim
 
 | Policy | Routes | Default | Config |
 |---|---|---|---|
-| strict | `POST /konto/verknuepfen` (probes for emails), `POST /demo/login` (mints tokens) | 30 per 15 minutes | `RATE_LIMIT_STRICT_MAX`, `RATE_LIMIT_STRICT_WINDOW_SECONDS` |
+| strict | `POST /konto/verknuepfen` (probes for emails), `POST /konto/anmeldung` (writes audit rows), `POST /konto/passwort` (tries a password), `POST /demo/login` (mints tokens), `POST /admin/kunden/:kundeId/einladen` (sends an email) | 30 per 15 minutes | `RATE_LIMIT_STRICT_MAX`, `RATE_LIMIT_STRICT_WINDOW_SECONDS` |
 | docs | `GET /openapi.json`, `GET /docs` | 600 per minute | `RATE_LIMIT_DOCS_MAX`, `RATE_LIMIT_WINDOW_SECONDS` |
 | api | Every other path under the prefix, including unknown ones | 300 per minute | `RATE_LIMIT_API_MAX`, `RATE_LIMIT_WINDOW_SECONDS` |
 | none | `GET /health` (outside the prefix) | Not limited | |
