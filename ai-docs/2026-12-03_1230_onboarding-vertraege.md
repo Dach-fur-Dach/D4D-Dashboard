@@ -8,7 +8,7 @@
 - **Issues opened:** #48 (merge or keep separate: 6-step journey and 5-step onboarding)
 
 ## 1. Summary
-The 5-step onboarding replaces the `/meine-daten` sections. Contracts hang on a Zähler with a Belegung history (migration 0005, approved by P1a6). `berechneAbschlag` implements the approved formula. Admin got Standardkonditionen, Stromverträge and Installation sections and a "Projekt anlegen" button. The release check found that PR #46 had already put the reset link and admin create and delete on `dev` on 2026-12-02; the "45 commits ahead" in the plan came from a stale local `dev`. The "Demo-Modus" note showed in every build; it now shows only in mock mode. After the security review, kunden can no longer set the Zähler art, the Wohnung link or the Service-Modell, and migration 0005 flags fewer contracts as manual.
+The 5-step onboarding replaces the `/meine-daten` sections. Contracts hang on a Zähler with a Belegung history (migration 0005, approved by P1a6). `berechneAbschlag` implements the approved formula. Admin got Standardkonditionen, Stromverträge and Installation sections and a "Projekt anlegen" button. The release check found that PR #46 had already put the reset link and admin create and delete on `dev` on 2026-12-02; the "45 commits ahead" in the plan came from a stale local `dev`. The "Demo-Modus" note in the sidebar showed in every build; at P1a6's request it is now removed entirely (the demo hints on the login and password reset pages stay). After the security review, kunden can no longer set the Zähler art, the Wohnung link or the Service-Modell, and migration 0005 flags fewer contracts as manual.
 
 ## 2. Files changed
 | File | Change | Notes |

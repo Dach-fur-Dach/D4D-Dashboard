@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Activity, Building2, ClipboardList, CircleHelp, DoorOpen, FileText, FolderKanban, History, House, LogOut, Lock, Send, ShieldCheck, FlaskConical, UserRound, Zap } from "lucide-react";
+import { Activity, Building2, ClipboardList, CircleHelp, DoorOpen, FileText, FolderKanban, History, House, LogOut, Lock, Send, ShieldCheck, UserRound, Zap } from "lucide-react";
 import { ONBOARDING_STEPS } from "@d4d/shared";
 import { Logo } from "@/components/logo";
 import { cn, initials } from "@/lib/utils";
@@ -19,8 +19,6 @@ interface NavItem {
   /** Opens once the landlord has portal access (Vertragsstatus Kundenportal). */
   gated?: boolean;
 }
-
-const MOCK_MODE = process.env.NEXT_PUBLIC_API_MODE !== "http";
 
 const kundeNav: NavItem[] = [
   { href: "/uebersicht", label: "Dashboard", icon: House },
@@ -134,14 +132,6 @@ function ShellFrame({ session, children }: { session: Session; children: React.R
         </nav>
 
         <div className="mt-auto space-y-3">
-          {MOCK_MODE && (
-            <div className="flex items-start gap-2 glass-sidebar-note rounded-md px-3 py-2.5 text-[12px] leading-[18px] text-ink">
-              <FlaskConical className="mt-0.5 size-4 shrink-0" aria-hidden />
-              <span>
-                <strong className="font-semibold">Demo-Modus.</strong> Daten bleiben nur in diesem Browser.
-              </span>
-            </div>
-          )}
           <div className="glass-sidebar-item flex items-center gap-3 rounded-lg p-2.5">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-secondary text-[13px] font-semibold text-ink" aria-hidden>
               {initials(session.name)}
