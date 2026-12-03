@@ -3,14 +3,15 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 /* Status is always word + icon, never color alone (D4D badge rule). */
-const badgeVariants = cva("inline-flex items-center gap-1.5 rounded-[999px] px-3 py-1 text-[12px] leading-[18px] font-semibold", {
+const badgeVariants = cva("inline-flex items-center gap-1.5 rounded-[999px] px-2.5 py-0.5 text-[12px] leading-[18px] font-medium", {
   variants: {
     tone: {
-      default: "bg-brand-light/90 text-ink",
+      default: "bg-brand-light text-brand-ink",
       secondary: "bg-brand-secondary text-on-secondary",
-      success: "bg-white/60 text-success shadow-[inset_0_0_0_1.5px_var(--success)]",
-      danger: "bg-white/60 text-danger shadow-[inset_0_0_0_1.5px_var(--danger)]",
-      muted: "bg-white/60 text-ink-soft shadow-[inset_0_0_0_1px_rgba(86,96,105,0.4)]",
+      success: "bg-success-light text-success",
+      warning: "bg-warning-light text-warning",
+      danger: "bg-danger-light text-danger",
+      muted: "bg-surface-grau text-ink-muted shadow-[inset_0_0_0_1px_var(--line)]",
     },
   },
   defaultVariants: { tone: "default" },
