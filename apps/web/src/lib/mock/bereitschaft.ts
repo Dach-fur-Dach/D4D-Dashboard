@@ -45,7 +45,6 @@ const RULES: Record<BereitschaftCheckKey, (p: Projekt) => Outcome> = {
       ...(p.preise.grundgebuehr === null ? ["Grundgebühr"] : []),
       ...(p.preise.arbeitspreisPv === null ? ["PV-Arbeitspreis"] : []),
       ...(p.preise.arbeitspreisReststrom === null ? ["Reststrompreis"] : []),
-      ...(p.preise.abschlag === null ? ["Abschlag"] : []),
     ]),
   reststrom: (p) => (p.steuer.reststromtarif ? { ok: true, detail: "Tarifdatei hinterlegt." } : { ok: false, detail: "Fehlt: Reststromtarif." }),
   netz: (p) => missing(p.preise.startdatum ? [] : ["Startdatum"]),
