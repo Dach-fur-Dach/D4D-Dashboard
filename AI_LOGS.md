@@ -6,6 +6,7 @@ Earlier entries from the pre-monorepo Portal repository are not carried over. Th
 
 | Date | Entry | Human | Agent | Status | Review needed |
 |---|---|---|---|---|---|
+| 2026-12-03 | [admin-projektliste-layout](ai-docs/2026-12-03_1415_admin-projektliste-layout.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: table cell alignment fix affects every flat table; not checked with real data |
 | 2026-12-03 | [migration-0005-rollout](ai-docs/2026-12-03_1342_migration-0005-rollout.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: journal backfill for 0002 to 0004, d4d_api grant step, Vercel branch was main |
 | 2026-12-03 | [onboarding-vertraege](ai-docs/2026-12-03_1230_onboarding-vertraege.md) | P1a6 | Claude Code (Opus 5.5 and Sonnet 5.5, two workflows of 8 and 6 agents) | Done | Yes: migration 0005 data moves, kunde vs admin fields, not tested on real Supabase |
 | 2026-11-26 | [change-log-readiness-auth-flow](ai-docs/2026-11-26_1505_change-log-readiness-auth-flow.md) | P1a6 | Claude Code (Opus 5.5, workflow of 6 agents) | Done | Yes: migration 0004, service key and password routes, public /passwort-* pages, hook root; not tested in a browser or on real Supabase |
