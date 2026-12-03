@@ -87,7 +87,7 @@ function ShellFrame({ session, children }: { session: Session; children: React.R
   }
 
   return (
-    <div data-portal className="mx-auto flex min-h-dvh w-full max-w-[1920px] gap-4 p-3 sm:p-4 lg:h-dvh lg:gap-5 lg:p-5 2xl:gap-6 2xl:p-6">
+    <div data-portal className="mx-auto flex min-h-dvh w-full max-w-[2400px] gap-4 p-3 sm:p-4 lg:h-dvh lg:gap-5 lg:p-5 2xl:gap-6 2xl:p-6">
       {/* Sidebar (desktop) */}
       <aside className="glass-sidebar hidden w-72 shrink-0 flex-col rounded-xl p-4 lg:flex">
         <div className="px-3 pb-4 pt-3">
