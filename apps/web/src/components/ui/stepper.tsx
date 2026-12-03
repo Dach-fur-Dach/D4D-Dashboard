@@ -18,16 +18,16 @@ interface StepperProps {
   onSelect?: (key: string) => void;
 }
 
-/** Onboarding progress: numbered steps with solid connectors on desktop, one line and a segment bar on phones. */
+/** Onboarding progress: numbered steps with solid connectors on desktop, one line and a segment bar in narrow containers. */
 export function Stepper({ steps, current, onSelect }: StepperProps) {
   const currentIndex = Math.max(
     0,
     steps.findIndex((s) => s.key === current),
   );
   return (
-    <nav aria-label="Fortschritt">
+    <nav aria-label="Fortschritt" className="@container">
       <CompactStepper steps={steps} currentIndex={currentIndex} />
-      <ol className="hidden md:grid" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
+      <ol className="hidden @3xl:grid" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
         {steps.map((step, i) => (
           <li key={step.key} className="relative flex flex-col items-center px-2 text-center">
             {i < steps.length - 1 && <Connector done={step.state === "erledigt"} />}
@@ -90,7 +90,7 @@ function CompactStepper({ steps, currentIndex }: { steps: StepperStep[]; current
   const step = steps[currentIndex];
   if (!step) return null;
   return (
-    <div className="md:hidden">
+    <div className="@3xl:hidden">
       <div className="flex items-center justify-between gap-3">
         <p className="text-[14px] leading-5">
           <span className="text-ink-muted">
