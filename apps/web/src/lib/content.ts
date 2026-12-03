@@ -82,15 +82,15 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "Wie werden die Preise festgelegt?",
-    a: "Die Preise legen wir im Kickoff Call gemeinsam fest. Typischerweise liegt der Arbeitspreis für PV-Strom 3 bis 5 ct unter dem Reststrompreis, die Grundgebühr beträgt typischerweise rund 10 Euro pro Monat. Unter „Preise & Abschläge“ sehen Sie die vereinbarten Werte.",
+    a: "Die Preise legen wir im Kickoff Call gemeinsam fest. Typischerweise liegt der Arbeitspreis für PV-Strom 3 bis 5 ct unter dem Reststrompreis, die Grundgebühr beträgt typischerweise rund 10 Euro pro Monat. Die vereinbarten Werte finden Sie in Meine Daten im Schritt Mieterstromverträge, den Abschlag je Vertrag.",
   },
   {
     q: "Welche Daten pflege ich in Meine Daten?",
-    a: "Sie finden dort sechs Bereiche: Basisdaten, Mieter & Zähler, Weitere Zähler, Preise & Abschläge, Steuerliche Angaben und Bemerkungen. Jeden Bereich speichern Sie einzeln.",
+    a: "Meine Daten führt Sie in fünf Schritten durch das Onboarding: Basisdaten eingeben, Zähler erfassen, Mieterstromverträge aufsetzen, Installation durchführen und Kundenportal & Abrechnung. Jeder Schritt zeigt, ob er offen oder erledigt ist.",
   },
   {
     q: "Kann ich meine Daten selbst ändern?",
-    a: "Ja, Sie können Ihre Angaben in allen sechs Bereichen selbst bearbeiten. Nur den Vertragsstatus setzt Dach für Dach.",
+    a: "Ja, Sie können Ihre Angaben in allen Schritten selbst bearbeiten. Nur den Vertragsstatus, die neue Zählernummer und den Ablauf der Installation pflegt Dach für Dach.",
   },
   {
     q: "Wann erhalte ich die Jahresabrechnung?",

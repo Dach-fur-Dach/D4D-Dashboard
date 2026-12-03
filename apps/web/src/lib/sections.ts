@@ -1,14 +1,31 @@
-import { SECTION_KEYS, type SectionKey } from "@d4d/shared";
+import { ONBOARDING_STEPS, type OnboardingStepKey, type SectionKey } from "@d4d/shared";
 
-const SLUG: Record<SectionKey, string> = {
+export const stepHref = (key: OnboardingStepKey) => `/meine-daten/${key}`;
+
+export const stepFromSlug = (slug: string): OnboardingStepKey | undefined => ONBOARDING_STEPS.find((s) => s.key === slug)?.key;
+
+/** 1-based, as in "/meine-daten?schritt=2". */
+export const stepFromNumber = (n: number): OnboardingStepKey | undefined => ONBOARDING_STEPS[n - 1]?.key;
+
+/** The old "Meine Daten" sections now live inside the onboarding step that replaced them. */
+const STEP_OF_SECTION: Record<SectionKey, OnboardingStepKey> = {
   basisdaten: "basisdaten",
-  mieter: "mieter",
-  weitereZaehler: "weitere-zaehler",
-  preise: "preise",
-  steuer: "steuer",
-  bemerkung: "bemerkung",
+  steuer: "basisdaten",
+  bemerkung: "basisdaten",
+  mieter: "zaehler",
+  weitereZaehler: "zaehler",
+  preise: "vertraege",
 };
 
-export const sectionHref = (key: SectionKey) => `/meine-daten/${SLUG[key]}`;
+export const sectionHref = (key: SectionKey) => stepHref(STEP_OF_SECTION[key]);
 
-export const sectionFromSlug = (slug: string): SectionKey | undefined => SECTION_KEYS.find((k) => SLUG[k] === slug);
+/** Slugs of the old section pages, so bookmarks and links in other pages keep working. */
+const LEGACY_SLUG: Record<string, OnboardingStepKey> = {
+  steuer: "basisdaten",
+  bemerkung: "basisdaten",
+  mieter: "zaehler",
+  "weitere-zaehler": "zaehler",
+  preise: "vertraege",
+};
+
+export const stepFromLegacySlug = (slug: string): OnboardingStepKey | undefined => LEGACY_SLUG[slug];

@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Activity, Building2, ClipboardList, CircleHelp, DoorOpen, FileText, FolderKanban, History, House, LogOut, Lock, Send, ShieldCheck, FlaskConical, UserRound, Zap } from "lucide-react";
-import { SECTION_KEYS, SECTION_LABEL } from "@d4d/shared";
+import { ONBOARDING_STEPS } from "@d4d/shared";
 import { Logo } from "@/components/logo";
 import { cn, initials } from "@/lib/utils";
-import { sectionHref } from "@/lib/sections";
+import { stepHref } from "@/lib/sections";
 import { api } from "@/lib/api";
 import { ActiveProjektProvider, useActiveProjekt } from "@/components/active-projekt";
 import { ProjektSwitcher } from "@/components/projekt-switcher";
@@ -39,22 +39,22 @@ const adminNav: NavItem[] = [
   { href: "/konto", label: "Konto", icon: UserRound },
 ];
 
-/** Section links under "Meine Daten": one page per section. */
+/** Step links under "Meine Daten": the five onboarding steps. */
 function DatenSubNav() {
   const pathname = usePathname();
   return (
     <ul className="ml-[21px] mt-0.5 flex flex-col gap-0.5 border-l border-black/10 pl-3">
-      {SECTION_KEYS.map((k) => (
-        <li key={k}>
+      {ONBOARDING_STEPS.map(({ key, label }, i) => (
+        <li key={key}>
           <Link
-            href={sectionHref(k)}
-            aria-current={pathname === sectionHref(k) ? "page" : undefined}
+            href={stepHref(key)}
+            aria-current={pathname === stepHref(key) ? "page" : undefined}
             className={cn(
               "block rounded-md px-3 py-1.5 text-[13px] font-medium leading-[18px] transition-colors",
-              pathname === sectionHref(k) ? "bg-black/5 text-ink" : "text-ink-soft hover:bg-black/5 hover:text-ink",
+              pathname === stepHref(key) ? "bg-black/5 text-ink" : "text-ink-soft hover:bg-black/5 hover:text-ink",
             )}
           >
-            {SECTION_LABEL[k]}
+            {i + 1}. {label}
           </Link>
         </li>
       ))}

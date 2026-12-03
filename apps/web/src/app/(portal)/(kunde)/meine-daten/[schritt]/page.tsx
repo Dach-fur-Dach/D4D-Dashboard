@@ -1,18 +1,21 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { SECTION_LABEL } from "@d4d/shared";
-import { sectionFromSlug } from "@/lib/sections";
-import { SectionView } from "./view";
+import { notFound, redirect } from "next/navigation";
+import { ONBOARDING_STEPS } from "@d4d/shared";
+import { stepFromLegacySlug, stepFromSlug, stepHref } from "@/lib/sections";
 
-type Params = Promise<{ section: string }>;
+type Params = Promise<{ schritt: string }>;
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
-  const key = sectionFromSlug((await params).section);
-  return { title: key ? SECTION_LABEL[key] : "Meine Daten" };
+  const key = stepFromSlug((await params).schritt);
+  const label = ONBOARDING_STEPS.find((s) => s.key === key)?.label;
+  return { title: label ? `Onboarding: ${label}` : "Onboarding" };
 }
 
-export default async function SectionPage({ params }: { params: Params }) {
-  const key = sectionFromSlug((await params).section);
-  if (!key) notFound();
-  return <SectionView sectionKey={key} />;
+/** The step itself is rendered by the layout (OnboardingLayoutView), so its data survives step changes; this page only checks the slug. */
+export default async function SchrittPage({ params }: { params: Params }) {
+  const slug = (await params).schritt;
+  if (stepFromSlug(slug)) return null;
+  const legacy = stepFromLegacySlug(slug);
+  if (legacy) redirect(stepHref(legacy));
+  notFound();
 }
