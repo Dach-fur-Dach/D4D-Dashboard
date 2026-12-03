@@ -36,7 +36,7 @@ Every merge into `dev` deploys both services automatically.
    ```bash
    DATABASE_URL='<owner connection string from Supabase, Session pooler>' npm run db:migrate -w @d4d/api
    ```
-   Run it from a checkout of the PR branch. Use the owner role only for migrations, never as the API's `DATABASE_URL`. Before the first run, and whenever migrations may have been pasted into the SQL Editor, do the journal check in `docs/DATABASE.md` Section 10, Step 1: `drizzle-kit migrate` trusts `drizzle.__drizzle_migrations` and re-runs everything it does not know.
+   Run it from a checkout of the PR branch. Use the owner role only for migrations, never as the API's `DATABASE_URL`. Before the first run, and whenever migrations may have been pasted into the SQL Editor, do the journal check in `docs/DATABASE.md` Section 10, Step 1: `drizzle-kit migrate` trusts `drizzle.__drizzle_migrations` and re-runs everything it does not know. If the migration creates a table, grant it to the API role `d4d_api` right after (`docs/DATABASE.md` Section 10, Step 4); otherwise every route that reads it answers 500.
 3. Merge the PR into `dev` on GitHub.
 4. Watch the deploys **[console]**:
    - Render: service, **Events**. Wait for "Deploy live". A failed build leaves the previous version running.
