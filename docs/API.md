@@ -67,9 +67,24 @@ Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies ta
 | GET, POST | `/api/projekte/:projektId/stromvertraege` | kunde, admin | List, add. A contract belongs to a Zähler (`zaehlerId`, required) and optionally a Belegung of that Zähler (`belegungId`, null for an owner contract). Missing prices are copied from the standard conditions of the Projekt. The list carries `zaehlerBezeichnung`, `wohnungId` and the tenant as `mieter` (null without a Belegung) |
 | PATCH | `/api/projekte/:projektId/stromvertraege/:vertragId` | kunde, admin | Change `status`, prices, `verbrauchGeschaetztKwh`, `monatlicherAbschlag`, `abschlagManuell`, `preiseAbweichend`, end (`bis`). The tenant's name and address live on the Belegung |
 | POST | `/api/projekte/:projektId/stromvertraege/:vertragId/anonymisieren` | admin | Anonymise the tenant (Belegung) of an ended contract |
+| GET | `/api/projekte/:projektId/belegungen` | kunde, admin | Tenant history of every Zähler (`belegung` rows, ended and anonymised ones included), by Zähler label and `von` |
+| POST | `/api/projekte/:projektId/zaehler/:zaehlerId/belegungen` | kunde, admin | First tenant of a Zähler: `vorname`, `nachname`, `von` required, `email` and `rechnungsadresse` optional (`""` clears). 409 `conflict` while a tenant lives there (use the Mieterwechsel). A running contract without counterparty and with status `nicht_erstellt` becomes this tenant's contract |
+| PATCH | `/api/projekte/:projektId/belegungen/:belegungId` | kunde, admin | Correct the same fields. 409 `anonymisiert` once anonymised |
+| POST | `/api/projekte/:projektId/belegungen/:belegungId/beenden` | kunde, admin | Body `{ "bis" }`. The tenant moves out without a successor: ends the Belegung and the Zähler's running contract on that day. 409 `bereits_beendet` when it has ended already |
+| POST | `/api/projekte/:projektId/zaehler/:zaehlerId/mieterwechsel` | kunde, admin | Body `{ "bis", "neu": { vorname, nachname, email, rechnungsadresse, von } }`, `neu.von` after `bis`. In one transaction: the running Belegung and contract end on `bis`, a new Belegung starts on `neu.von` with a new contract (standard conditions copied, status `nicht_erstellt`, estimated consumption carried over, Abschlag calculated). Answers 201 `{ beendet, neu, vertragBeendet, vertragNeu }`. 409 `kein_mieter` when no tenant lives there |
+| POST | `/api/projekte/:projektId/installation/melden` | kunde, admin | "D4D benachrichtigen" in onboarding step 4: sets `installationGemeldetAt` to now (empty body). Answers like GET of the Projekt |
+
+**Contracts, prices and Abschlag** (decided 2026-12-03, `apps/api/src/services/stromvertrag.ts`):
+
+- A new contract copies `grundgebuehrDefault`, `pvArbeitspreisDefault`, `reststrompreisDefault` and `serviceModell` of the Projekt. Changing the standard conditions later (PATCH of the Projekt) never changes an existing contract.
+- Prices are locked while `preiseAbweichend` is false: a price that differs from the copied value answers 409 `preise_gesperrt`. Send `preiseAbweichend: true` in the same request to change them. Setting it back to false copies the current standard conditions again.
+- Without `abschlagManuell` the API calculates `monatlicherAbschlag` with `berechneAbschlag` (`packages/shared`) from the contract's consumption and prices and the Projekt's `pvAnteilPrognose`, on create and whenever one of these contract fields changes; it is null while one of them is missing. A sent `monatlicherAbschlag` without `abschlagManuell` makes the Abschlag manual. A manual Abschlag is never recalculated; `abschlagManuell: false` recalculates it.
+- A PATCH changes only the fields that differ from the stored row, so a form may send every field.
+
+**Standard conditions and installation** go through PATCH of the Projekt: a kunde may set the three `...Default` prices, `installationTermin` and `installationTodos` (keys of `INSTALLATION_TODOS`); an admin also `pvAnteilPrognose` (0 to 1) and `installationStatus`.
 | GET | `/api/projekte/:projektId/abrechnungen` | kunde, admin | Annual invoices (empty until the billing run exists) |
 
-**Kunde view of a Projekt** (`toKundeProjekt` in `apps/api/src/services/projekt.ts`): an allowlist of the `projekt` columns a landlord edits or needs (address, prices, Reststrom, Netzbetreiber, note, timestamps) plus `schritt` (journey step 1 to 6, null while unset), `schrittLabel` and `portalFreigeschaltet` (true from Kundenportal on). The mapping is in `docs/DECISIONS.md` 2026-11-20. Not included: `vertragsstatus`, `strompreismodell`, `serviceModell`, `unterschriftAuftrag`, `messstellenbetreiber`, `gatewayTyp`, `gatewaySeriennummer`. A new column stays hidden from kunden until it is added there.
+**Kunde view of a Projekt** (`toKundeProjekt` in `apps/api/src/services/projekt.ts`): an allowlist of the `projekt` columns a landlord edits or needs (address, standard prices, `pvAnteilPrognose`, Reststrom, Netzbetreiber, note, the four `installation...` fields, timestamps) plus `schritt` (journey step 1 to 6, null while unset), `schrittLabel` and `portalFreigeschaltet` (true from Kundenportal on). The mapping is in `docs/DECISIONS.md` 2026-11-20. Not included: `vertragsstatus`, `strompreismodell`, `serviceModell`, `unterschriftAuftrag`, `messstellenbetreiber`, `gatewayTyp`, `gatewaySeriennummer`. A new column stays hidden from kunden until it is added there.
 
 ### Admin
 
@@ -122,7 +137,9 @@ Every error body is `{ "error": "<code>" }`, plus `issues` (an array of `{ path,
 | 409 | `in_use` | Still referenced by another row, or the referenced row does not exist | None |
 | 409 | `anonymisiert` | The tenant (Belegung) of the Stromvertrag is already anonymised | None |
 | 409 | `vertrag_laeuft_noch` | Anonymising needs an ended Stromvertrag and an ended Belegung | None |
-| 409 | `kein_mieter` | Anonymising refused: the Stromvertrag is with the owner and has no Belegung | None |
+| 409 | `kein_mieter` | Anonymising refused: the Stromvertrag is with the owner and has no Belegung. Mieterwechsel refused: no tenant lives behind the Zähler | None |
+| 409 | `bereits_beendet` | The Belegung has ended already | None |
+| 409 | `preise_gesperrt` | A contract price differs from the copied standard conditions while `preiseAbweichend` is false | None |
 | 409 | `bereits_registriert` | The Kunde or the login is already linked | None |
 | 409 | `konto_existiert` | Invitation refused: the Kunde is linked or Supabase already has a login for the email. The landlord uses "Passwort vergessen" | None |
 | 409 | `keine_email` | Invitation refused: the Kunde has no email | None |

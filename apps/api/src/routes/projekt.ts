@@ -3,12 +3,18 @@ import { principalOf, projektIdOf } from "../auth/principal";
 import type { Deps } from "../deps";
 import { notFound } from "../http/errors";
 import { listAbrechnungen } from "../services/abrechnung";
-import { getProjekt, toKundeProjekt, updateProjekt } from "../services/projekt";
+import { beendeBelegung, createBelegung, listBelegungen, mieterwechsel, updateBelegung } from "../services/belegung";
+import { getProjekt, meldeInstallation, toKundeProjekt, updateProjekt } from "../services/projekt";
 import { anonymiseStromvertrag, createStromvertrag, listStromvertraege, updateStromvertrag } from "../services/stromvertrag";
 import { createWohnung, deleteWohnung, listWohnungen, updateWohnung } from "../services/wohnung";
 import { createZaehler, deleteZaehler, listZaehler, updateZaehler } from "../services/zaehler";
 import { uuid } from "../validation/fields";
 import {
+  belegungBeendenInput,
+  belegungCreateInput,
+  belegungUpdateInput,
+  installationMeldenInput,
+  mieterwechselInput,
   projektAdminUpdateInput,
   projektKundeUpdateInput,
   stromvertragCreateInput,
@@ -112,6 +118,42 @@ export function projektRoutes({ db, guards, projektAccess }: Deps): Router {
 
   router.post(`${P}/stromvertraege/:vertragId/anonymisieren`, requireRole("admin"), projektAccess, async (req, res) => {
     res.json(await anonymiseStromvertrag(db, principalOf(req), projektIdOf(req), childId(req.params.vertragId)));
+  });
+
+  /* ---------- Belegungen (tenant history per Zähler) ---------- */
+
+  router.get(`${P}/belegungen`, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
+    res.json(await listBelegungen(db, projektIdOf(req)));
+  });
+
+  router.post(`${P}/zaehler/:zaehlerId/belegungen`, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
+    const id = childId(req.params.zaehlerId);
+    res.status(201).json(await createBelegung(db, principalOf(req), projektIdOf(req), id, belegungCreateInput.parse(req.body)));
+  });
+
+  router.patch(`${P}/belegungen/:belegungId`, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
+    const id = childId(req.params.belegungId);
+    res.json(await updateBelegung(db, principalOf(req), projektIdOf(req), id, belegungUpdateInput.parse(req.body)));
+  });
+
+  router.post(`${P}/belegungen/:belegungId/beenden`, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
+    const id = childId(req.params.belegungId);
+    const { bis } = belegungBeendenInput.parse(req.body);
+    res.json(await beendeBelegung(db, principalOf(req), projektIdOf(req), id, bis));
+  });
+
+  router.post(`${P}/zaehler/:zaehlerId/mieterwechsel`, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
+    const id = childId(req.params.zaehlerId);
+    res.status(201).json(await mieterwechsel(db, principalOf(req), projektIdOf(req), id, mieterwechselInput.parse(req.body)));
+  });
+
+  /* ---------- Installation (onboarding step 4) ---------- */
+
+  router.post(`${P}/installation/melden`, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
+    installationMeldenInput.parse(req.body ?? {});
+    const p = principalOf(req);
+    const row = await meldeInstallation(db, p, projektIdOf(req));
+    res.json(p.role === "admin" ? row : toKundeProjekt(row));
   });
 
   /* ---------- Abrechnungen ---------- */
