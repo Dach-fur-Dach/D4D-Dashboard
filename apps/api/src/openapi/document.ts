@@ -59,9 +59,9 @@ const ROUTES: RouteSpec[] = [
   { method: "patch", path: `${P}/zaehler/:zaehlerId`, access: "kunde, admin", summary: "Change a Zähler. A kunde may not send zaehlernummerD4d or melo", body: zaehlerAdminUpdateInput, response: schemas.zaehler },
   { method: "delete", path: `${P}/zaehler/:zaehlerId`, access: "kunde, admin", summary: "Delete a Zähler", status: 204 },
   { method: "get", path: `${P}/stromvertraege`, access: "kunde, admin", summary: "Stromverträge of the Projekt", response: list(schemas.stromvertrag) },
-  { method: "post", path: `${P}/stromvertraege`, access: "kunde, admin", summary: "Add a Stromvertrag (missing prices come from the Projekt)", body: stromvertragCreateInput, response: schemas.stromvertrag, status: 201 },
+  { method: "post", path: `${P}/stromvertraege`, access: "kunde, admin", summary: "Add a Stromvertrag for a Zähler (missing prices come from the standard conditions)", body: stromvertragCreateInput, response: schemas.stromvertrag, status: 201 },
   { method: "patch", path: `${P}/stromvertraege/:vertragId`, access: "kunde, admin", summary: "Change or end a Stromvertrag", body: stromvertragUpdateInput, response: schemas.stromvertrag },
-  { method: "post", path: `${P}/stromvertraege/:vertragId/anonymisieren`, access: "admin", summary: "Anonymise an ended Stromvertrag", response: schemas.stromvertrag },
+  { method: "post", path: `${P}/stromvertraege/:vertragId/anonymisieren`, access: "admin", summary: "Anonymise the tenant (Belegung) of an ended Stromvertrag", response: schemas.belegung },
   { method: "get", path: `${P}/abrechnungen`, access: "kunde, admin", summary: "Annual invoices", response: list(schemas.abrechnung) },
 
   { method: "get", path: "/admin/kunden", access: "admin", summary: "All Kunden with account status", response: list(schemas.kundeListItem) },

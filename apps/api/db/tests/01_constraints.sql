@@ -36,7 +36,11 @@ SELECT t.fails('profile: needs an auth user', $q$INSERT INTO profile (user_id, r
 -- projekt --------------------------------------------------------------
 SELECT t.fails('projekt: price in ct instead of EUR (27)', $q$UPDATE projekt SET pv_arbeitspreis_default = 27 WHERE id = t.u('c1')$q$, 'projekt_arbeitspreise_eur_per_kwh');
 SELECT t.fails('projekt: negative Grundgebühr', $q$UPDATE projekt SET grundgebuehr_default = -1 WHERE id = t.u('c1')$q$, 'projekt_grundgebuehr_nonneg');
-SELECT t.fails('projekt: negative Abschlag', $q$UPDATE projekt SET abschlag_default = -5 WHERE id = t.u('c1')$q$, 'projekt_abschlag_nonneg');
+SELECT t.fails('projekt: PV-Anteil above 1', $q$UPDATE projekt SET pv_anteil_prognose = 1.2 WHERE id = t.u('c1')$q$, 'projekt_pv_anteil_prognose_range');
+SELECT t.fails('projekt: negative PV-Anteil', $q$UPDATE projekt SET pv_anteil_prognose = -0.1 WHERE id = t.u('c1')$q$, 'projekt_pv_anteil_prognose_range');
+SELECT t.ok('projekt: PV-Anteil of 1 is accepted', $q$UPDATE projekt SET pv_anteil_prognose = 1 WHERE id = t.u('c1')$q$);
+SELECT t.fails('projekt: unknown installation status', $q$UPDATE projekt SET installation_status = 'fertig' WHERE id = t.u('c1')$q$, 'invalid input value for enum');
+SELECT t.eq('projekt: installation todos default to empty', $q$SELECT cardinality(installation_todos)::text FROM projekt WHERE id = t.u('c1')$q$, '0');
 SELECT t.fails('projekt: kunde_notiz over 2000 chars', $q$UPDATE projekt SET kunde_notiz = repeat('x', 2001) WHERE id = t.u('c1')$q$, 'projekt_kunde_notiz_length');
 SELECT t.ok('projekt: kunde_notiz at exactly 2000 chars', $q$UPDATE projekt SET kunde_notiz = repeat('x', 2000) WHERE id = t.u('c1')$q$);
 SELECT t.ok('projekt: missing PLZ is accepted (filled in later)', $q$UPDATE projekt SET objekt_plz = NULL WHERE id = t.u('c1')$q$);
@@ -57,39 +61,66 @@ SELECT t.ok('wohnung: same label in another projekt is fine', $q$INSERT INTO woh
 SELECT t.fails('wohnung: blank label', $q$INSERT INTO wohnung (projekt_id, bezeichnung) VALUES (t.u('c4'), '  ')$q$, 'wohnung_bezeichnung_not_blank');
 
 -- zaehler ----------------------------------------------------------------
-SELECT t.fails('zaehler: Unterzähler without Wohnung', $q$INSERT INTO zaehler (projekt_id, art) VALUES (t.u('c2'), 'unterzaehler')$q$, 'zaehler_art_matches_wohnung');
-SELECT t.fails('zaehler: building meter attached to a Wohnung', $q$INSERT INTO zaehler (projekt_id, wohnung_id, art) VALUES (t.u('c2'), t.u('d3'), 'waermepumpe')$q$, 'zaehler_art_matches_wohnung');
+SELECT t.fails('zaehler: Unterzähler without Wohnung', $q$INSERT INTO zaehler (projekt_id, bezeichnung, art) VALUES (t.u('c2'), 'X', 'unterzaehler')$q$, 'zaehler_art_matches_wohnung');
+SELECT t.fails('zaehler: building meter attached to a Wohnung', $q$INSERT INTO zaehler (projekt_id, wohnung_id, bezeichnung, art) VALUES (t.u('c2'), t.u('d3'), 'X', 'waermepumpe')$q$, 'zaehler_art_matches_wohnung');
 SELECT t.fails('zaehler: Wohnung of another projekt', $q$INSERT INTO wohnung (id, projekt_id, bezeichnung) VALUES (t.u('d9'), t.u('c2'), 'Dachgeschoss');
-   INSERT INTO zaehler (projekt_id, wohnung_id, art) VALUES (t.u('c1'), t.u('d9'), 'unterzaehler')$q$, 'zaehler_wohnung_same_projekt_fk');
-SELECT t.fails('zaehler: second Unterzähler on one Wohnung', $q$INSERT INTO zaehler (projekt_id, wohnung_id, art) VALUES (t.u('c2'), t.u('d3'), 'unterzaehler')$q$, 'zaehler_one_unterzaehler_per_wohnung');
-SELECT t.ok('zaehler: several building meters of one art', $q$INSERT INTO zaehler (projekt_id, art) VALUES (t.u('c2'), 'summenzaehler'), (t.u('c2'), 'summenzaehler')$q$);
-SELECT t.fails('zaehler: duplicate D4D number', $q$INSERT INTO zaehler (projekt_id, art, zaehlernummer_d4d) VALUES (t.u('c4'), 'waermepumpe', '1EMH0066001')$q$, 'zaehler_d4d_nummer_key');
-SELECT t.fails('zaehler: duplicate old number in one projekt', $q$INSERT INTO zaehler (projekt_id, art, zaehlernummer_alt) VALUES (t.u('c2'), 'waermepumpe', '1EMH0055001')$q$, 'zaehler_projekt_alt_nummer_key');
-SELECT t.fails('zaehler: duplicate MeLo', $q$INSERT INTO zaehler (projekt_id, art, melo) VALUES (t.u('c2'), 'waermepumpe', 'DE0000000000000000000000000123456')$q$, 'zaehler_melo_key');
-SELECT t.fails('zaehler: MeLo of wrong length', $q$INSERT INTO zaehler (projekt_id, art, melo) VALUES (t.u('c2'), 'waermepumpe', 'DE123')$q$, 'zaehler_melo_format');
-SELECT t.fails('zaehler: MaLo with letters', $q$INSERT INTO zaehler (projekt_id, art, malo) VALUES (t.u('c2'), 'waermepumpe', '1234567890A')$q$, 'zaehler_malo_format');
-SELECT t.fails('zaehler: blank number', $q$INSERT INTO zaehler (projekt_id, art, zaehlernummer_d4d) VALUES (t.u('c2'), 'waermepumpe', ' ')$q$, 'zaehler_nummern_not_blank');
-SELECT t.ok('zaehler: unknown art is accepted, with or without Wohnung', $q$INSERT INTO zaehler (projekt_id, art) VALUES (t.u('c2'), NULL);
-   INSERT INTO zaehler (projekt_id, wohnung_id, art) VALUES (t.u('c2'), t.u('d3'), NULL)$q$);
+   INSERT INTO zaehler (projekt_id, wohnung_id, bezeichnung, art) VALUES (t.u('c1'), t.u('d9'), 'X', 'unterzaehler')$q$, 'zaehler_wohnung_same_projekt_fk');
+SELECT t.fails('zaehler: second Unterzähler on one Wohnung', $q$INSERT INTO zaehler (projekt_id, wohnung_id, bezeichnung, art) VALUES (t.u('c2'), t.u('d3'), 'X', 'unterzaehler')$q$, 'zaehler_one_unterzaehler_per_wohnung');
+SELECT t.ok('zaehler: several building meters of one art', $q$INSERT INTO zaehler (projekt_id, bezeichnung, art) VALUES (t.u('c2'), 'S1', 'summenzaehler'), (t.u('c2'), 'S2', 'summenzaehler')$q$);
+SELECT t.fails('zaehler: duplicate D4D number', $q$INSERT INTO zaehler (projekt_id, bezeichnung, art, zaehlernummer_d4d) VALUES (t.u('c4'), 'X', 'waermepumpe', '1EMH0066001')$q$, 'zaehler_d4d_nummer_key');
+SELECT t.fails('zaehler: duplicate old number in one projekt', $q$INSERT INTO zaehler (projekt_id, bezeichnung, art, zaehlernummer_alt) VALUES (t.u('c2'), 'X', 'waermepumpe', '1EMH0055001')$q$, 'zaehler_projekt_alt_nummer_key');
+SELECT t.fails('zaehler: duplicate MeLo', $q$INSERT INTO zaehler (projekt_id, bezeichnung, art, melo) VALUES (t.u('c2'), 'X', 'waermepumpe', 'DE0000000000000000000000000123456')$q$, 'zaehler_melo_key');
+SELECT t.fails('zaehler: MeLo of wrong length', $q$INSERT INTO zaehler (projekt_id, bezeichnung, art, melo) VALUES (t.u('c2'), 'X', 'waermepumpe', 'DE123')$q$, 'zaehler_melo_format');
+SELECT t.fails('zaehler: MaLo with letters', $q$INSERT INTO zaehler (projekt_id, bezeichnung, art, malo) VALUES (t.u('c2'), 'X', 'waermepumpe', '1234567890A')$q$, 'zaehler_malo_format');
+SELECT t.fails('zaehler: blank number', $q$INSERT INTO zaehler (projekt_id, bezeichnung, art, zaehlernummer_d4d) VALUES (t.u('c2'), 'X', 'waermepumpe', ' ')$q$, 'zaehler_nummern_not_blank');
+SELECT t.ok('zaehler: unknown art is accepted, with or without Wohnung', $q$INSERT INTO zaehler (projekt_id, bezeichnung, art) VALUES (t.u('c2'), 'X', NULL);
+   INSERT INTO zaehler (projekt_id, wohnung_id, bezeichnung, art) VALUES (t.u('c2'), t.u('d3'), 'X', NULL)$q$);
 SELECT t.fails('zaehler: Wohnung with meters cannot be deleted', $q$DELETE FROM wohnung WHERE id = t.u('d5')$q$, 'zaehler_wohnung_same_projekt_fk');
+SELECT t.fails('zaehler: missing Bezeichnung', $q$INSERT INTO zaehler (projekt_id, art) VALUES (t.u('c2'), 'waermepumpe')$q$, 'null value in column "bezeichnung"');
+SELECT t.fails('zaehler: blank Bezeichnung', $q$INSERT INTO zaehler (projekt_id, bezeichnung, art) VALUES (t.u('c2'), '  ', 'waermepumpe')$q$, 'zaehler_bezeichnung_not_blank');
+SELECT t.fails('zaehler: Bezeichnung over 100 chars', $q$INSERT INTO zaehler (projekt_id, bezeichnung, art) VALUES (t.u('c2'), repeat('x', 101), 'waermepumpe')$q$, 'zaehler_bezeichnung_not_blank');
+SELECT t.ok('zaehler: a meter with only a Bezeichnung, as the kunde enters it', $q$INSERT INTO zaehler (projekt_id, bezeichnung) VALUES (t.u('c4'), 'Wohnung Müller')$q$);
+SELECT t.eq('zaehler: a new meter is a Mieterstrom meter by default', $q$SELECT mieterstrom::text FROM zaehler WHERE bezeichnung = 'Wohnung Müller'$q$, 'true');
+
+-- belegung ---------------------------------------------------------------
+SELECT t.fails('belegung: blank name', $q$UPDATE belegung SET nachname = '' WHERE id = t.u('81')$q$, 'belegung_name_not_blank');
+SELECT t.ok('belegung: missing first name is accepted (filled in later)', $q$UPDATE belegung SET vorname = NULL WHERE id = t.u('81')$q$);
+SELECT t.fails('belegung: email without @', $q$UPDATE belegung SET email = 'greta' WHERE id = t.u('81')$q$, 'belegung_email_shape');
+SELECT t.fails('belegung: end before start', $q$UPDATE belegung SET bis = '2026-11-30' WHERE id = t.u('81')$q$, 'belegung_period');
+SELECT t.fails('belegung: end without start', $q$UPDATE belegung SET bis = '2026-11-30' WHERE id = t.u('83')$q$, 'belegung_period');
+SELECT t.fails('belegung: second open tenancy on one Zähler', $q$INSERT INTO belegung (zaehler_id, vorname, nachname) VALUES (t.u('71'), 'Neu', 'Mieter')$q$, 'belegung_one_open_per_zaehler');
+SELECT t.ok('belegung: Mieterwechsel, the next tenancy starts the day after', $q$
+  UPDATE belegung SET bis = '2027-06-30' WHERE id = t.u('81');
+  INSERT INTO belegung (zaehler_id, vorname, nachname, von) VALUES (t.u('71'), 'Nachfolger', 'Mieter', '2027-07-01')$q$);
+SELECT t.fails('belegung: tenancy overlapping a dated one', $q$
+  UPDATE belegung SET bis = '2027-06-30' WHERE id = t.u('81');
+  INSERT INTO belegung (zaehler_id, vorname, nachname, von, bis) VALUES (t.u('71'), 'Doppelt', 'Mieter', '2027-06-30', '2027-12-31')$q$, 'belegung_no_overlap');
+SELECT t.fails('belegung: needs a Zähler', $q$INSERT INTO belegung (zaehler_id, vorname, nachname) VALUES (t.u('99'), 'A', 'B')$q$, 'belegung_zaehler_id_zaehler_id_fk');
+SELECT t.ok('belegung: anonymisation keeps the row', $q$UPDATE belegung SET vorname = NULL, nachname = NULL, email = NULL, rechnungsadresse = NULL, anonymisiert_at = now() WHERE id = t.u('82')$q$);
 
 -- stromvertrag -----------------------------------------------------------
-SELECT t.fails('stromvertrag: second open contract in one Wohnung', $q$INSERT INTO stromvertrag (wohnung_id, vorname, nachname) VALUES (t.u('d3'), 'Neu', 'Mieter')$q$, 'stromvertrag_one_open_per_wohnung');
-SELECT t.fails('stromvertrag: end before start', $q$UPDATE stromvertrag SET enddatum = '2026-11-30' WHERE id = t.u('e1')$q$, 'stromvertrag_period');
-SELECT t.fails('stromvertrag: end without start', $q$UPDATE stromvertrag SET enddatum = '2026-11-30' WHERE id = t.u('e3')$q$, 'stromvertrag_period');
+SELECT t.fails('stromvertrag: second open contract on one Zähler', $q$INSERT INTO stromvertrag (zaehler_id) VALUES (t.u('71'))$q$, 'stromvertrag_one_open_per_zaehler');
+SELECT t.fails('stromvertrag: needs a Zähler', $q$INSERT INTO stromvertrag (zaehler_id) VALUES (NULL)$q$, 'null value in column "zaehler_id"');
+SELECT t.fails('stromvertrag: Belegung of another Zähler', $q$INSERT INTO stromvertrag (zaehler_id, belegung_id) VALUES (t.u('73'), t.u('81'))$q$, 'stromvertrag_belegung_same_zaehler_fk');
+SELECT t.ok('stromvertrag: owner contract without a Belegung', $q$INSERT INTO stromvertrag (zaehler_id) VALUES (t.u('77'))$q$);
+SELECT t.eq('stromvertrag: defaults are nicht_erstellt, not manual, standard prices', $q$SELECT status::text || ',' || abschlag_manuell::text || ',' || preise_abweichend::text FROM stromvertrag WHERE zaehler_id = t.u('77')$q$, 'nicht_erstellt,false,false');
+SELECT t.fails('stromvertrag: unknown status', $q$UPDATE stromvertrag SET status = 'fertig' WHERE id = t.u('e1')$q$, 'invalid input value for enum');
+SELECT t.fails('stromvertrag: end before start', $q$UPDATE stromvertrag SET bis = '2026-11-30' WHERE id = t.u('e1')$q$, 'stromvertrag_period');
+SELECT t.fails('stromvertrag: end without start', $q$UPDATE stromvertrag SET bis = '2026-11-30' WHERE id = t.u('e3')$q$, 'stromvertrag_period');
 SELECT t.fails('stromvertrag: price in ct instead of EUR', $q$UPDATE stromvertrag SET pv_arbeitspreis = 27 WHERE id = t.u('e1')$q$, 'stromvertrag_arbeitspreise_eur_per_kwh');
+SELECT t.fails('stromvertrag: negative Grundgebühr', $q$UPDATE stromvertrag SET grundgebuehr = -1 WHERE id = t.u('e1')$q$, 'stromvertrag_grundgebuehr_nonneg');
 SELECT t.fails('stromvertrag: negative Abschlag', $q$UPDATE stromvertrag SET monatlicher_abschlag = -1 WHERE id = t.u('e1')$q$, 'stromvertrag_abschlag_nonneg');
-SELECT t.fails('stromvertrag: blank name', $q$UPDATE stromvertrag SET nachname = '' WHERE id = t.u('e1')$q$, 'stromvertrag_name_not_blank');
-SELECT t.ok('stromvertrag: missing first name is accepted (filled in later)', $q$UPDATE stromvertrag SET vorname = NULL WHERE id = t.u('e1')$q$);
+SELECT t.fails('stromvertrag: negative estimated consumption', $q$UPDATE stromvertrag SET verbrauch_geschaetzt_kwh = -1 WHERE id = t.u('e4')$q$, 'stromvertrag_verbrauch_nonneg');
 SELECT t.ok('stromvertrag: closing a contract and starting the next the day after', $q$
-  UPDATE stromvertrag SET enddatum = '2027-06-30' WHERE id = t.u('e1');
-  INSERT INTO stromvertrag (wohnung_id, vorname, nachname, startdatum) VALUES (t.u('d3'), 'Nachfolger', 'Mieter', '2027-07-01')$q$);
+  UPDATE stromvertrag SET bis = '2027-06-30' WHERE id = t.u('e1');
+  INSERT INTO stromvertrag (zaehler_id, von) VALUES (t.u('71'), '2027-07-01')$q$);
 SELECT t.fails('stromvertrag: new contract overlapping a dated one', $q$
-  UPDATE stromvertrag SET enddatum = '2027-06-30' WHERE id = t.u('e1');
-  INSERT INTO stromvertrag (wohnung_id, vorname, nachname, startdatum, enddatum) VALUES (t.u('d3'), 'Doppelt', 'Mieter', '2027-06-30', '2027-12-31')$q$, 'stromvertrag_no_overlap');
-SELECT t.fails('stromvertrag: Wohnung with contracts cannot be deleted', $q$DELETE FROM wohnung WHERE id = t.u('d4')$q$, 'stromvertrag_wohnung_id_wohnung_id_fk');
-SELECT t.fails('stromvertrag: projekt with tenants cannot be deleted', $q$DELETE FROM projekt WHERE id = t.u('c2')$q$, 'stromvertrag_wohnung_id_wohnung_id_fk');
-SELECT t.ok('stromvertrag: anonymisation keeps the row', $q$UPDATE stromvertrag SET vorname = 'Anonym', nachname = 'Anonym', rechnungsadresse = NULL, anonymisiert_at = now() WHERE id = t.u('e2')$q$);
+  UPDATE stromvertrag SET bis = '2027-06-30' WHERE id = t.u('e1');
+  INSERT INTO stromvertrag (zaehler_id, von, bis) VALUES (t.u('71'), '2027-06-30', '2027-12-31')$q$, 'stromvertrag_no_overlap');
+SELECT t.fails('stromvertrag: Belegung with a contract cannot be deleted', $q$DELETE FROM belegung WHERE id = t.u('81')$q$, 'stromvertrag_belegung_same_zaehler_fk');
+SELECT t.fails('stromvertrag: Zähler with contracts cannot be deleted', $q$DELETE FROM zaehler WHERE id = t.u('74')$q$, 'stromvertrag_zaehler_id_zaehler_id_fk');
+SELECT t.fails('belegung: Zähler with tenants cannot be deleted', $q$DELETE FROM stromvertrag WHERE id = t.u('e2'); DELETE FROM zaehler WHERE id = t.u('72')$q$, 'belegung_zaehler_id_zaehler_id_fk');
+SELECT t.fails('stromvertrag: projekt with contracts cannot be deleted', $q$DELETE FROM projekt WHERE id = t.u('c2')$q$, 'violates foreign key');
 
 -- audit_log --------------------------------------------------------------
 SELECT t.fails('audit_log: UPDATE blocked', $q$UPDATE audit_log SET actor_email = 'x@example.test'$q$, 'audit_log is append-only');

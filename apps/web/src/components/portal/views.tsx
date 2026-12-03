@@ -217,9 +217,6 @@ export function AbrechnungView() {
       {(p) => (
         <div className="space-y-6">
           <div className="grid gap-5 sm:grid-cols-3">
-            <Stat label="Abschlag" value={p.preise.abschlag === null ? "–" : `${formatDecimal(p.preise.abschlag)} €`}>
-              <p className="text-[13px] text-ink-soft">pro Monat</p>
-            </Stat>
             <Stat label="Grundgebühr" value={p.preise.grundgebuehr === null ? "–" : `${formatDecimal(p.preise.grundgebuehr)} €`}>
               <p className="text-[13px] text-ink-soft">pro Monat</p>
             </Stat>
