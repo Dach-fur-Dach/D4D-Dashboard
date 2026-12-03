@@ -71,8 +71,8 @@ async function newZaehler(projektId = ids.projektA): Promise<string> {
   return row.id;
 }
 
-/** A contract with its tenant (Belegung) on a fresh Zähler of Projekt A, both ending on `bis`. */
-async function newStromvertrag(bis: string | null = null): Promise<string> {
+/** A tenant (Belegung) with a contract on a fresh Zähler of Projekt A, both ending on `bis`. */
+async function newMieter(bis: string | null = null): Promise<{ zaehlerId: string; belegungId: string; vertragId: string }> {
   const zaehlerId = await newZaehler();
   const [tenancy] = await db
     .insert(belegung)
@@ -82,8 +82,12 @@ async function newStromvertrag(bis: string | null = null): Promise<string> {
     .insert(stromvertrag)
     .values({ zaehlerId, belegungId: tenancy.id, status: "unterschrieben", von: "2025-01-01", bis })
     .returning({ id: stromvertrag.id });
-  return row.id;
+  return { zaehlerId, belegungId: tenancy.id, vertragId: row.id };
 }
+
+const newStromvertrag = async (bis: string | null = null) => (await newMieter(bis)).vertragId;
+
+const neuerMieter = { vorname: "Noah", nachname: "Matrix", email: "", rechnungsadresse: "", von: "2026-03-01" };
 
 const A = (suffix = "") => `/api/projekte/${ids.projektA}${suffix}`;
 
@@ -177,6 +181,28 @@ const ROUTES: RouteCase[] = [
     call: async () => ({ path: A(`/stromvertraege/${await newStromvertrag("2026-01-31")}/anonymisieren`) }),
   },
   { route: "GET /api/projekte/:projektId/abrechnungen", expected: projektScoped(200), call: async () => ({ path: A("/abrechnungen") }) },
+  { route: "GET /api/projekte/:projektId/belegungen", expected: projektScoped(200), call: async () => ({ path: A("/belegungen") }) },
+  {
+    route: "POST /api/projekte/:projektId/zaehler/:zaehlerId/belegungen",
+    expected: projektScoped(201),
+    call: async () => ({ path: A(`/zaehler/${await newZaehler()}/belegungen`), body: neuerMieter }),
+  },
+  {
+    route: "PATCH /api/projekte/:projektId/belegungen/:belegungId",
+    expected: projektScoped(200),
+    call: async () => ({ path: A(`/belegungen/${(await newMieter()).belegungId}`), body: { rechnungsadresse: "Matrixweg 1, 10115 Berlin" } }),
+  },
+  {
+    route: "POST /api/projekte/:projektId/belegungen/:belegungId/beenden",
+    expected: projektScoped(200),
+    call: async () => ({ path: A(`/belegungen/${(await newMieter()).belegungId}/beenden`), body: { bis: "2026-02-28" } }),
+  },
+  {
+    route: "POST /api/projekte/:projektId/zaehler/:zaehlerId/mieterwechsel",
+    expected: projektScoped(201),
+    call: async () => ({ path: A(`/zaehler/${(await newMieter()).zaehlerId}/mieterwechsel`), body: { bis: "2026-02-28", neu: neuerMieter } }),
+  },
+  { route: "POST /api/projekte/:projektId/installation/melden", expected: projektScoped(200), call: async () => ({ path: A("/installation/melden") }) },
 
   /* ---------- D4D staff ---------- */
   { route: "GET /api/admin/kunden", expected: adminOnly(200), call: async () => ({ path: "/api/admin/kunden" }) },
@@ -353,6 +379,14 @@ describe("child ids of kunde A's Projekt, sent under kunde B's Projekt", () => {
       name: "POST a Stromvertrag for a Zähler",
       method: "POST",
       call: async () => ({ path: B("/stromvertraege"), body: { zaehlerId: await newZaehler() } }),
+    },
+    { name: "POST a Belegung for a Zähler", method: "POST", call: async () => ({ path: B(`/zaehler/${await newZaehler()}/belegungen`), body: neuerMieter }) },
+    { name: "PATCH a Belegung", method: "PATCH", call: async () => ({ path: B(`/belegungen/${(await newMieter()).belegungId}`), body: { vorname: "gekapert" } }) },
+    { name: "end a Belegung", method: "POST", call: async () => ({ path: B(`/belegungen/${(await newMieter()).belegungId}/beenden`), body: { bis: "2026-02-28" } }) },
+    {
+      name: "change the tenant of a Zähler",
+      method: "POST",
+      call: async () => ({ path: B(`/zaehler/${(await newMieter()).zaehlerId}/mieterwechsel`), body: { bis: "2026-02-28", neu: neuerMieter } }),
     },
   ];
 
