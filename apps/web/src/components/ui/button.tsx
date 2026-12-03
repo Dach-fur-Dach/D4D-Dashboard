@@ -3,17 +3,18 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-/* Pills for CTAs per the D4D system. Text is always on-brand / on-secondary (#1C1C1C), never white. */
+/* Pills for CTAs per the D4D system. Text on brand colours is always ink, never white; only `dark` uses white text on ink. */
 export const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 font-semibold whitespace-nowrap rounded-[999px] cursor-pointer select-none transition-[filter,background-color,box-shadow] disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ink",
+  "inline-flex items-center justify-center gap-2 font-medium whitespace-nowrap rounded-[999px] cursor-pointer select-none transition-[filter,background-color,box-shadow] disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ink",
   {
     variants: {
       variant: {
-        primary: "bg-brand text-on-brand hover:brightness-95 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_6px_18px_rgba(61,184,235,0.35)]",
-        secondary: "bg-brand-secondary text-on-secondary hover:brightness-95 shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_6px_18px_rgba(252,215,139,0.5)]",
-        ghost: "bg-transparent text-ink shadow-[inset_0_0_0_2px_var(--ink)] hover:bg-white/50",
-        glass: "glass-field text-ink hover:bg-white/80",
-        quiet: "bg-transparent text-ink hover:bg-white/55",
+        primary: "bg-brand text-on-brand hover:brightness-95",
+        dark: "bg-ink text-white hover:bg-[#1b2b3b]",
+        secondary: "bg-brand-secondary text-on-secondary hover:brightness-95",
+        ghost: "bg-surface text-ink shadow-[inset_0_0_0_1px_var(--line-strong)] hover:bg-surface-grau",
+        glass: "glass-field text-ink hover:bg-surface-grau",
+        quiet: "bg-transparent text-ink hover:bg-surface-grau",
       },
       size: {
         sm: "text-[14px] leading-5 px-4 py-1.5",
