@@ -5,7 +5,7 @@ import { signLocalToken } from "../auth/token";
 import { loadConfig } from "../config";
 import { createDb, type Tx } from "./client";
 import { assertLocalDatabaseUrl } from "./local-only";
-import { abrechnung, kunde, profile, projekt, stromvertrag, wohnung, zaehler } from "./schema";
+import { abrechnung, belegung, kunde, profile, projekt, stromvertrag, wohnung, zaehler } from "./schema";
 
 /**
  * Synthetic data at realistic scale for k6 load tests (issue #19). Runs on top of the demo seed of `db:local`.
@@ -119,7 +119,7 @@ function projektRow(kundeId: string, index: number) {
     grundgebuehrDefault: between(800, 1200) / 100,
     pvArbeitspreisDefault: between(2400, 2900) / 10000,
     reststrompreisDefault: between(3000, 3600) / 10000,
-    abschlagDefault: between(45, 75),
+    pvAnteilPrognose: between(40, 70) / 100,
     oekostrom: random() < 0.5,
     startdatum: "2025-01-01",
     unterschriftAuftrag: true,
@@ -164,42 +164,62 @@ type SeededWohnung = Awaited<ReturnType<typeof seedWohnungen>>[number];
 /** Global running numbers keep zaehlernummer_d4d and melo unique across all Projekte. */
 const meterNumber = (projektIndex: number, slot: number) => `1LOAD${pad(projektIndex, 4)}${pad(slot, 3)}`;
 
+/** Returns the Unterzähler per Wohnung, which the contracts need. */
 async function seedZaehler(tx: Tx, projekte: { projektId: string; index: number }[], wohnungen: SeededWohnung[]) {
   const unterzaehler = wohnungen.map((w) => ({
     projektId: w.projektId,
     wohnungId: w.wohnungId,
+    bezeichnung: `WE ${w.nummer}`,
     art: "unterzaehler" as const,
     bauart: "ehz" as const,
     zaehlernummerD4d: meterNumber(w.projektIndex, w.nummer),
     einbaudatum: "2024-12-15",
   }));
   const gebaeude = projekte.flatMap((p) => [
-    { projektId: p.projektId, art: "allgemeinstrom" as const, bauart: "ehz" as const, zaehlernummerD4d: meterNumber(p.index, 900), lageZaehlerschrank: "Keller" },
-    { projektId: p.projektId, art: "pv_erzeugung" as const, bauart: "ehz" as const, zaehlernummerD4d: meterNumber(p.index, 901), lageZaehlerschrank: "Keller" },
     {
-      projektId: p.projektId, art: "summenzaehler" as const, bauart: "drei_punkt" as const, zaehlernummerD4d: meterNumber(p.index, 902),
+      projektId: p.projektId, bezeichnung: "Allgemeinstrom", art: "allgemeinstrom" as const, bauart: "ehz" as const,
+      zaehlernummerD4d: meterNumber(p.index, 900), lageZaehlerschrank: "Keller",
+    },
+    {
+      projektId: p.projektId, bezeichnung: "PV-Erzeugung", mieterstrom: false, art: "pv_erzeugung" as const, bauart: "ehz" as const,
+      zaehlernummerD4d: meterNumber(p.index, 901), lageZaehlerschrank: "Keller",
+    },
+    {
+      projektId: p.projektId, bezeichnung: "Summenzähler", mieterstrom: false, art: "summenzaehler" as const, bauart: "drei_punkt" as const, zaehlernummerD4d: meterNumber(p.index, 902),
       melo: `DE${pad(p.index, 31)}`, malo: pad(50000000000 + p.index, 11),
     },
   ]);
-  const rows = [...unterzaehler, ...gebaeude];
-  await insertInBatches(rows, (batch) => tx.insert(zaehler).values(batch));
-  return rows.length;
+  const created: { id: string; wohnungId: string | null }[] = [];
+  await insertInBatches(unterzaehler, async (batch) => {
+    created.push(...(await tx.insert(zaehler).values(batch).returning({ id: zaehler.id, wohnungId: zaehler.wohnungId })));
+  });
+  await insertInBatches(gebaeude, (batch) => tx.insert(zaehler).values(batch));
+  return { count: unterzaehler.length + gebaeude.length, unterzaehler: created.map((z) => ({ zaehlerId: z.id, wohnungId: z.wohnungId! })) };
 }
 
-async function seedVertraege(tx: Tx, wohnungen: SeededWohnung[]) {
-  const rows = wohnungen.map((w) => ({
-    wohnungId: w.wohnungId,
-    vorname: pick(VORNAMEN),
-    nachname: pick(NACHNAMEN),
-    startdatum: "2025-01-01",
+/** One tenant (Belegung) and one signed contract per Unterzähler. */
+async function seedVertraege(tx: Tx, unterzaehler: { zaehlerId: string; wohnungId: string }[]) {
+  const belegungen: { id: string; zaehlerId: string }[] = [];
+  await insertInBatches(unterzaehler, async (batch) => {
+    const rows = batch.map((z) => ({ zaehlerId: z.zaehlerId, vorname: pick(VORNAMEN), nachname: pick(NACHNAMEN), von: "2025-01-01" }));
+    belegungen.push(...(await tx.insert(belegung).values(rows).returning({ id: belegung.id, zaehlerId: belegung.zaehlerId })));
+  });
+  const wohnungOfZaehler = new Map(unterzaehler.map((z) => [z.zaehlerId, z.wohnungId]));
+  const rows = belegungen.map((b) => ({
+    zaehlerId: b.zaehlerId,
+    belegungId: b.id,
+    status: "unterschrieben" as const,
+    von: "2025-01-01",
     grundgebuehr: 9.5,
     pvArbeitspreis: 0.27,
     reststrompreis: 0.32,
     monatlicherAbschlag: between(40, 90),
+    abschlagManuell: true,
   }));
   const created: { id: string; wohnungId: string }[] = [];
   await insertInBatches(rows, async (batch) => {
-    created.push(...(await tx.insert(stromvertrag).values(batch).returning({ id: stromvertrag.id, wohnungId: stromvertrag.wohnungId })));
+    const inserted = await tx.insert(stromvertrag).values(batch).returning({ id: stromvertrag.id, zaehlerId: stromvertrag.zaehlerId });
+    created.push(...inserted.map((v) => ({ id: v.id, wohnungId: wohnungOfZaehler.get(v.zaehlerId)! })));
   });
   return created;
 }
@@ -267,8 +287,8 @@ async function seedLoad() {
   const result = await db.transaction(async (tx) => {
     const kunden = await seedKunden(tx);
     const wohnungen = await seedWohnungen(tx, kunden);
-    const zaehlerCount = await seedZaehler(tx, kunden, wohnungen);
-    const vertraege = await seedVertraege(tx, wohnungen);
+    const { count: zaehlerCount, unterzaehler } = await seedZaehler(tx, kunden, wohnungen);
+    const vertraege = await seedVertraege(tx, unterzaehler);
     const abrechnungCount = await seedAbrechnungen(tx, vertraege, wohnungen);
     const users = await seedLogins(tx, kunden, loginCount);
     return { kunden, wohnungen, zaehlerCount, vertraege, abrechnungCount, users };
