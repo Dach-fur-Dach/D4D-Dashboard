@@ -20,6 +20,8 @@ interface NavItem {
   gated?: boolean;
 }
 
+const MOCK_MODE = process.env.NEXT_PUBLIC_API_MODE !== "http";
+
 const kundeNav: NavItem[] = [
   { href: "/uebersicht", label: "Dashboard", icon: House },
   { href: "/immobilien", label: "Immobilien", icon: Building2, gated: true },
@@ -141,12 +143,14 @@ function ShellFrame({ session, children }: { session: Session; children: React.R
         </nav>
 
         <div className="mt-auto space-y-3">
-          <div className="flex items-start gap-2 glass-sidebar-note rounded-md px-3 py-2.5 text-[12px] leading-[18px] text-ink">
-            <FlaskConical className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span>
-              <strong className="font-semibold">Demo-Modus.</strong> Daten bleiben nur in diesem Browser.
-            </span>
-          </div>
+          {MOCK_MODE && (
+            <div className="flex items-start gap-2 glass-sidebar-note rounded-md px-3 py-2.5 text-[12px] leading-[18px] text-ink">
+              <FlaskConical className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <span>
+                <strong className="font-semibold">Demo-Modus.</strong> Daten bleiben nur in diesem Browser.
+              </span>
+            </div>
+          )}
           <div className="glass-sidebar-item flex items-center gap-3 rounded-lg p-2.5">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-secondary to-brand text-[13px] font-semibold text-ink" aria-hidden>
               {initials(session.name)}
