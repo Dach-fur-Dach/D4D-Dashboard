@@ -28,6 +28,7 @@ import {
 import { uid } from "@/lib/utils";
 import { cookieAttributes, SESSION_COOKIE, parseSession, type Session } from "@/lib/session";
 import { ApiError, PROJEKT_IN_USE_MESSAGE } from "@/lib/api/errors";
+import { onboardingNotAvailable } from "@/lib/api/onboarding-stub";
 import type { Api, LoginResult } from "@/lib/api";
 import { loadDb, resetDb, saveDb } from "./store";
 import { DEMO_GOOGLE_EMAIL, DEMO_TEAM, type MockDb, type MockKunde, type MockProjekt, type MockUser } from "./seed";
@@ -143,7 +144,7 @@ function emptyProjekt(kunde: MockKunde, input: NeuesProjekt): MockProjekt {
     },
     mieter: [],
     weitereZaehler: [],
-    preise: { arbeitspreisPv: null, arbeitspreisReststrom: null, grundgebuehr: null, abschlag: null, startdatum: "" },
+    preise: { arbeitspreisPv: null, arbeitspreisReststrom: null, grundgebuehr: null, startdatum: "" },
     steuer: { umsatzsteuerpflichtig: false, ustId: "", reststromtarif: null },
     bemerkung: { kundeNotiz: "", interneNotiz: "" },
     updatedAt: new Date().toISOString(),
@@ -762,6 +763,8 @@ export const mockApi: Api = {
       return { email };
     },
   },
+
+  ...onboardingNotAvailable,
 
   dev: {
     async resetDemoData() {

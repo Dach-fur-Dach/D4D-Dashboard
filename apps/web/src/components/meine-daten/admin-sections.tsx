@@ -155,7 +155,6 @@ function PreiseSummary({ projekt }: { projekt: Projekt }) {
         ["Arbeitspreis PV-Strom", showNumber(p.arbeitspreisPv, "ct/kWh")],
         ["Arbeitspreis Reststrom", showNumber(p.arbeitspreisReststrom, "ct/kWh")],
         ["Grundgebühr", showNumber(p.grundgebuehr, "€/Monat")],
-        ["Abschlag", showNumber(p.abschlag, "€/Monat")],
         ["Startdatum", showDate(p.startdatum)],
       ]}
     />
@@ -213,7 +212,7 @@ const SUMMARIES: Record<SectionKey, { heading: Omit<SectionHeading, "id">; Summa
     Summary: WeitereZaehlerSummary,
   },
   preise: {
-    heading: { icon: Euro, title: "Preise & Abschläge", description: "Arbeitspreise, Grundgebühr, Abschlag und Startdatum." },
+    heading: { icon: Euro, title: "Preise", description: "Standardkonditionen: Arbeitspreise, Grundgebühr und Startdatum." },
     Summary: PreiseSummary,
   },
   steuer: {
