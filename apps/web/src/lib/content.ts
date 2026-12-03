@@ -35,7 +35,7 @@ export const JOURNEY: JourneyStep[] = [
     ],
     actions: [
       { label: "Basisdaten prüfen", href: "/meine-daten/basisdaten" },
-      { label: "Preise ansehen", href: "/meine-daten/preise" },
+      { label: "Standardkonditionen ansehen", href: "/meine-daten/vertraege" },
     ],
   },
   {
@@ -43,16 +43,16 @@ export const JOURNEY: JourneyStep[] = [
     number: 3,
     title: "Abschluss der Mieterstromverträge",
     summary: "Die Daten Ihrer Mieter und Wohnungen bilden die Grundlage der Verträge.",
-    points: ["Mieterdaten", "Wohnungsdaten", "Zählerdaten", "Abschläge"],
-    actions: [{ label: "Mieter & Zähler pflegen", href: "/meine-daten/mieter" }],
+    points: ["Ein Vertrag pro Zähler", "Mieterdaten", "Standardkonditionen von Dach für Dach", "Abschläge"],
+    actions: [{ label: "Zähler und Verträge pflegen", href: "/meine-daten/vertraege" }],
   },
   {
     status: "installation",
     number: 4,
     title: "Installation von Messtechnik & Solaranlage",
     summary: "Messtechnik und Solaranlage werden bei Ihnen installiert.",
-    points: ["Einbaudaten der Zähler tragen Sie in Meine Daten nach"],
-    actions: [{ label: "Zählerdaten ergänzen", href: "/meine-daten/mieter" }],
+    points: ["Termin, To-Dos mit Ihrem Fachbetrieb und die Fertigmeldung tragen Sie im Onboarding ein"],
+    actions: [{ label: "Installation vorbereiten", href: "/meine-daten/installation" }],
   },
   {
     status: "kundenportal",
@@ -60,7 +60,7 @@ export const JOURNEY: JourneyStep[] = [
     title: "Zugang zum Kundenportal",
     summary: "Sobald die Schritte 1 bis 4 abgeschlossen sind, erhalten Sie automatisch eine E-Mail mit Ihrem Zugang.",
     points: ["Optional bieten wir einen Onboarding-Termin an"],
-    actions: [{ label: "Zu Meine Daten", href: "/meine-daten" }],
+    actions: [{ label: "Zum Onboarding", href: "/meine-daten/portal" }],
   },
   {
     status: "jahresabrechnung",
