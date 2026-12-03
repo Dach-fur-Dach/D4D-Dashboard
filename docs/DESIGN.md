@@ -16,7 +16,7 @@
 
 ## 3. Reference: dachfuerdach.de
 - Visual reference since 2026-12-03: `dachfuerdach.de/investoren` (decision by P1a6). Calm, flat and professional: a cool off-white page (`#f5f9fc`), white surfaces with a 1 px hairline, medium-weight headings with slightly tight tracking, small uppercase eyebrow labels in `--brand-ink`, numbers large and plain, pill buttons, solid colour bars. No gradients, no glass blur.
-- The earlier warm-to-sky gradient of `partner.dachfuerdach.de` is gone; `.sky` now paints the flat page colour.
+- The earlier animated warm-to-sky gradient of `partner.dachfuerdach.de` is gone. On P1a6's request `.sky` keeps a faint, static echo of it (`#fdecd2` to `#f8f6f2` to `#d6ecf6`). It is the only gradient allowed.
 - Brand colours come from the "Dach für Dach" design system; neutrals, lines and tints from the investor page (Section 4).
 - Interaction for the onboarding follows the Lovable template of `app.dachfuerdach.de/onboarding`: stepper, one step surface, sections inside it, back / next bar, FAQ under each step.
 - `app.dachfuerdach.de` stays read-only reference material (`AGENTS.md` Section 2). Which of its screens to mirror: open (Section 11).
@@ -56,7 +56,7 @@ Every text colour above keeps at least 4.5:1 on white and on its own tint. Progr
 - Shadows: `shadow-soft` and `shadow-card` are faint (investor page values). Most surfaces use only a hairline.
 - Surfaces are flat. The class names `.glass`, `.glass-strong`, `.glass-inner`, `.glass-panel`, `.glass-sidebar`, `.glass-field` stay for existing pages but render white with a 1 px `--line` hairline; no blur.
 - No boxes in boxes: inside a surface, structure comes from `StepSection` dividers, table rows and expandable rows, not from nested cards. On phones the `StepCard` drops its own frame.
-- No gradients anywhere, progress bars included.
+- No gradients, progress bars included. The one exception is the faint page backdrop (`.sky`).
 - Spacing follows Tailwind's 4 px scale. Content padding grows with the screen: 16, 24, 32, 40 px, and 56 px sideways from `2xl`.
 
 ### 4.4 Logo and imagery

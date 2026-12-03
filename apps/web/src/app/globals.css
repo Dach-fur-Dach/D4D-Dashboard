@@ -89,12 +89,12 @@ body {
   color: var(--on-secondary);
 }
 
-/* ---------- Backdrop: one flat, calm colour (no animated gradient) ---------- */
+/* ---------- Backdrop: a faint, static echo of the old warm-to-sky gradient ---------- */
 .sky {
   position: fixed;
   inset: 0;
   z-index: -1;
-  background: var(--surface-grau);
+  background: linear-gradient(160deg, #fdecd2 0%, #f8f6f2 40%, #d6ecf6 100%);
 }
 
 /* ---------- Surfaces ----------

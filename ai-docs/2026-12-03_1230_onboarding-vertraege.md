@@ -42,6 +42,7 @@ Two workflows. Run 1: wave 1 in worktrees (A release check, D design system, B1 
 - Schema change (0005) approved by P1a6 in chat on 2026-12-03, recorded in `docs/DECISIONS.md`.
 - `docs/DESIGN.md` changes the visual direction (flat, investor page) by P1a6's instruction.
 - Wave 2 and later agents ran on Sonnet 5.5 at P1a6's request.
+- After the local walk-through P1a6 asked for a far subtler version of the old page gradient. `.sky` now paints a static, faint warm-to-sky wash; `docs/DESIGN.md` names it as the only allowed gradient.
 
 ## 6. Security and data checklist
 - [x] All new routes use `requireRole()` (`scripts/check-routes.sh` passes, authz matrix covers them)
