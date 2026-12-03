@@ -2,12 +2,14 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronRight, Plus, Search } from "lucide-react";
+import { Check, ChevronRight, Plus, Search } from "lucide-react";
 import {
   ONBOARDING_STEPS,
+  KONTO_STATUS_LABEL,
   ROLE_LABEL,
   VERTRAGSSTATUS,
   VERTRAGSSTATUS_LABEL,
+  type KontoStatus,
   type LastChange,
   type ProjektListItem,
   type Vertragsstatus,
@@ -16,7 +18,7 @@ import { api } from "@/lib/api";
 import { useAsync } from "@/lib/hooks";
 import { erledigtCount, naechsterSchritt } from "@/lib/onboarding-stand";
 import { cn, formatDateTime } from "@/lib/utils";
-import { BereitschaftBadge, KontoBadge, StatusBadge } from "@/components/status-badge";
+import { BereitschaftBadge, StatusBadge } from "@/components/status-badge";
 import { ProgressMeter } from "@/components/progress-meter";
 import { buttonVariants } from "@/components/ui/button";
 import { Table, TBody, TCell, TH, THead, TRow } from "@/components/ui/data-table";
@@ -183,13 +185,15 @@ function ProjektZeile({ p }: { p: ProjektListItem }) {
         {ort && <span className="block truncate text-[13px] text-ink-muted">{ort}</span>}
       </TCell>
       <TCell label="Vermieter">
-        <span className="block truncate">{p.vermieterName || "Nicht angegeben"}</span>
+        <span className="flex min-w-0 items-center justify-end gap-1.5 md:justify-start">
+          <span className="truncate">{p.vermieterName || "Nicht angegeben"}</span>
+          <EingeladenHaken konto={p.konto} />
+        </span>
         <span className="block truncate text-[13px] text-ink-muted">{p.vermieterEmail || "Keine E-Mail"}</span>
       </TCell>
       <TCell label="Status">
         <span className="flex flex-col items-end gap-1 whitespace-nowrap md:items-start">
           <StatusBadge status={p.vertragsstatus} />
-          <KontoBadge konto={p.konto} />
           <BereitschaftBadge bereitschaft={p.bereitschaft} labelled />
         </span>
       </TCell>
@@ -203,6 +207,16 @@ function ProjektZeile({ p }: { p: ProjektListItem }) {
         <ChevronRight className="size-4" aria-hidden />
       </TCell>
     </TRow>
+  );
+}
+
+/** A check after the name once the landlord was invited; nothing before. The label says whether the account is active. */
+function EingeladenHaken({ konto }: { konto: KontoStatus }) {
+  if (konto === "keine_einladung") return null;
+  return (
+    <span role="img" aria-label={KONTO_STATUS_LABEL[konto]} title={KONTO_STATUS_LABEL[konto]} className="shrink-0 text-success">
+      <Check className="size-4" strokeWidth={2.25} aria-hidden />
+    </span>
   );
 }
 

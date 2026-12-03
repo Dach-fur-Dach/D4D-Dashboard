@@ -22,6 +22,7 @@ The admin project list was hard to scan: most cell text was right-aligned on des
 ## 3. How it was implemented
 - `TCell` renders its children inside a `<span class="text-right md:contents">`. `display: contents` removes the box but not inheritance, so on desktop every cell's text was right-aligned. Adding `md:[text-align:inherit]` lets the `td` decide again. This also fixes the other flat tables (Wohneinheiten, Abschläge, admin sections), which were affected the same way.
 - The list uses `table-fixed` with fixed widths for Status (232 px) and Onboarding (176 px, 200 px from `2xl`); Objekt and Vermieter share the rest and truncate. Vertragsstatus, Konto and Abrechnung stack in one Status column, which saves a column and makes the table fit 1280 px. "Zuletzt geändert" shows from `2xl` (1536 px). Below the minimum width the table scrolls inside its card instead of squeezing names.
+- After a first look P1a6 asked for a simple check instead of the Konto badge: `EingeladenHaken` shows a green check after the landlord's name once invited ("Eingeladen" or "Konto aktiv" as its accessible label and tooltip), nothing before. The Status column keeps the Vertragsstatus and the Abrechnung badge. `KontoBadge` stays on the project detail page.
 - `splitObjekt()` shows the Objekt label as street plus "PLZ Ort" on two lines.
 - Checked in mock mode in the browser pane at 1280, 1600, 1920 px and 375 px: no sideways page scroll, no console errors, no red.
 
