@@ -29,7 +29,7 @@ const kundeNav: NavItem[] = [
   { href: "/abrechnung", label: "Abrechnung", icon: FileText, gated: true },
   { href: "/zaehler", label: "Zähler", icon: Activity, gated: true },
   { href: "/reststrom", label: "Reststrom", icon: Zap, gated: true },
-  { href: "/meine-daten", label: "Meine Daten", icon: ClipboardList },
+  { href: "/meine-daten", label: "Onboarding", icon: ClipboardList },
   { href: "/fragen-antworten", label: "Fragen & Antworten", icon: CircleHelp },
   { href: "/konto", label: "Konto", icon: UserRound },
 ];

@@ -1,6 +1,8 @@
 import {
   abrechnungsbereitschaftSchema,
+  isPortalUnlocked,
   projektProgress,
+  stepState,
   toKundeView,
   VERTRAGSSTATUS,
   ZAEHLER_ARTEN,
@@ -27,6 +29,7 @@ import {
   type ProjektListItem,
   type SectionKey,
   type SessionUser,
+  type StromvertragStatus,
   type WeitererZaehler,
   type ZaehlerArt,
 } from "@d4d/shared";
@@ -651,6 +654,14 @@ function toProjektListe(u: ApiUebersicht): ProjektListItem[] {
       vermieterEmail: text(r.kundeEmail),
       vertragsstatus: statusOf(r),
       progress: projektProgress(p),
+      onboarding: stepState({
+        basisdaten: p.basisdaten,
+        steuer: p.steuer,
+        zaehler: zaehler.get(r.id) ?? [],
+        vertraege: vertraege.get(r.id) ?? [],
+        installationStatus: r.installationStatus ?? null,
+        portalFreigeschaltet: isPortalUnlocked(p.vertragsstatus),
+      }),
       konto: r.konto,
       mieterCount: p.mieter.length,
       bereitschaft: r.bereitschaft,

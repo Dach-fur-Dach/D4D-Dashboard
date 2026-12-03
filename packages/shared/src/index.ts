@@ -772,6 +772,8 @@ export interface ProjektListItem {
   vermieterEmail: string;
   vertragsstatus: Vertragsstatus | null;
   progress: ProjektProgress;
+  /** The five onboarding steps, derived with stepState from the same rows as the detail page. */
+  onboarding: Record<OnboardingStepKey, OnboardingStepState>;
   konto: KontoStatus;
   mieterCount: number;
   bereitschaft: BereitschaftSummary;

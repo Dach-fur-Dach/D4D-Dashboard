@@ -11,7 +11,7 @@ import { JOURNEY, STEP_1 } from "@/lib/content";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { OverviewStats } from "@/components/portal/views";
+import { OnboardingStats } from "@/components/uebersicht/onboarding-stats";
 import { ServiceCards, TerminButton } from "@/components/uebersicht/service-cards";
 import { ErrorState, LoadingBlocks, PageHeader } from "@/components/page-state";
 
@@ -141,7 +141,7 @@ export function UebersichtView() {
             </div>
           </section>
 
-          <OverviewStats projekt={data} />
+          <OnboardingStats projekt={data} />
           <ServiceCards projekt={data} />
         </div>
       )}
