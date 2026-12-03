@@ -420,13 +420,12 @@ export const mockApi: Api = {
         vermieterEmail: p.basisdaten.kontakt.email,
         vertragsstatus: p.vertragsstatus,
         progress: projektProgress(p),
-        // The mock stores no Zähler, contracts or installation yet, so steps 2 to 4 read "offen" until it does.
         onboarding: stepState({
           basisdaten: p.basisdaten,
           steuer: p.steuer,
-          zaehler: [],
-          vertraege: [],
-          installationStatus: null,
+          zaehler: db.zaehler.filter((z) => z.projektId === p.id),
+          vertraege: db.stromvertraege.filter((v) => db.zaehler.some((z) => z.id === v.zaehlerId && z.projektId === p.id)),
+          installationStatus: p.installation?.status ?? null,
           portalFreigeschaltet: isPortalUnlocked(p.vertragsstatus),
         }),
         konto: kontoStatus(db, p),
