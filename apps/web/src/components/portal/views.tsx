@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, FileCheck2, Upload } from "lucide-react";
-import { projektProgress, type KundeProjekt } from "@d4d/shared";
+import type { KundeProjekt } from "@d4d/shared";
 import { cn, formatDate, formatDateTime, formatDecimal } from "@/lib/utils";
 import { useActiveProjekt } from "@/components/active-projekt";
 import { Badge } from "@/components/ui/badge";
@@ -50,23 +50,6 @@ function EditLink({ href, children }: { href: string; children: React.ReactNode 
 }
 
 const meterNumber = (nummerNeu: string, nummerAlt: string) => nummerNeu || nummerAlt || "";
-const zaehlerCount = (p: KundeProjekt) => p.mieter.filter((m) => meterNumber(m.zaehler.nummerNeu, m.zaehler.nummerAlt)).length + p.weitereZaehler.length;
-
-/* ---------------- Dashboard stats (shown on the merged Dashboard page) ---------------- */
-
-export function OverviewStats({ projekt }: { projekt: KundeProjekt }) {
-  const progress = projektProgress(projekt);
-  const unlocked = projekt.portalFreigeschaltet;
-  return (
-    <div className="grid gap-5 sm:grid-cols-3">
-      <Stat label="Wohneinheiten" value={projekt.mieter.length} href={unlocked ? "/wohneinheiten" : undefined} />
-      <Stat label="Zähler" value={zaehlerCount(projekt)} href={unlocked ? "/zaehler" : undefined} />
-      <Stat label="Angaben" href="/meine-daten/basisdaten">
-        <ProgressMeter className="mt-3" done={progress.complete} total={progress.required} label="Bereiche" />
-      </Stat>
-    </div>
-  );
-}
 
 /* ---------------- Immobilien ---------------- */
 

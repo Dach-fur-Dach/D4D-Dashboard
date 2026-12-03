@@ -76,7 +76,6 @@ function ShellFrame({ session, children }: { session: Session; children: React.R
   const pathname = usePathname();
   const router = useRouter();
   const active = useActiveProjekt().active;
-  const progress = active?.progress;
   const isLocked = (item: NavItem) => !!item.gated && !!active && !active.portalFreigeschaltet;
   const nav = session.role === "admin" ? (session.mfa ? adminNav : adminNav.filter((n) => n.href === "/admin/2fa")) : kundeNav;
 
@@ -127,14 +126,6 @@ function ShellFrame({ session, children }: { session: Session; children: React.R
               {isActive(href) && <span className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-brand" aria-hidden />}
               <Icon className={cn("size-[18px]", isActive(href) && "text-brand")} strokeWidth={1.75} aria-hidden />
               {label}
-              {href === "/meine-daten" && progress && (
-                <span
-                  aria-label={`${progress.complete} von ${progress.required} Bereichen vollständig`}
-                  className="ml-auto text-[12px] font-medium tabular-nums text-ink-soft"
-                >
-                  {Math.round((progress.complete / progress.required) * 100)} %
-                </span>
-              )}
             </Link>
             {href === "/meine-daten" && pathname.startsWith("/meine-daten") && <DatenSubNav />}
             </div>
