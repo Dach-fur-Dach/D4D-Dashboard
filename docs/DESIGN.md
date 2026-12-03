@@ -40,7 +40,7 @@ Tokens live in `apps/web/src/app/globals.css` (`:root` and the Tailwind `@theme`
 | `--line` / `--line-strong` | `#e3e9ef` / `#cfd8e1` | Dividers and surface hairlines / field and ghost button borders |
 | `--success` / `--success-light` | `#137a4a` / `#e6f5ee` | "erledigt", "Unterschrieben" |
 | `--warning` / `--warning-light` | `#7a5a14` / `#fff6e0` | "offen" pill |
-| `--danger` / `--danger-light` | `#b3361f` / `#fdeeeb` | Errors, "Status nicht gesetzt" |
+| `--danger` / `--danger-light` | `#b3361f` / `#fdeeeb` | Errors only. Missing or open data ("Nicht gesetzt", "Abrechnung: 3 offen") is a `muted` badge, not red: an unfinished project is normal, not a fault (P1a6, 2026-12-03) |
 
 Every text colour above keeps at least 4.5:1 on white and on its own tint. Progress is always shown as text plus a bar, so the bar (`--brand` on `--line`) does not need text contrast.
 
@@ -95,7 +95,7 @@ Every page has a loading state (`LoadingBlocks`) and an error state with retry (
 ## 7. Components
 - UI library: own components in `components/ui` styled with Tailwind 4 and `class-variance-authority`, Radix for the accordion. No shadcn package.
 - Button (`ui/button.tsx`): variants `primary` (brand blue, ink text), `dark` (ink, white text: the main step action such as "Weiter"), `secondary` (warm yellow), `ghost` (white with a hairline), `glass` (field look), `quiet`; sizes `sm`, `md`, `lg`, `icon`. Flat, no coloured shadow. Shows a spinner while loading.
-- Badge (`ui/badge.tsx`): tones `default`, `secondary`, `success`, `warning`, `danger`, `muted`, as light tints. `StatusBadge` for the Vertragsstatus, `KontoBadge` for account status.
+- Badge (`ui/badge.tsx`): tones `default`, `secondary`, `success`, `warning`, `danger`, `muted`, as light tints. `StatusBadge` for the Vertragsstatus, `KontoBadge` for account status, `BereitschaftBadge` for the Abrechnungsbereitschaft. The admin project list stacks the Vertragsstatus and the Abrechnungsbereitschaft in one "Status" column next to Objekt, Vermieter and Onboarding, so it fits 1280 px without scrolling; "Zuletzt geändert" joins from `2xl`. The account status there is only a green check after the landlord's name once invited (label "Eingeladen" or "Konto aktiv"), no badge.
 - Form fields (`ui/fields.tsx`): `TextField`, `NumberField`, `TextareaField`, `SelectField`, `PasswordField`, `SwitchField`, all wrapped by `Field` with label, hint and error. `controlBase` holds the control classes without the surface.
 - Accordion (`ui/accordion.tsx`): rows with dividers. Toast (`ui/toast.tsx`) for save feedback. `ProgressMeter` for section progress, one solid `--brand` bar.
 - `components/chat` and `components/termin` remain from the earlier prototype; both features were dropped (DECISIONS 2026-11-16).

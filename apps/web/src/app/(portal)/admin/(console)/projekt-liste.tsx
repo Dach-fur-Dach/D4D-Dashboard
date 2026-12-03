@@ -2,12 +2,14 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronRight, Plus, Search } from "lucide-react";
+import { Check, ChevronRight, Plus, Search } from "lucide-react";
 import {
   ONBOARDING_STEPS,
+  KONTO_STATUS_LABEL,
   ROLE_LABEL,
   VERTRAGSSTATUS,
   VERTRAGSSTATUS_LABEL,
+  type KontoStatus,
   type LastChange,
   type ProjektListItem,
   type Vertragsstatus,
@@ -16,7 +18,7 @@ import { api } from "@/lib/api";
 import { useAsync } from "@/lib/hooks";
 import { erledigtCount, naechsterSchritt } from "@/lib/onboarding-stand";
 import { cn, formatDateTime } from "@/lib/utils";
-import { BereitschaftBadge, KontoBadge, StatusBadge } from "@/components/status-badge";
+import { BereitschaftBadge, StatusBadge } from "@/components/status-badge";
 import { ProgressMeter } from "@/components/progress-meter";
 import { buttonVariants } from "@/components/ui/button";
 import { Table, TBody, TCell, TH, THead, TRow } from "@/components/ui/data-table";
@@ -105,8 +107,8 @@ function Filter({
 }) {
   const countOf = (s: StatusFilter) => (s === "alle" ? projekte.length : projekte.filter((p) => p.vertragsstatus === s).length);
   return (
-    <div className="mb-6 flex flex-col gap-4 2xl:flex-row 2xl:items-center">
-      <div className="relative w-full 2xl:max-w-md">
+    <div className="mb-6 flex flex-col gap-4">
+      <div className="relative w-full max-w-md">
         <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-ink-muted" aria-hidden />
         <input
           type="search"
@@ -139,74 +141,104 @@ function Filter({
 
 function ProjektTabelle({ rows }: { rows: ProjektListItem[] }) {
   return (
-    <Table caption="Projekte">
-      <THead>
-        <TH>Objekt</TH>
-        <TH>Vermieter</TH>
-        <TH>Vertragsstatus</TH>
-        <TH>Onboarding</TH>
-        <TH>Abrechnung</TH>
-        <TH className="hidden xl:table-cell">Zuletzt geändert</TH>
-        <TH>
-          <span className="sr-only">Öffnen</span>
-        </TH>
-      </THead>
-      <TBody>
-        {rows.map((p) => (
-          <ProjektZeile key={p.id} p={p} />
-        ))}
-      </TBody>
-    </Table>
+    // Fixed columns keep every row aligned; below the width they need, the table scrolls instead of squeezing names.
+    <div className="md:overflow-x-auto">
+      <Table caption="Projekte" className="md:min-w-[720px] md:table-fixed">
+        <THead>
+          <TH>Objekt</TH>
+          <TH>Vermieter</TH>
+          <TH className="md:w-[232px]">Status</TH>
+          <TH className="md:w-[176px] 2xl:w-[200px]">Onboarding</TH>
+          <TH className="hidden whitespace-nowrap 2xl:table-cell 2xl:w-[190px]">Zuletzt geändert</TH>
+          <TH className="md:w-8">
+            <span className="sr-only">Öffnen</span>
+          </TH>
+        </THead>
+        <TBody>
+          {rows.map((p) => (
+            <ProjektZeile key={p.id} p={p} />
+          ))}
+        </TBody>
+      </Table>
+    </div>
   );
 }
 
+/** "Straße 1, 12345 Ort" as street and place on two lines; a label without comma stays on one. */
+function splitObjekt(objekt: string): [strasse: string, ort: string] {
+  const i = objekt.indexOf(", ");
+  return i === -1 ? [objekt, ""] : [objekt.slice(0, i), objekt.slice(i + 2)];
+}
+
 function ProjektZeile({ p }: { p: ProjektListItem }) {
-  const done = erledigtCount(p.onboarding);
-  const next = naechsterSchritt(p.onboarding);
+  const [strasse, ort] = splitObjekt(p.objekt);
   return (
     <TRow className="relative transition-colors hover:bg-surface-grau">
-      <TCell className="font-medium md:max-w-[320px]">
+      {/* No label in front, so on phones the address reads left-aligned like a heading. */}
+      <TCell className="[&>span]:flex-1 [&>span]:text-left">
         <Link
           href={`/admin/projekte/${p.id}`}
-          className="after:absolute after:inset-0 focus-visible:after:outline-[3px] focus-visible:after:-outline-offset-3 focus-visible:after:outline-ink"
+          className="block truncate font-medium after:absolute after:inset-0 focus-visible:after:outline-[3px] focus-visible:after:-outline-offset-3 focus-visible:after:outline-ink"
         >
-          {p.objekt}
+          {strasse}
         </Link>
+        {ort && <span className="block truncate text-[13px] text-ink-muted">{ort}</span>}
       </TCell>
       <TCell label="Vermieter">
-        <span className="block">{p.vermieterName || "Nicht angegeben"}</span>
-        <span className="block text-[13px] text-ink-muted">{p.vermieterEmail}</span>
-        <span className="mt-1.5 inline-block">
-          <KontoBadge konto={p.konto} />
+        <span className="flex min-w-0 items-center justify-end gap-1.5 md:justify-start">
+          <span className="truncate">{p.vermieterName || "Nicht angegeben"}</span>
+          <EingeladenHaken konto={p.konto} />
+        </span>
+        <span className="block truncate text-[13px] text-ink-muted">{p.vermieterEmail || "Keine E-Mail"}</span>
+      </TCell>
+      <TCell label="Status">
+        <span className="flex flex-col items-end gap-1 whitespace-nowrap md:items-start">
+          <StatusBadge status={p.vertragsstatus} />
+          <BereitschaftBadge bereitschaft={p.bereitschaft} labelled />
         </span>
       </TCell>
-      <TCell label="Vertragsstatus">
-        <StatusBadge status={p.vertragsstatus} />
+      <TCell label="Onboarding">
+        <OnboardingStand stand={p.onboarding} />
       </TCell>
-      <TCell label="Onboarding" className="md:min-w-[200px]">
-        <ProgressMeter done={done} total={ONBOARDING_STEPS.length} label="Schritte erledigt" />
-        {done < ONBOARDING_STEPS.length && <span className="mt-1 block text-[12px] text-ink-muted">Offen: {next.label}</span>}
-      </TCell>
-      <TCell label="Abrechnung">
-        <BereitschaftBadge bereitschaft={p.bereitschaft} />
-      </TCell>
-      <TCell label="Zuletzt geändert" className="md:hidden xl:table-cell">
+      <TCell label="Zuletzt geändert" className="md:hidden 2xl:table-cell">
         <LastChangeCell change={p.zuletztGeaendert} />
       </TCell>
-      <TCell className="hidden text-ink-muted md:table-cell md:w-8">
+      <TCell className="hidden text-ink-muted md:table-cell">
         <ChevronRight className="size-4" aria-hidden />
       </TCell>
     </TRow>
   );
 }
 
+/** A check after the name once the landlord was invited; nothing before. The label says whether the account is active. */
+function EingeladenHaken({ konto }: { konto: KontoStatus }) {
+  if (konto === "keine_einladung") return null;
+  return (
+    <span role="img" aria-label={KONTO_STATUS_LABEL[konto]} title={KONTO_STATUS_LABEL[konto]} className="shrink-0 text-success">
+      <Check className="size-4" strokeWidth={2.25} aria-hidden />
+    </span>
+  );
+}
+
+/** Steps done, a bar and the next open step, each on one line so every row has the same height. */
+function OnboardingStand({ stand }: { stand: ProjektListItem["onboarding"] }) {
+  const done = erledigtCount(stand);
+  const total = ONBOARDING_STEPS.length;
+  return (
+    <span className="block w-full">
+      <ProgressMeter done={done} total={total} label="Schritte" />
+      <span className="mt-1 block truncate text-[12px] text-ink-muted">{done < total ? `Als Nächstes: ${naechsterSchritt(stand).label}` : "Abgeschlossen"}</span>
+    </span>
+  );
+}
+
 function LastChangeCell({ change }: { change: LastChange | null }) {
-  if (!change) return <span className="text-ink-muted">Noch keine Einträge</span>;
+  if (!change) return <span className="whitespace-nowrap text-[13px] text-ink-muted">Keine Änderungen</span>;
   return (
     <>
       <span className="block tabular-nums">{formatDateTime(change.at)}</span>
-      <span className="block text-[12px] text-ink-muted">
-        {change.actorEmail} ({ROLE_LABEL[change.actorRole]})
+      <span className="block truncate text-[12px] text-ink-muted" title={`${change.actorEmail} (${ROLE_LABEL[change.actorRole]})`}>
+        {change.actorEmail}
       </span>
     </>
   );

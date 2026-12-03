@@ -53,7 +53,8 @@ export function TCell({ children, label, align = "left", className }: { children
   return (
     <td className={cn("flex items-baseline justify-between gap-4 py-1 md:table-cell md:px-4 md:py-4 md:align-middle md:first:pl-0 md:last:pr-0", align === "right" && "md:text-right", className)}>
       {label && <span className="shrink-0 text-[13px] text-ink-muted md:hidden">{label}</span>}
-      <span className="min-w-0 text-right md:contents">{children}</span>
+      {/* display: contents keeps the box out of the layout, but children still inherit text-align from it. */}
+      <span className="min-w-0 text-right md:contents md:[text-align:inherit]">{children}</span>
     </td>
   );
 }
