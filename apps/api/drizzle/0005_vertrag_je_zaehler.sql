@@ -72,7 +72,7 @@ WHERE EXISTS (SELECT 1 FROM "stromvertrag" s WHERE s."wohnung_id" = w."id")
 -- 6b. Labels: the Wohnung's label for meters in a Wohnung, else the art, else a meter number.
 UPDATE "zaehler" z
 SET "bezeichnung" = coalesce(
-  (SELECT w."bezeichnung" FROM "wohnung" w WHERE w."id" = z."wohnung_id"),
+  (SELECT nullif(btrim(w."bezeichnung"), '') FROM "wohnung" w WHERE w."id" = z."wohnung_id"),
   CASE z."art"
     WHEN 'unterzaehler' THEN 'Unterzähler'
     WHEN 'allgemeinstrom' THEN 'Allgemeinstrom'
@@ -80,8 +80,8 @@ SET "bezeichnung" = coalesce(
     WHEN 'pv_erzeugung' THEN 'PV-Erzeugung'
     WHEN 'summenzaehler' THEN 'Summenzähler'
   END,
-  z."zaehlernummer_d4d",
-  z."zaehlernummer_alt",
+  nullif(btrim(z."zaehlernummer_d4d"), ''),
+  nullif(btrim(z."zaehlernummer_alt"), ''),
   'Zähler'
 )
 WHERE z."bezeichnung" IS NULL;--> statement-breakpoint
@@ -108,8 +108,11 @@ INSERT INTO "belegung" ("id", "zaehler_id", "vorname", "nachname", "rechnungsadr
 SELECT s."belegung_id", s."zaehler_id", s."vorname", s."nachname", s."rechnungsadresse", s."von", s."bis", s."anonymisiert_at", s."created_at", s."updated_at"
 FROM "stromvertrag" s;--> statement-breakpoint
 
--- 6f. Existing contracts are running or past contracts, so they count as signed.
-UPDATE "stromvertrag" SET "status" = 'unterschrieben';--> statement-breakpoint
+-- 6f. Existing contracts with a start date count as signed; without one they wait for a signature.
+UPDATE "stromvertrag" SET "status" = CASE WHEN "von" IS NOT NULL THEN 'unterschrieben'::"stromvertrag_status" ELSE 'wartet_auf_unterschrift'::"stromvertrag_status" END;--> statement-breakpoint
+
+-- 6h (runs before 6g). Abschläge already on a contract were typed in, not calculated: the formula must not overwrite them.
+UPDATE "stromvertrag" SET "abschlag_manuell" = true WHERE "monatlicher_abschlag" IS NOT NULL;--> statement-breakpoint
 
 -- 6g. The project Abschlag moves into the open contracts that have none, then the column goes (step 7).
 UPDATE "stromvertrag" s
@@ -120,9 +123,6 @@ WHERE z."id" = s."zaehler_id"
   AND s."bis" IS NULL
   AND s."monatlicher_abschlag" IS NULL
   AND p."abschlag_default" IS NOT NULL;--> statement-breakpoint
-
--- 6h. Existing Abschläge were typed in, not calculated: the formula must not overwrite them.
-UPDATE "stromvertrag" SET "abschlag_manuell" = true WHERE "monatlicher_abschlag" IS NOT NULL;--> statement-breakpoint
 
 -- 6i. A contract whose own price differs from the project's standard condition keeps it on purpose.
 UPDATE "stromvertrag" s
