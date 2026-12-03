@@ -39,7 +39,7 @@ export function FragenView() {
           <h2 id="faq-h" className="mb-4 text-[27px] font-bold leading-10">
             Häufige Fragen
           </h2>
-          <Accordion type="single" collapsible className="space-y-3">
+          <Accordion type="single" collapsible className="border-t border-line">
             {FAQ.map((f, i) => (
               <AccordionItem key={f.q} value={`q-${i}`}>
                 <AccordionTrigger>{f.q}</AccordionTrigger>

@@ -3,10 +3,10 @@ import { Button } from "@/components/ui/button";
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: React.ReactNode }) {
   return (
-    <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-[34px] font-bold leading-[42px] tracking-tight">{title}</h1>
-        {subtitle && <p className="text-[16px] leading-6 text-ink-soft">{subtitle}</p>}
+        <h1 className="text-[30px] font-medium leading-[38px] tracking-[-0.02em] xl:text-[34px] xl:leading-[42px]">{title}</h1>
+        {subtitle && <p className="mt-1 text-[16px] leading-6 text-ink-muted">{subtitle}</p>}
       </div>
       {actions}
     </header>
