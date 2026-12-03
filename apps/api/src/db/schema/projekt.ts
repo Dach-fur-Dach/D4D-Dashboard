@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, date, index, numeric, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, date, index, numeric, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { addressPartsValid, createdAt, id, MAX_EUR_PER_KWH, updatedAt } from "./columns";
-import { messstellenbetreiberArt, serviceModell, strompreismodell, vertragsstatus } from "./enums";
+import { installationStatus, messstellenbetreiberArt, serviceModell, strompreismodell, vertragsstatus } from "./enums";
 import { kunde } from "./kunde";
 
 /** One Projekt is one building. */
@@ -21,10 +21,13 @@ export const projekt = pgTable(
     vertragsstatus: vertragsstatus("vertragsstatus").default("beauftragung"),
     strompreismodell: strompreismodell("strompreismodell"),
     serviceModell: serviceModell("service_modell").default("standard"),
+    // Standard conditions ("Empfehlung von Dach für Dach"). A new Stromvertrag copies them; it never references them.
+    // No Abschlag here: it belongs to each contract (decided 2026-12-03).
     grundgebuehrDefault: numeric("grundgebuehr_default", { precision: 8, scale: 2, mode: "number" }),
     pvArbeitspreisDefault: numeric("pv_arbeitspreis_default", { precision: 8, scale: 5, mode: "number" }),
     reststrompreisDefault: numeric("reststrompreis_default", { precision: 8, scale: 5, mode: "number" }),
-    abschlagDefault: numeric("abschlag_default", { precision: 8, scale: 2, mode: "number" }),
+    // Share of consumption covered by PV (0 to 1), from the Wirtschaftlichkeitsrechnung. Set by D4D, feeds the Abschlag formula.
+    pvAnteilPrognose: numeric("pv_anteil_prognose", { precision: 4, scale: 3, mode: "number" }),
     oekostrom: boolean("oekostrom"),
     reststromAnbieter: text("reststrom_anbieter"),
     reststromTarif: text("reststrom_tarif"),
@@ -35,6 +38,11 @@ export const projekt = pgTable(
     gatewayTyp: text("gateway_typ"),
     gatewaySeriennummer: text("gateway_seriennummer"),
     kundeNotiz: text("kunde_notiz"),
+    // Onboarding step 4. Termin, To-Dos and the "D4D benachrichtigen" time come from the landlord, the status from D4D.
+    installationTermin: date("installation_termin"),
+    installationTodos: text("installation_todos").array().notNull().default(sql`'{}'::text[]`),
+    installationGemeldetAt: timestamp("installation_gemeldet_at", { withTimezone: true }),
+    installationStatus: installationStatus("installation_status"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -46,7 +54,7 @@ export const projekt = pgTable(
     unique("projekt_id_kunde_id_key").on(t.id, t.kundeId),
     check("projekt_objektadresse_valid", addressPartsValid("objekt_strasse", "objekt_hausnummer", "objekt_plz", "objekt_ort")),
     check("projekt_grundgebuehr_nonneg", sql`${t.grundgebuehrDefault} >= 0`),
-    check("projekt_abschlag_nonneg", sql`${t.abschlagDefault} >= 0`),
+    check("projekt_pv_anteil_prognose_range", sql`${t.pvAnteilPrognose} BETWEEN 0 AND 1`),
     check(
       "projekt_arbeitspreise_eur_per_kwh",
       sql`${t.pvArbeitspreisDefault} BETWEEN 0 AND ${sql.raw(String(MAX_EUR_PER_KWH))} AND ${t.reststrompreisDefault} BETWEEN 0 AND ${sql.raw(String(MAX_EUR_PER_KWH))}`,

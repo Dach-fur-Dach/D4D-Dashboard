@@ -2,9 +2,15 @@ import type {
   Abrechnungsbereitschaft,
   AuditEntry,
   AuditPage,
+  Belegung,
+  BelegungBeenden,
+  BelegungInput,
   ChatEvent,
   ChatMessage,
   DayAvailability,
+  Installation,
+  InstallationKundeInput,
+  InstallationStatus,
   Invitation,
   InvitationInput,
   InvitationPreview,
@@ -13,6 +19,7 @@ import type {
   TerminInput,
   KundeOption,
   KundeProjekt,
+  Mieterwechsel,
   NeuerKunde,
   NeuesProjekt,
   OutboxMail,
@@ -23,7 +30,16 @@ import type {
   Role,
   SectionKey,
   SessionUser,
+  StandardKonditionen,
+  StandardKonditionenAdminInput,
+  StandardKonditionenInput,
+  Stromvertrag,
+  StromvertragAnlegen,
+  StromvertragInput,
   Vertragsstatus,
+  ZaehlerAdminInput,
+  ZaehlerDaten,
+  ZaehlerKundeInput,
 } from "@d4d/shared";
 import { mockApi } from "@/lib/mock/api";
 import { httpApi } from "./http";
@@ -76,6 +92,41 @@ export interface Api {
     create(kundeId: string, input: NeuesProjekt): Promise<{ id: string }>;
     /** Admin: fails while the building still has Mieter (Stromverträge). */
     remove(id: string): Promise<void>;
+  };
+  /** Onboarding step 2. A kunde sends ZaehlerKundeInput; only an admin may send the ZaehlerAdminInput fields. */
+  zaehler: {
+    list(projektId: string): Promise<ZaehlerDaten[]>;
+    create(projektId: string, input: ZaehlerKundeInput | ZaehlerAdminInput): Promise<ZaehlerDaten>;
+    update(projektId: string, zaehlerId: string, input: Partial<ZaehlerAdminInput>): Promise<ZaehlerDaten>;
+    /** Fails while the Zähler has a Belegung or a Stromvertrag. */
+    remove(projektId: string, zaehlerId: string): Promise<void>;
+  };
+  /** Tenants per Zähler, with history: a Mieterwechsel ends one Belegung and starts the next, nothing is deleted. */
+  belegungen: {
+    list(projektId: string): Promise<Belegung[]>;
+    create(projektId: string, zaehlerId: string, input: BelegungInput): Promise<Belegung>;
+    update(projektId: string, belegungId: string, input: Partial<BelegungInput>): Promise<Belegung>;
+    beenden(projektId: string, belegungId: string, input: BelegungBeenden): Promise<Belegung>;
+    mieterwechsel(projektId: string, zaehlerId: string, input: Mieterwechsel): Promise<{ beendet: Belegung; neu: Belegung }>;
+  };
+  /** Onboarding step 3. A new contract copies the standard conditions and prefills the Abschlag (berechneAbschlag). */
+  stromvertraege: {
+    list(projektId: string): Promise<Stromvertrag[]>;
+    create(projektId: string, input: StromvertragAnlegen): Promise<Stromvertrag>;
+    update(projektId: string, vertragId: string, input: Partial<StromvertragInput>): Promise<Stromvertrag>;
+  };
+  /** Standard conditions of the Projekt. Only an admin may set pvAnteilPrognose. */
+  konditionen: {
+    get(projektId: string): Promise<StandardKonditionen>;
+    save(projektId: string, input: StandardKonditionenInput | StandardKonditionenAdminInput): Promise<StandardKonditionen>;
+  };
+  /** Onboarding step 4. The landlord keeps the date and to-dos and reports completion; D4D sets the status. */
+  installation: {
+    get(projektId: string): Promise<Installation>;
+    save(projektId: string, input: InstallationKundeInput): Promise<Installation>;
+    melden(projektId: string): Promise<Installation>;
+    /** Admin only. */
+    setStatus(projektId: string, status: InstallationStatus): Promise<Installation>;
   };
   termine: {
     team(): Promise<TeamMember[]>;

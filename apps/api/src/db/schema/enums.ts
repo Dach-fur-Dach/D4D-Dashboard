@@ -25,5 +25,16 @@ export const zaehlerArt = pgEnum("zaehler_art", [
 ]);
 export const zaehlerBauart = pgEnum("zaehler_bauart", ["ehz", "drei_punkt"]);
 
-export const auditEntitaet = pgEnum("audit_entitaet", ["kunde", "projekt", "wohnung", "zaehler", "stromvertrag", "anmeldung"]);
+/** Order follows the contract's life, so "unterschrieben or later" stays a plain >= if a status is added at the end. */
+export const stromvertragStatus = pgEnum("stromvertrag_status", ["nicht_erstellt", "wartet_auf_unterschrift", "unterschrieben"]);
+
+/** Onboarding step 4, set by D4D staff only. Null until the hardware is on its way. */
+export const installationStatus = pgEnum("installation_status", [
+  "hardware_verschickt",
+  "installation_vor_ort",
+  "pruefung",
+  "abgeschlossen",
+]);
+
+export const auditEntitaet = pgEnum("audit_entitaet", ["kunde", "projekt", "wohnung", "zaehler", "stromvertrag", "anmeldung", "belegung"]);
 export const auditAktion = pgEnum("audit_aktion", ["anlegen", "aendern", "loeschen", "anmelden"]);

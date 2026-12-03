@@ -7,6 +7,7 @@ import {
   checkEach,
   monthsBefore,
   type AbrechnungFacts,
+  type BelegungFacts,
   type BereitschaftInput,
   type VertragFacts,
   type ZaehlerFacts,
@@ -16,26 +17,39 @@ import {
 
 const HEUTE = "2026-11-26";
 
-function vertrag(id: string, wohnungId: string, extra: Partial<VertragFacts> = {}): VertragFacts {
+/** A running tenant contract on meter `zaehlerId`, with the Belegung `b<id>`. */
+function vertrag(id: string, zaehlerId: string, extra: Partial<VertragFacts> = {}): VertragFacts {
   return {
     id,
-    wohnungId,
-    vorname: "Lea",
-    nachname: "Beispiel",
-    rechnungsadresse: "Beispielweg 1, 10115 Berlin",
-    startdatum: "2026-01-01",
-    enddatum: null,
-    anonymisiertAt: null,
-    grundgebuehr: null,
-    pvArbeitspreis: null,
-    reststrompreis: null,
-    monatlicherAbschlag: null,
+    zaehlerId,
+    belegungId: `b${id}`,
+    von: "2026-01-01",
+    bis: null,
+    grundgebuehr: 9.5,
+    pvArbeitspreis: 0.27,
+    reststrompreis: 0.32,
+    monatlicherAbschlag: 58,
     ...extra,
   };
 }
 
+function tenant(id: string, zaehlerId: string, extra: Partial<BelegungFacts> = {}): BelegungFacts {
+  return { id, zaehlerId, vorname: "Lea", nachname: "Beispiel", rechnungsadresse: "Beispielweg 1, 10115 Berlin", anonymisiertAt: null, ...extra };
+}
+
 function meter(id: string, extra: Partial<ZaehlerFacts> = {}): ZaehlerFacts {
-  return { id, projektId: "p1", wohnungId: null, art: "unterzaehler", zaehlernummerAlt: null, zaehlernummerD4d: `1D4D${id}`, melo: null, malo: "50000000001", ...extra };
+  return {
+    id,
+    projektId: "p1",
+    wohnungId: null,
+    art: "unterzaehler",
+    mieterstrom: true,
+    zaehlernummerAlt: null,
+    zaehlernummerD4d: `1D4D${id}`,
+    melo: null,
+    malo: "50000000001",
+    ...extra,
+  };
 }
 
 /** A Projekt that passes every check. Each test changes one thing. */
@@ -48,7 +62,6 @@ function ready(): BereitschaftInput {
       grundgebuehrDefault: 9.5,
       pvArbeitspreisDefault: 0.27,
       reststrompreisDefault: 0.32,
-      abschlagDefault: 58,
       reststromAnbieter: "Beispiel Energie",
       reststromTarif: "Grün 24",
       netzbetreiber: "Beispiel Netz",
@@ -61,8 +74,9 @@ function ready(): BereitschaftInput {
       { id: "w1", projektId: "p1", bezeichnung: "EG" },
       { id: "w2", projektId: "p1", bezeichnung: "1. OG" },
     ],
-    zaehler: [meter("0001", { wohnungId: "w1" }), meter("0002", { wohnungId: "w2" }), meter("0100", { art: "summenzaehler" })],
-    vertraege: [vertrag("v1", "w1"), vertrag("v2", "w2")],
+    zaehler: [meter("0001", { wohnungId: "w1" }), meter("0002", { wohnungId: "w2" }), meter("0100", { art: "summenzaehler", mieterstrom: false })],
+    vertraege: [vertrag("v1", "0001"), vertrag("v2", "0002")],
+    belegungen: [tenant("bv1", "0001"), tenant("bv2", "0002")],
     abrechnungen: [],
     heute: HEUTE,
   };
@@ -100,14 +114,36 @@ describe("Abrechnungsbereitschaft check", () => {
     assert.equal(checkOf(input, "vertragsstatus").status, "ok");
   });
 
-  test("a missing Projekt price is fine when every running contract has its own", () => {
+  test("a missing standard condition is an open blocker, even when every contract has its own price", () => {
     const input = ready();
-    input.projekt.abschlagDefault = null;
+    input.projekt.grundgebuehrDefault = null;
     const preise = checkOf(input, "preise");
     assert.equal(preise.status, "offen");
-    assert.match(preise.detail, /Abschlag/);
-    input.vertraege = input.vertraege.map((v) => ({ ...v, monatlicherAbschlag: 60 }));
+    assert.equal(preise.detail, "Fehlt: Grundgebühr.");
+  });
+
+  test("every Mieterstrom meter needs a running contract with an Abschlag, owner meters included", () => {
+    const input = ready();
+    input.vertraege[1] = vertrag("v2", "0002", { monatlicherAbschlag: null });
+    assert.equal(checkOf(input, "preise").detail, "1 von 2 Mieterstrom-Zählern ohne laufenden Stromvertrag mit Abschlag.");
+
+    const owner = ready();
+    owner.zaehler.push(meter("0200", { art: "allgemeinstrom" }));
+    assert.equal(checkOf(owner, "preise").status, "offen");
+    owner.vertraege.push(vertrag("v3", "0200", { belegungId: null, monatlicherAbschlag: 41 }));
+    assert.equal(checkOf(owner, "preise").status, "ok");
+
+    const ended = ready();
+    ended.vertraege[0] = vertrag("v1", "0001", { bis: "2026-10-31" });
+    assert.equal(checkOf(ended, "preise").status, "offen");
+  });
+
+  test("meters outside Mieterstrom need no contract, and a Projekt without Mieterstrom meters is not ready", () => {
+    const input = ready();
+    input.zaehler.push(meter("0300", { art: "pv_erzeugung", mieterstrom: false }));
     assert.equal(checkOf(input, "preise").status, "ok");
+    input.zaehler = input.zaehler.map((z) => ({ ...z, mieterstrom: false }));
+    assert.equal(checkOf(input, "preise").detail, "Keine Mieterstrom-Zähler angelegt.");
   });
 
   test("Reststrom, Netzbetreiber and the signed Auftrag are blockers", () => {
@@ -143,20 +179,24 @@ describe("Abrechnungsbereitschaft check", () => {
 
   test("a Wohnung needs a running, not anonymised contract with name and Rechnungsadresse", () => {
     const ended = ready();
-    ended.vertraege[1] = vertrag("v2", "w2", { enddatum: "2026-10-31" });
+    ended.vertraege[1] = vertrag("v2", "0002", { bis: "2026-10-31" });
     assert.equal(checkOf(ended, "wohnungVertrag").status, "offen");
 
     const endsLater = ready();
-    endsLater.vertraege[1] = vertrag("v2", "w2", { enddatum: "2026-12-31" });
+    endsLater.vertraege[1] = vertrag("v2", "0002", { bis: "2026-12-31" });
     assert.equal(checkOf(endsLater, "wohnungVertrag").status, "ok");
 
     const noAddress = ready();
-    noAddress.vertraege[0] = vertrag("v1", "w1", { rechnungsadresse: null });
+    noAddress.belegungen[0] = tenant("bv1", "0001", { rechnungsadresse: null });
     assert.equal(checkOf(noAddress, "wohnungVertrag").detail, "1 von 2 Wohneinheiten ohne laufenden Stromvertrag mit Name und Rechnungsadresse.");
 
     const anonymised = ready();
-    anonymised.vertraege[0] = vertrag("v1", "w1", { anonymisiertAt: new Date("2026-11-01T00:00:00Z") });
+    anonymised.belegungen[0] = tenant("bv1", "0001", { anonymisiertAt: new Date("2026-11-01T00:00:00Z") });
     assert.equal(checkOf(anonymised, "wohnungVertrag").status, "offen");
+
+    const owner = ready();
+    owner.vertraege[0] = vertrag("v1", "0001", { belegungId: null });
+    assert.equal(checkOf(owner, "wohnungVertrag").status, "offen");
   });
 
   test("duplicate Wohnungen are found trimmed and case-insensitive, and listed", () => {
@@ -177,16 +217,16 @@ describe("Abrechnungsbereitschaft check", () => {
 
   test("a running contract older than 13 months without an Abrechnung is a gap", () => {
     const input = ready();
-    input.vertraege[0] = vertrag("v1", "w1", { startdatum: "2025-10-25" });
+    input.vertraege[0] = vertrag("v1", "0001", { von: "2025-10-25" });
     assert.equal(checkOf(input, "abrechnungsluecken").status, "warnung");
-    input.vertraege[0] = vertrag("v1", "w1", { startdatum: "2025-10-26" });
+    input.vertraege[0] = vertrag("v1", "0001", { von: "2025-10-26" });
     assert.equal(checkOf(input, "abrechnungsluecken").status, "ok");
   });
 
   test("consecutive Abrechnungen more than one day apart are a gap, back to back is not", () => {
     const period = (von: string, bis: string): AbrechnungFacts => ({ stromvertragId: "v1", zeitraumVon: von, zeitraumBis: bis });
     const input = ready();
-    input.vertraege[0] = vertrag("v1", "w1", { startdatum: "2023-01-01" });
+    input.vertraege[0] = vertrag("v1", "0001", { von: "2023-01-01" });
     input.abrechnungen = [period("2024-01-01", "2024-12-31"), period("2023-01-01", "2023-12-31")];
     assert.equal(checkOf(input, "abrechnungsluecken").status, "ok");
     input.abrechnungen.push(period("2025-02-01", "2025-12-31"));
@@ -216,6 +256,7 @@ describe("Abrechnungsbereitschaft check", () => {
         wohnungen: [...a.wohnungen, ...b.wohnungen],
         zaehler: a.zaehler,
         vertraege: a.vertraege,
+        belegungen: a.belegungen,
         abrechnungen: [],
       },
       HEUTE,
