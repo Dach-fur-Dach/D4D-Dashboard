@@ -11,7 +11,7 @@ import { createTokenVerifier, signLocalToken } from "../src/auth/token";
 import { loadConfig, type Config } from "../src/config";
 import { createDb, type Db } from "../src/db/client";
 import { DEMO_PERSONAS } from "../src/db/demo-personas";
-import { kunde, projekt, stromvertrag, wohnung, zaehler } from "../src/db/schema";
+import { belegung, kunde, projekt, stromvertrag, wohnung, zaehler } from "../src/db/schema";
 import { createIsolatedDatabase } from "./isolated-db";
 
 /*
@@ -67,14 +67,20 @@ async function newWohnung(projektId = ids.projektA): Promise<string> {
 }
 
 async function newZaehler(projektId = ids.projektA): Promise<string> {
-  const [row] = await db.insert(zaehler).values({ projektId, art: "allgemeinstrom" }).returning({ id: zaehler.id });
+  const [row] = await db.insert(zaehler).values({ projektId, bezeichnung: unique("Matrix Zähler"), art: "allgemeinstrom" }).returning({ id: zaehler.id });
   return row.id;
 }
 
-async function newStromvertrag(enddatum: string | null = null): Promise<string> {
+/** A contract with its tenant (Belegung) on a fresh Zähler of Projekt A, both ending on `bis`. */
+async function newStromvertrag(bis: string | null = null): Promise<string> {
+  const zaehlerId = await newZaehler();
+  const [tenancy] = await db
+    .insert(belegung)
+    .values({ zaehlerId, vorname: "Mia", nachname: "Matrix", von: "2025-01-01", bis })
+    .returning({ id: belegung.id });
   const [row] = await db
     .insert(stromvertrag)
-    .values({ wohnungId: await newWohnung(), vorname: "Mia", nachname: "Matrix", startdatum: "2025-01-01", enddatum })
+    .values({ zaehlerId, belegungId: tenancy.id, status: "unterschrieben", von: "2025-01-01", bis })
     .returning({ id: stromvertrag.id });
   return row.id;
 }
@@ -138,7 +144,7 @@ const ROUTES: RouteCase[] = [
   {
     route: "POST /api/projekte/:projektId/zaehler",
     expected: projektScoped(201),
-    call: async () => ({ path: A("/zaehler"), body: { art: "allgemeinstrom" } }),
+    call: async () => ({ path: A("/zaehler"), body: { bezeichnung: "Allgemeinstrom", art: "allgemeinstrom" } }),
   },
   {
     route: "PATCH /api/projekte/:projektId/zaehler/:zaehlerId",
@@ -156,13 +162,13 @@ const ROUTES: RouteCase[] = [
     expected: projektScoped(201),
     call: async () => ({
       path: A("/stromvertraege"),
-      body: { wohnungId: await newWohnung(), vorname: "Ida", nachname: "Neumann", startdatum: "2026-12-01" },
+      body: { zaehlerId: await newZaehler(), von: "2026-12-01" },
     }),
   },
   {
     route: "PATCH /api/projekte/:projektId/stromvertraege/:vertragId",
     expected: projektScoped(200),
-    call: async () => ({ path: A(`/stromvertraege/${await newStromvertrag()}`), body: { nachname: "Neumann" } }),
+    call: async () => ({ path: A(`/stromvertraege/${await newStromvertrag()}`), body: { monatlicherAbschlag: 55 } }),
   },
   {
     route: "POST /api/projekte/:projektId/stromvertraege/:vertragId/anonymisieren",
@@ -342,11 +348,11 @@ describe("child ids of kunde A's Projekt, sent under kunde B's Projekt", () => {
     { name: "DELETE a Wohnung", method: "DELETE", call: async () => ({ path: B(`/wohnungen/${await newWohnung()}`) }) },
     { name: "PATCH a Zähler", method: "PATCH", call: async () => ({ path: B(`/zaehler/${await newZaehler()}`), body: { lageZaehlerschrank: "gekapert" } }) },
     { name: "DELETE a Zähler", method: "DELETE", call: async () => ({ path: B(`/zaehler/${await newZaehler()}`) }) },
-    { name: "PATCH a Stromvertrag", method: "PATCH", call: async () => ({ path: B(`/stromvertraege/${await newStromvertrag()}`), body: { nachname: "gekapert" } }) },
+    { name: "PATCH a Stromvertrag", method: "PATCH", call: async () => ({ path: B(`/stromvertraege/${await newStromvertrag()}`), body: { monatlicherAbschlag: 1 } }) },
     {
-      name: "POST a Stromvertrag for a Wohnung",
+      name: "POST a Stromvertrag for a Zähler",
       method: "POST",
-      call: async () => ({ path: B("/stromvertraege"), body: { wohnungId: await newWohnung(), vorname: "Eve", nachname: "Fremd" } }),
+      call: async () => ({ path: B("/stromvertraege"), body: { zaehlerId: await newZaehler() } }),
     },
   ];
 
@@ -374,7 +380,7 @@ describe("child ids of kunde A's Projekt, sent under kunde B's Projekt", () => {
   };
 
   test("POST a Zähler for kunde A's Wohnung: same answer as for a missing Wohnung, nothing changed", async () => {
-    await sameAsMissingWohnung("POST", B("/zaehler"), (wohnungId) => ({ art: "unterzaehler", wohnungId }));
+    await sameAsMissingWohnung("POST", B("/zaehler"), (wohnungId) => ({ bezeichnung: "WE", art: "unterzaehler", wohnungId }));
   });
 
   test("PATCH kunde B's own Zähler onto kunde A's Wohnung: same answer as for a missing Wohnung, nothing changed", async () => {
@@ -425,8 +431,8 @@ describe("existence probes through unique values", () => {
       .where(and(eq(zaehler.projektId, ids.projektA), eq(zaehler.art, "allgemeinstrom")))
       .limit(1);
     const B = `/api/projekte/${ids.projektB}/zaehler`;
-    const used = await send("POST", B, tokens.kundeB, { art: "allgemeinstrom", zaehlernummerD4d: nummer });
-    const unused = await send("POST", B, tokens.kundeB, { art: "allgemeinstrom", zaehlernummerD4d: `1D4D${randomUUID().slice(0, 7)}` });
+    const used = await send("POST", B, tokens.kundeB, { bezeichnung: "Allgemeinstrom", art: "allgemeinstrom", zaehlernummerD4d: nummer });
+    const unused = await send("POST", B, tokens.kundeB, { bezeichnung: "Allgemeinstrom", art: "allgemeinstrom", zaehlernummerD4d: `1D4D${randomUUID().slice(0, 7)}` });
     assert.equal(used.status, unused.status, `used: ${JSON.stringify(used.body)}`);
   });
 });

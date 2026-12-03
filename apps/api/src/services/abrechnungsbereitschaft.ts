@@ -2,7 +2,7 @@
 import type { Abrechnungsbereitschaft, BereitschaftCheck, BereitschaftCheckKey, BereitschaftSection, BereitschaftSummary } from "@d4d/shared";
 import { eq, inArray } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { abrechnung, kunde, projekt, stromvertrag, vertragsstatus, wohnung, zaehler } from "../db/schema";
+import { abrechnung, belegung, kunde, projekt, stromvertrag, vertragsstatus, wohnung, zaehler } from "../db/schema";
 import { journeyOf } from "./projekt";
 
 /** Mirrors BEREITSCHAFT_CHECKS in packages/shared; a test keeps both equal. */
@@ -30,7 +30,6 @@ const projektColumns = {
   grundgebuehrDefault: projekt.grundgebuehrDefault,
   pvArbeitspreisDefault: projekt.pvArbeitspreisDefault,
   reststrompreisDefault: projekt.reststrompreisDefault,
-  abschlagDefault: projekt.abschlagDefault,
   reststromAnbieter: projekt.reststromAnbieter,
   reststromTarif: projekt.reststromTarif,
   netzbetreiber: projekt.netzbetreiber,
@@ -45,6 +44,7 @@ const zaehlerColumns = {
   projektId: zaehler.projektId,
   wohnungId: zaehler.wohnungId,
   art: zaehler.art,
+  mieterstrom: zaehler.mieterstrom,
   zaehlernummerAlt: zaehler.zaehlernummerAlt,
   zaehlernummerD4d: zaehler.zaehlernummerD4d,
   melo: zaehler.melo,
@@ -52,17 +52,22 @@ const zaehlerColumns = {
 };
 const vertragColumns = {
   id: stromvertrag.id,
-  wohnungId: stromvertrag.wohnungId,
-  vorname: stromvertrag.vorname,
-  nachname: stromvertrag.nachname,
-  rechnungsadresse: stromvertrag.rechnungsadresse,
-  startdatum: stromvertrag.startdatum,
-  enddatum: stromvertrag.enddatum,
-  anonymisiertAt: stromvertrag.anonymisiertAt,
+  zaehlerId: stromvertrag.zaehlerId,
+  belegungId: stromvertrag.belegungId,
+  von: stromvertrag.von,
+  bis: stromvertrag.bis,
   grundgebuehr: stromvertrag.grundgebuehr,
   pvArbeitspreis: stromvertrag.pvArbeitspreis,
   reststrompreis: stromvertrag.reststrompreis,
   monatlicherAbschlag: stromvertrag.monatlicherAbschlag,
+};
+const belegungColumns = {
+  id: belegung.id,
+  zaehlerId: belegung.zaehlerId,
+  vorname: belegung.vorname,
+  nachname: belegung.nachname,
+  rechnungsadresse: belegung.rechnungsadresse,
+  anonymisiertAt: belegung.anonymisiertAt,
 };
 const abrechnungColumns = { stromvertragId: abrechnung.stromvertragId, zeitraumVon: abrechnung.zeitraumVon, zeitraumBis: abrechnung.zeitraumBis };
 
@@ -71,6 +76,7 @@ export type KundeFacts = Pick<typeof kunde.$inferSelect, keyof typeof kundeColum
 export type WohnungFacts = Pick<typeof wohnung.$inferSelect, keyof typeof wohnungColumns>;
 export type ZaehlerFacts = Pick<typeof zaehler.$inferSelect, keyof typeof zaehlerColumns>;
 export type VertragFacts = Pick<typeof stromvertrag.$inferSelect, keyof typeof vertragColumns>;
+export type BelegungFacts = Pick<typeof belegung.$inferSelect, keyof typeof belegungColumns>;
 export type AbrechnungFacts = Pick<typeof abrechnung.$inferSelect, keyof typeof abrechnungColumns>;
 
 /** Everything one Projekt's check reads. `heute` is an ISO date (YYYY-MM-DD), passed in so the check stays pure. */
@@ -80,6 +86,7 @@ export interface BereitschaftInput {
   wohnungen: WohnungFacts[];
   zaehler: ZaehlerFacts[];
   vertraege: VertragFacts[];
+  belegungen: BelegungFacts[];
   abrechnungen: AbrechnungFacts[];
   heute: string;
 }
@@ -98,7 +105,7 @@ export function monthsBefore(isoDate: string, months: number): string {
   return target.toISOString().slice(0, 10);
 }
 
-const isActive = (v: VertragFacts, heute: string) => v.anonymisiertAt === null && (v.enddatum === null || v.enddatum >= heute);
+const isActive = (v: VertragFacts, heute: string) => v.bis === null || v.bis >= heute;
 const filled = (value: string | null | undefined) => value != null && value.trim() !== "";
 const missingList = (labels: string[]) => `Fehlt: ${labels.join(", ")}.`;
 
@@ -116,20 +123,29 @@ function vertragsstatusRule({ projekt: p }: BereitschaftInput): Outcome {
   return { ok: true, detail: `Status „${label}“.` };
 }
 
-const PRICE_FIELDS = [
-  { label: "Grundgebühr", projekt: "grundgebuehrDefault", vertrag: "grundgebuehr" },
-  { label: "PV-Arbeitspreis", projekt: "pvArbeitspreisDefault", vertrag: "pvArbeitspreis" },
-  { label: "Reststrompreis", projekt: "reststrompreisDefault", vertrag: "reststrompreis" },
-  { label: "Abschlag", projekt: "abschlagDefault", vertrag: "monatlicherAbschlag" },
+const STANDARD_PRICES = [
+  { label: "Grundgebühr", field: "grundgebuehrDefault" },
+  { label: "PV-Arbeitspreis", field: "pvArbeitspreisDefault" },
+  { label: "Reststrompreis", field: "reststrompreisDefault" },
 ] as const;
 
-/** A price counts as set when the Projekt has a default or every running contract carries its own value. */
-function preiseRule({ projekt: p, vertraege, heute }: BereitschaftInput): Outcome {
-  const active = vertraege.filter((v) => isActive(v, heute));
-  const missing = PRICE_FIELDS.filter(
-    (f) => p[f.projekt] === null && !(active.length > 0 && active.every((v) => v[f.vertrag] !== null)),
-  ).map((f) => f.label);
-  return missing.length ? { ok: false, detail: missingList(missing) } : { ok: true, detail: "Grundgebühr, Arbeitspreise und Abschlag gesetzt." };
+/**
+ * The standard conditions are set on the Projekt, and every Mieterstrom meter has a running contract with an Abschlag
+ * (decided 2026-12-03: the Abschlag belongs to the contract, never to the Projekt).
+ */
+function preiseRule({ projekt: p, zaehler, vertraege, heute }: BereitschaftInput): Outcome {
+  const missing = STANDARD_PRICES.filter((f) => p[f.field] === null).map((f) => f.label);
+  const mieterstrom = zaehler.filter((z) => z.mieterstrom);
+  const mitAbschlag = new Set(vertraege.filter((v) => isActive(v, heute) && v.monatlicherAbschlag !== null).map((v) => v.zaehlerId));
+  const ohneAbschlag = mieterstrom.filter((z) => !mitAbschlag.has(z.id)).length;
+  const parts = [
+    ...(missing.length ? [missingList(missing)] : []),
+    ...(mieterstrom.length === 0 ? ["Keine Mieterstrom-Zähler angelegt."] : []),
+    ...(ohneAbschlag ? [`${ohneAbschlag} von ${mieterstrom.length} Mieterstrom-Zählern ohne laufenden Stromvertrag mit Abschlag.`] : []),
+  ];
+  return parts.length
+    ? { ok: false, detail: parts.join(" ") }
+    : { ok: true, detail: "Standardkonditionen gesetzt, jeder Mieterstrom-Zähler hat einen Abschlag." };
 }
 
 function reststromRule({ projekt: p }: BereitschaftInput): Outcome {
@@ -176,11 +192,19 @@ function wohnungZaehlerRule({ wohnungen, zaehler }: BereitschaftInput): Outcome 
   return perWohnung(wohnungen.length, missing, "Zähler mit Zählernummer", "Jede Wohneinheit hat einen Zähler mit Zählernummer.");
 }
 
-function wohnungVertragRule({ wohnungen, vertraege, heute }: BereitschaftInput): Outcome {
+/** The tenant of a running contract on the Wohnung's meter, not anonymised, with name and Rechnungsadresse. */
+function wohnungVertragRule({ wohnungen, zaehler, vertraege, belegungen, heute }: BereitschaftInput): Outcome {
+  const wohnungOfZaehler = new Map(zaehler.map((z) => [z.id, z.wohnungId]));
+  const tenants = new Map(belegungen.map((b) => [b.id, b]));
   const covered = new Set(
     vertraege
-      .filter((v) => isActive(v, heute) && (filled(v.vorname) || filled(v.nachname)) && filled(v.rechnungsadresse))
-      .map((v) => v.wohnungId),
+      .filter((v) => isActive(v, heute))
+      .flatMap((v) => {
+        const tenant = v.belegungId ? tenants.get(v.belegungId) : undefined;
+        const wohnungId = wohnungOfZaehler.get(v.zaehlerId);
+        const complete = tenant && tenant.anonymisiertAt === null && (filled(tenant.vorname) || filled(tenant.nachname)) && filled(tenant.rechnungsadresse);
+        return complete && wohnungId ? [wohnungId] : [];
+      }),
   );
   const missing = wohnungen.filter((w) => !covered.has(w.id)).length;
   return perWohnung(wohnungen.length, missing, "laufenden Stromvertrag mit Name und Rechnungsadresse", "Jede Wohneinheit hat einen laufenden Stromvertrag.");
@@ -223,7 +247,7 @@ function countGaps(abrechnungen: AbrechnungFacts[]): number {
 function abrechnungsluecken({ vertraege, abrechnungen, heute }: BereitschaftInput): Outcome {
   const billed = new Set(abrechnungen.map((a) => a.stromvertragId));
   const cutoff = monthsBefore(heute, 13);
-  const unbilled = vertraege.filter((v) => isActive(v, heute) && v.startdatum !== null && v.startdatum < cutoff && !billed.has(v.id)).length;
+  const unbilled = vertraege.filter((v) => isActive(v, heute) && v.von !== null && v.von < cutoff && !billed.has(v.id)).length;
   const gaps = countGaps(abrechnungen);
   const parts = [
     ...(unbilled ? [`${unbilled} ${unbilled === 1 ? "Stromvertrag" : "Stromverträge"} seit über 13 Monaten ohne Abrechnung`] : []),
@@ -279,6 +303,7 @@ export interface BereitschaftRows {
   wohnungen: WohnungFacts[];
   zaehler: ZaehlerFacts[];
   vertraege: VertragFacts[];
+  belegungen: BelegungFacts[];
   abrechnungen: AbrechnungFacts[];
 }
 
@@ -296,11 +321,12 @@ function groupBy<T>(rows: T[], keyOf: (row: T) => string): Map<string, T[]> {
 /** Splits rows of many Projekte by Projekt and checks each one. */
 export function checkEach(rows: BereitschaftRows, heute: string): Map<string, Abrechnungsbereitschaft> {
   const kunden = new Map(rows.kunden.map((k) => [k.id, k]));
-  const projektOfWohnung = new Map(rows.wohnungen.map((w) => [w.id, w.projektId]));
+  const projektOfZaehler = new Map(rows.zaehler.map((z) => [z.id, z.projektId]));
   const wohnungen = groupBy(rows.wohnungen, (w) => w.projektId);
   const zaehlerRows = groupBy(rows.zaehler, (z) => z.projektId);
-  const vertraege = groupBy(rows.vertraege, (v) => projektOfWohnung.get(v.wohnungId) ?? "");
-  const projektOfVertrag = new Map(rows.vertraege.map((v) => [v.id, projektOfWohnung.get(v.wohnungId) ?? ""]));
+  const vertraege = groupBy(rows.vertraege, (v) => projektOfZaehler.get(v.zaehlerId) ?? "");
+  const belegungen = groupBy(rows.belegungen, (b) => projektOfZaehler.get(b.zaehlerId) ?? "");
+  const projektOfVertrag = new Map(rows.vertraege.map((v) => [v.id, projektOfZaehler.get(v.zaehlerId) ?? ""]));
   const abrechnungen = groupBy(rows.abrechnungen, (a) => projektOfVertrag.get(a.stromvertragId) ?? "");
   return new Map(
     rows.projekte.map((p) => [
@@ -311,6 +337,7 @@ export function checkEach(rows: BereitschaftRows, heute: string): Map<string, Ab
         wohnungen: wohnungen.get(p.id) ?? [],
         zaehler: zaehlerRows.get(p.id) ?? [],
         vertraege: vertraege.get(p.id) ?? [],
+        belegungen: belegungen.get(p.id) ?? [],
         abrechnungen: abrechnungen.get(p.id) ?? [],
         heute,
       }),
@@ -318,24 +345,25 @@ export function checkEach(rows: BereitschaftRows, heute: string): Map<string, Ab
   );
 }
 
-/** Six queries for any number of Projekte, never one round per Projekt. */
+/** Seven queries for any number of Projekte, never one round per Projekt. */
 export async function loadBereitschaftRows(db: Db, projektIds: string[]): Promise<BereitschaftRows> {
-  if (projektIds.length === 0) return { projekte: [], kunden: [], wohnungen: [], zaehler: [], vertraege: [], abrechnungen: [] };
-  const inProjekte = inArray(wohnung.projektId, projektIds);
-  const [projekte, kunden, wohnungen, zaehlerRows, vertraege, abrechnungen] = await Promise.all([
+  if (projektIds.length === 0) return { projekte: [], kunden: [], wohnungen: [], zaehler: [], vertraege: [], belegungen: [], abrechnungen: [] };
+  const zaehlerInProjekte = inArray(zaehler.projektId, projektIds);
+  const [projekte, kunden, wohnungen, zaehlerRows, vertraege, belegungen, abrechnungen] = await Promise.all([
     db.select(projektColumns).from(projekt).where(inArray(projekt.id, projektIds)),
     db.selectDistinct(kundeColumns).from(kunde).innerJoin(projekt, eq(projekt.kundeId, kunde.id)).where(inArray(projekt.id, projektIds)),
-    db.select(wohnungColumns).from(wohnung).where(inProjekte),
-    db.select(zaehlerColumns).from(zaehler).where(inArray(zaehler.projektId, projektIds)),
-    db.select(vertragColumns).from(stromvertrag).innerJoin(wohnung, eq(wohnung.id, stromvertrag.wohnungId)).where(inProjekte),
+    db.select(wohnungColumns).from(wohnung).where(inArray(wohnung.projektId, projektIds)),
+    db.select(zaehlerColumns).from(zaehler).where(zaehlerInProjekte),
+    db.select(vertragColumns).from(stromvertrag).innerJoin(zaehler, eq(zaehler.id, stromvertrag.zaehlerId)).where(zaehlerInProjekte),
+    db.select(belegungColumns).from(belegung).innerJoin(zaehler, eq(zaehler.id, belegung.zaehlerId)).where(zaehlerInProjekte),
     db
       .select(abrechnungColumns)
       .from(abrechnung)
       .innerJoin(stromvertrag, eq(stromvertrag.id, abrechnung.stromvertragId))
-      .innerJoin(wohnung, eq(wohnung.id, stromvertrag.wohnungId))
-      .where(inProjekte),
+      .innerJoin(zaehler, eq(zaehler.id, stromvertrag.zaehlerId))
+      .where(zaehlerInProjekte),
   ]);
-  return { projekte, kunden, wohnungen, zaehler: zaehlerRows, vertraege, abrechnungen };
+  return { projekte, kunden, wohnungen, zaehler: zaehlerRows, vertraege, belegungen, abrechnungen };
 }
 
 export const today = () => new Date().toISOString().slice(0, 10);

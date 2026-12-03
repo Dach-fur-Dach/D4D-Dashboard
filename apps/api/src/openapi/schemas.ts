@@ -48,6 +48,7 @@ export const schemas = {
   wohnung: row("Wohnung", "wohnung"),
   zaehler: row("Zaehler", "zaehler"),
   stromvertrag: row("Stromvertrag", "stromvertrag"),
+  belegung: row("Belegung", "belegung"),
   abrechnung: row("Abrechnung", "abrechnung"),
   uebersicht: z
     .object({
@@ -56,6 +57,7 @@ export const schemas = {
       wohnungen: z.array(z.object({ id }).passthrough()),
       zaehler: z.array(z.object({ id }).passthrough()),
       stromvertraege: z.array(z.object({ id }).passthrough()),
+      belegungen: z.array(z.object({ id }).passthrough()),
     })
     .openapi("Uebersicht"),
   abrechnungsbereitschaft: bereitschaftSummary

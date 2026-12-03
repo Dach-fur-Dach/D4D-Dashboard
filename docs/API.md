@@ -62,11 +62,11 @@ Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies ta
 | PATCH | `/api/projekte/:projektId` | kunde, admin | Kunde: address, prices, Reststrom, note, answered with the kunde view. Admin: also status, model, metering |
 | GET, POST | `/api/projekte/:projektId/wohnungen` | kunde, admin | List, add |
 | PATCH, DELETE | `/api/projekte/:projektId/wohnungen/:wohnungId` | kunde, admin | Rename, delete (409 while contracts exist) |
-| GET, POST | `/api/projekte/:projektId/zaehler` | kunde, admin | List, add. A kunde may not send `zaehlernummerD4d` or `melo` (400, bug #15) |
+| GET, POST | `/api/projekte/:projektId/zaehler` | kunde, admin | List, add. `bezeichnung` is required, `mieterstrom` defaults to true. A kunde may not send `zaehlernummerD4d` or `melo` (400, bug #15) |
 | PATCH, DELETE | `/api/projekte/:projektId/zaehler/:zaehlerId` | kunde, admin | Change, delete. Same field rule as POST |
-| GET, POST | `/api/projekte/:projektId/stromvertraege` | kunde, admin | List, add (missing prices are copied from the Projekt) |
-| PATCH | `/api/projekte/:projektId/stromvertraege/:vertragId` | kunde, admin | Change, end (`enddatum`) |
-| POST | `/api/projekte/:projektId/stromvertraege/:vertragId/anonymisieren` | admin | Anonymise an ended contract |
+| GET, POST | `/api/projekte/:projektId/stromvertraege` | kunde, admin | List, add. A contract belongs to a Zähler (`zaehlerId`, required) and optionally a Belegung of that Zähler (`belegungId`, null for an owner contract). Missing prices are copied from the standard conditions of the Projekt. The list carries `zaehlerBezeichnung`, `wohnungId` and the tenant as `mieter` (null without a Belegung) |
+| PATCH | `/api/projekte/:projektId/stromvertraege/:vertragId` | kunde, admin | Change `status`, prices, `verbrauchGeschaetztKwh`, `monatlicherAbschlag`, `abschlagManuell`, `preiseAbweichend`, end (`bis`). The tenant's name and address live on the Belegung |
+| POST | `/api/projekte/:projektId/stromvertraege/:vertragId/anonymisieren` | admin | Anonymise the tenant (Belegung) of an ended contract |
 | GET | `/api/projekte/:projektId/abrechnungen` | kunde, admin | Annual invoices (empty until the billing run exists) |
 
 **Kunde view of a Projekt** (`toKundeProjekt` in `apps/api/src/services/projekt.ts`): an allowlist of the `projekt` columns a landlord edits or needs (address, prices, Reststrom, Netzbetreiber, note, timestamps) plus `schritt` (journey step 1 to 6, null while unset), `schrittLabel` and `portalFreigeschaltet` (true from Kundenportal on). The mapping is in `docs/DECISIONS.md` 2026-11-20. Not included: `vertragsstatus`, `strompreismodell`, `serviceModell`, `unterschriftAuftrag`, `messstellenbetreiber`, `gatewayTyp`, `gatewaySeriennummer`. A new column stays hidden from kunden until it is added there.
@@ -81,7 +81,7 @@ Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies ta
 | POST | `/api/admin/kunden/:kundeId/projekte` | New building for a Kunde |
 | GET | `/api/admin/projekte` | All buildings with Kunde, account status, the Abrechnungsbereitschaft badge (`bereitschaft`) and `zuletztGeaendert` (newest audit entry in the Projekt log scope: date, actor email, actor role; null when none). Paginated with `limit` / `cursor` |
 | DELETE | `/api/admin/projekte/:projektId` | Delete a building with its Wohnungen and Zähler. 409 `in_use` while any Stromvertrag exists. The Kunde stays |
-| GET | `/api/admin/uebersicht` | Every Projekt with its Kunde, Wohnungen, Zähler and Stromverträge in one response (six queries), for the admin overview. Each Projekt carries the `bereitschaft` badge and `zuletztGeaendert` as above |
+| GET | `/api/admin/uebersicht` | Every Projekt with its Kunde, Wohnungen, Zähler, Stromverträge and Belegungen in one response (seven queries), for the admin overview. Each Projekt carries the `bereitschaft` badge and `zuletztGeaendert` as above |
 | GET | `/api/admin/projekte/:projektId/abrechnungsbereitschaft` | Billing readiness checklist computed from existing rows: each check with `key`, `label`, `status` (`ok`, `offen` for a failed blocker, `warnung`), `detail` and the admin `section` to fix it in, plus `status` (`bereit` or `offen`), `offeneBlocker` and `warnungen` |
 | GET | `/api/admin/projekte/:projektId/audit` | Changes to the Projekt, to its landlord's Kunde record and the landlord's sign-ins, newest first: the last 200, or paginated with `limit` / `cursor` |
 | GET | `/api/admin/audit` | Every audit entry across the portal, newest first: the last 200, or paginated. Optional `actorRole` (`kunde` or `admin`) |
@@ -120,8 +120,9 @@ Every error body is `{ "error": "<code>" }`, plus `issues` (an array of `{ path,
 | 404 | `not_found` | Missing, or belongs to someone else (indistinguishable on purpose) | None |
 | 409 | `conflict` | Duplicate of a unique value (no detail, so existence cannot be probed) | None |
 | 409 | `in_use` | Still referenced by another row, or the referenced row does not exist | None |
-| 409 | `anonymisiert` | The Stromvertrag is anonymised and can no longer change | None |
-| 409 | `vertrag_laeuft_noch` | Anonymising needs an ended Stromvertrag | None |
+| 409 | `anonymisiert` | The tenant (Belegung) of the Stromvertrag is already anonymised | None |
+| 409 | `vertrag_laeuft_noch` | Anonymising needs an ended Stromvertrag and an ended Belegung | None |
+| 409 | `kein_mieter` | Anonymising refused: the Stromvertrag is with the owner and has no Belegung | None |
 | 409 | `bereits_registriert` | The Kunde or the login is already linked | None |
 | 409 | `konto_existiert` | Invitation refused: the Kunde is linked or Supabase already has a login for the email. The landlord uses "Passwort vergessen" | None |
 | 409 | `keine_email` | Invitation refused: the Kunde has no email | None |
