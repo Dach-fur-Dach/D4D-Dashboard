@@ -89,12 +89,12 @@ function ShellFrame({ session, children }: { session: Session; children: React.R
   }
 
   return (
-    <div data-portal className="mx-auto flex min-h-dvh w-full max-w-[1600px] gap-5 p-3 sm:p-4 lg:h-dvh lg:p-5">
+    <div data-portal className="mx-auto flex min-h-dvh w-full max-w-[2400px] gap-4 p-3 sm:p-4 lg:h-dvh lg:gap-5 lg:p-5 2xl:gap-6 2xl:p-6">
       {/* Sidebar (desktop) */}
       <aside className="glass-sidebar hidden w-72 shrink-0 flex-col rounded-xl p-4 lg:flex">
         <div className="px-3 pb-4 pt-3">
           <Logo />
-          <div className="mt-5 h-px bg-gradient-to-r from-brand-secondary via-brand to-transparent opacity-70" aria-hidden />
+          <div className="mt-5 h-px bg-line" aria-hidden />
         </div>
         {session.role === "kunde" && <ProjektSwitcher className="pb-4" />}
         <p className="px-3 pb-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-soft">
@@ -152,7 +152,7 @@ function ShellFrame({ session, children }: { session: Session; children: React.R
             </div>
           )}
           <div className="glass-sidebar-item flex items-center gap-3 rounded-lg p-2.5">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-secondary to-brand text-[13px] font-semibold text-ink" aria-hidden>
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-secondary text-[13px] font-semibold text-ink" aria-hidden>
               {initials(session.name)}
             </span>
             <div className="min-w-0 flex-1">
@@ -194,14 +194,14 @@ function ShellFrame({ session, children }: { session: Session; children: React.R
 
         {session.role === "kunde" && <ProjektSwitcher className="glass-strong rounded-lg p-3 lg:hidden" />}
 
-        <main className="glass-panel min-w-0 flex-1 rounded-xl lg:overflow-y-auto p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="glass-panel min-w-0 flex-1 rounded-xl p-4 sm:p-6 lg:overflow-y-auto lg:p-8 xl:p-10 2xl:px-14 2xl:py-12">{children}</main>
       </div>
       {session.role === "kunde" && pathname !== "/fragen-antworten" && (
         <Link
           href="/fragen-antworten"
           aria-label="Fragen & Antworten"
           title="Fragen & Antworten"
-          className="fixed bottom-6 right-6 z-30 flex size-14 items-center justify-center rounded-full bg-brand text-on-brand shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_24px_rgba(61,184,235,0.45)] transition-[filter] hover:brightness-95 focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ink"
+          className="fixed bottom-6 right-6 z-30 flex size-14 items-center justify-center rounded-full bg-brand text-on-brand shadow-card transition-[filter] hover:brightness-95 focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           <CircleHelp className="size-6" aria-hidden />
         </Link>
