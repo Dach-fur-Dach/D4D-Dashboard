@@ -1,4 +1,19 @@
-import type { AuditEntry, ChatMessage, Invitation, NeuerKunde, OutboxMail, Projekt, Role, TeamMember, Termin } from "@d4d/shared";
+import type {
+  AuditEntry,
+  Belegung,
+  ChatMessage,
+  Installation,
+  Invitation,
+  NeuerKunde,
+  OutboxMail,
+  Projekt,
+  Role,
+  Stromvertrag,
+  TeamMember,
+  Termin,
+  ZaehlerDaten,
+} from "@d4d/shared";
+import { BEISPIEL_MIETER, seedOnboarding } from "./seed-onboarding";
 
 /**
  * DEMO DATA ONLY. Fictional people on reserved .test / example domains.
@@ -24,13 +39,21 @@ export interface PasswordReset {
 /** A landlord registered by an admin before any Projekt of theirs exists. The id doubles as the Projekt's ownerUserId. */
 export type MockKunde = NeuerKunde & { id: string };
 
-/** The API keeps a projektname next to the address; the UI's Projekt has none, so the mock stores it only for the list label. */
-export type MockProjekt = Projekt & { projektname?: string };
+/**
+ * The API keeps a projektname next to the address; the UI's Projekt has none, so the mock stores it only for the list
+ * label. The standard prices stay in `preise` (ct/kWh) like the API's `...Default` columns; the PV share and the
+ * installation state of onboarding step 4 sit next to them.
+ */
+export type MockProjekt = Projekt & { projektname?: string; pvAnteilPrognose?: number | null; installation?: Installation };
 
 export interface MockDb {
   users: MockUser[];
   kunden: MockKunde[];
   projekte: MockProjekt[];
+  /** Onboarding model (decided 2026-12-03): Zähler, their tenants with history, and one contract per Zähler at a time. */
+  zaehler: ZaehlerDaten[];
+  belegungen: Belegung[];
+  stromvertraege: Stromvertrag[];
   audit: AuditEntry[];
   outbox: OutboxMail[];
   invitations: Invitation[];
@@ -70,7 +93,9 @@ export function createSeed(): MockDb {
     { id: "u-admin", email: "admin@d4d.test", name: "D4D Admin", role: "admin", password: DEMO_PASSWORD, mfaEnabled: false },
   ];
 
-  const projekte: Projekt[] = [
+  const onboarding = seedOnboarding();
+
+  const projekte: MockProjekt[] = [
     {
       id: "p-1",
       ownerUserId: "u-anna",
@@ -80,35 +105,18 @@ export function createSeed(): MockDb {
         kontakt: { vorname: "Anna", nachname: "Muster", email: "anna.muster@example.test", telefon: "+49 89 000000" },
         rechnungsadresse: { strasse: "Musterstraße", hausnummer: "12", plz: "80331", ort: "München" },
       },
-      mieter: [
-        {
-          id: "m-1",
-          vorname: "Clara",
-          name: "Hoffmann",
-          wohnung: "EG links",
-          rechnungsadresse: "",
-          zaehler: { zaehlertyp: "Unterzähler", nummerAlt: "1EMH0012345", nummerNeu: "", einbaudatum: "" },
-        },
-        {
-          id: "m-2",
-          vorname: "David",
-          name: "Krämer",
-          wohnung: "1. OG rechts",
-          rechnungsadresse: "",
-          zaehler: { zaehlertyp: "Unterzähler", nummerAlt: "1EMH0012346", nummerNeu: "", einbaudatum: "" },
-        },
-        {
-          id: "m-3",
-          vorname: "Elif",
-          name: "Yildiz",
-          wohnung: "2. OG links",
-          rechnungsadresse: "",
-          zaehler: { zaehlertyp: "", nummerAlt: "", nummerNeu: "", einbaudatum: "" },
-        },
-      ],
+      // The older section view of the example building: the same eight current tenants as the onboarding data.
+      mieter: BEISPIEL_MIETER.map((m, i) => ({
+        id: `m-${i + 1}`,
+        vorname: m.vorname,
+        name: m.nachname,
+        wohnung: m.wohnung,
+        rechnungsadresse: "",
+        zaehler: { zaehlertyp: "Unterzähler", nummerAlt: m.nummerAlt, nummerNeu: "", einbaudatum: "" },
+      })),
       weitereZaehler: [
         { id: "z-1", art: "Allgemeinstrom", nummer: "1EMH0099001", einbaudatum: "" },
-        { id: "z-2", art: "PV-Erzeugung", nummer: "", einbaudatum: "" },
+        { id: "z-2", art: "Wärmepumpe", nummer: "1EMH0099002", einbaudatum: "" },
       ],
       preise: {
         arbeitspreisPv: 27,
@@ -119,8 +127,9 @@ export function createSeed(): MockDb {
       steuer: { umsatzsteuerpflichtig: false, ustId: "", reststromtarif: null },
       bemerkung: {
         kundeNotiz: "",
-        interneNotiz: "Demo: Mieter 3 hat noch keinen Zähler zugeordnet. Rückruf nach Kickoff offen.",
+        interneNotiz: "Demo: Mieterwechsel in Whg 3, für Whg 8 ist noch kein Vertrag angelegt.",
       },
+      ...onboarding.projekte["p-1"],
       updatedAt: NOW(),
     },
     {
@@ -170,6 +179,7 @@ export function createSeed(): MockDb {
         reststromtarif: { name: "reststromtarif-beispiel.pdf", size: 120000, uploadedAt: new Date().toISOString() },
       },
       bemerkung: { kundeNotiz: "", interneNotiz: "" },
+      ...onboarding.projekte["p-2"],
       updatedAt: NOW(),
     },
     {
@@ -235,5 +245,6 @@ export function createSeed(): MockDb {
     },
   ];
 
-  return { users, kunden: [], projekte, audit: [], outbox: [], invitations, resets: [], termine: [], chat: {} };
+  const { zaehler, belegungen, stromvertraege } = onboarding;
+  return { users, kunden: [], projekte, zaehler, belegungen, stromvertraege, audit: [], outbox: [], invitations, resets: [], termine: [], chat: {} };
 }

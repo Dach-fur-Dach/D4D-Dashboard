@@ -1,3 +1,4 @@
+import { berechneAbschlag } from "@d4d/shared";
 import { and, asc, eq, getTableColumns, isNotNull, isNull } from "drizzle-orm";
 import type { Principal } from "../auth/principal";
 import type { Db, DbOrTx } from "../db/client";
@@ -20,6 +21,7 @@ const listColumns = {
   mieter: { vorname: belegung.vorname, nachname: belegung.nachname, rechnungsadresse: belegung.rechnungsadresse, anonymisiertAt: belegung.anonymisiertAt },
 };
 
+/** Every contract of the Projekt, ended ones included, so the history per Zähler stays visible. */
 export function listStromvertraege(db: Db, projektId: string) {
   return db
     .select(listColumns)
@@ -30,10 +32,16 @@ export function listStromvertraege(db: Db, projektId: string) {
     .orderBy(asc(zaehler.bezeichnung), asc(stromvertrag.von));
 }
 
+type VertragRow = typeof stromvertrag.$inferSelect;
+type Preise = Pick<VertragRow, "pvArbeitspreis" | "reststrompreis" | "grundgebuehr">;
+const PREIS_FELDER = ["pvArbeitspreis", "reststrompreis", "grundgebuehr"] as const;
+/** The contract fields berechneAbschlag reads; the PV share comes from the Projekt. */
+const ABSCHLAG_FELDER = [...PREIS_FELDER, "verbrauchGeschaetztKwh"] as const;
+
 /** Locks the contract row, so two concurrent changes to one contract are applied one after the other. */
-async function findInProjekt(tx: DbOrTx, projektId: string, vertragId: string) {
+async function findInProjekt(tx: DbOrTx, projektId: string, vertragId: string): Promise<VertragRow> {
   const [row] = await tx
-    .select({ id: stromvertrag.id, bis: stromvertrag.bis, belegungId: stromvertrag.belegungId })
+    .select(getTableColumns(stromvertrag))
     .from(stromvertrag)
     .innerJoin(zaehler, eq(zaehler.id, stromvertrag.zaehlerId))
     .where(and(eq(stromvertrag.id, vertragId), eq(zaehler.projektId, projektId)))
@@ -42,39 +50,117 @@ async function findInProjekt(tx: DbOrTx, projektId: string, vertragId: string) {
   return row;
 }
 
-/** The standard conditions a new contract copies (decided 2026-12-03). Also proves the Zähler is in the Projekt. */
-async function standardKonditionen(tx: DbOrTx, projektId: string, zaehlerId: string) {
+/**
+ * The standard conditions a new contract copies (decided 2026-12-03) and the PV share of the Abschlag formula.
+ * Also proves the Zähler is in the Projekt.
+ */
+async function konditionenFor(tx: DbOrTx, projektId: string, zaehlerId: string) {
   const [row] = await tx
     .select({
       serviceModell: projekt.serviceModell,
       grundgebuehr: projekt.grundgebuehrDefault,
       pvArbeitspreis: projekt.pvArbeitspreisDefault,
       reststrompreis: projekt.reststrompreisDefault,
+      pvAnteil: projekt.pvAnteilPrognose,
     })
     .from(zaehler)
     .innerJoin(projekt, eq(projekt.id, zaehler.projektId))
     .where(and(eq(zaehler.id, zaehlerId), eq(zaehler.projektId, projektId)));
   if (!row) throw notFound();
+  const { pvAnteil, serviceModell, ...preise } = row;
+  const standard: Preise = preise;
+  return { pvAnteil, serviceModell, standard };
+}
+
+/** The formula's proposal, or null while the consumption, a price or the Projekt's PV share is missing. */
+export function abschlagAus(v: Preise & Pick<VertragRow, "verbrauchGeschaetztKwh">, pvAnteil: number | null): number | null {
+  const { verbrauchGeschaetztKwh, pvArbeitspreis, reststrompreis, grundgebuehr } = v;
+  if (verbrauchGeschaetztKwh === null || pvArbeitspreis === null || reststrompreis === null || grundgebuehr === null || pvAnteil === null) {
+    return null;
+  }
+  return berechneAbschlag({ verbrauchKwh: verbrauchGeschaetztKwh, pvArbeitspreis, reststrompreis, grundgebuehr, pvAnteil });
+}
+
+/** Without preiseAbweichend a contract keeps the prices it copied: a price that differs is refused, not dropped silently. */
+function assertPreiseGesperrt(given: Partial<Preise>, gesperrt: Preise) {
+  if (PREIS_FELDER.some((k) => given[k] !== undefined && given[k] !== gesperrt[k])) throw conflict("preise_gesperrt");
+}
+
+/**
+ * Inserts a contract with the standard conditions copied and the Abschlag calculated. An Abschlag sent without
+ * abschlagManuell counts as typed by hand. The composite key stromvertrag_belegung_same_zaehler_fk rejects a Belegung of
+ * another Zähler, the partial unique index a second running contract.
+ */
+export async function insertStromvertrag(tx: DbOrTx, actor: Principal, projektId: string, input: StromvertragCreateInput) {
+  const { pvAnteil, serviceModell, standard } = await konditionenFor(tx, projektId, input.zaehlerId);
+  const given = stripUndefined(input);
+  if (!given.preiseAbweichend) assertPreiseGesperrt(given, standard);
+  const abschlagManuell = given.abschlagManuell ?? (given.monatlicherAbschlag !== undefined && given.monatlicherAbschlag !== null);
+  const values = {
+    serviceModell,
+    ...standard,
+    verbrauchGeschaetztKwh: null,
+    monatlicherAbschlag: null,
+    ...given,
+    zaehlerId: input.zaehlerId,
+    abschlagManuell,
+  };
+  if (!abschlagManuell) values.monatlicherAbschlag = abschlagAus(values, pvAnteil);
+  const [row] = await tx.insert(stromvertrag).values(values).returning();
+  await writeAudit(tx, actor, { entitaet: "stromvertrag", entitaetId: row.id, projektId, aktion: "anlegen", changes: changedFields(given) });
   return row;
 }
 
-/** The composite key stromvertrag_belegung_same_zaehler_fk rejects a Belegung of another Zähler. */
 export function createStromvertrag(db: Db, actor: Principal, projektId: string, input: StromvertragCreateInput) {
+  return db.transaction((tx) => insertStromvertrag(tx, actor, projektId, input));
+}
+
+/** The fields of a PATCH that differ from the row, so a form that sends everything changes only what was edited. */
+function realChanges(current: VertragRow, input: StromvertragUpdateInput): Partial<VertragRow> {
+  const changed = Object.entries(input).filter(([k, v]) => v !== undefined && v !== current[k as keyof VertragRow]);
+  return Object.fromEntries(changed);
+}
+
+/**
+ * Prices stay the copied values unless preiseAbweichend is set; switching it off copies the current standard conditions
+ * again. Without abschlagManuell the Abschlag follows the formula whenever one of its inputs changes, and a sent Abschlag
+ * makes it manual; a manual Abschlag is never recalculated. Changing the standard conditions alone never touches a contract.
+ */
+export function updateStromvertrag(db: Db, actor: Principal, projektId: string, vertragId: string, input: StromvertragUpdateInput) {
   return db.transaction(async (tx) => {
-    const defaults = await standardKonditionen(tx, projektId, input.zaehlerId);
-    const [row] = await tx.insert(stromvertrag).values({ ...defaults, ...stripUndefined(input), zaehlerId: input.zaehlerId }).returning();
-    await writeAudit(tx, actor, { entitaet: "stromvertrag", entitaetId: row.id, projektId, aktion: "anlegen", changes: changedFields(input) });
+    const current = await findInProjekt(tx, projektId, vertragId);
+    const { pvAnteil, standard } = await konditionenFor(tx, projektId, current.zaehlerId);
+    const changes = realChanges(current, input);
+
+    const preiseAbweichend = changes.preiseAbweichend ?? current.preiseAbweichend;
+    const zurueckZumStandard = current.preiseAbweichend && !preiseAbweichend;
+    if (!preiseAbweichend) assertPreiseGesperrt(changes, zurueckZumStandard ? standard : current);
+    if (zurueckZumStandard) Object.assign(changes, standard);
+
+    const abschlagManuell = changes.abschlagManuell ?? (changes.monatlicherAbschlag !== undefined ? true : current.abschlagManuell);
+    if (abschlagManuell !== current.abschlagManuell) changes.abschlagManuell = abschlagManuell;
+    if (!abschlagManuell) {
+      delete changes.monatlicherAbschlag;
+      const formelBetroffen = current.abschlagManuell || ABSCHLAG_FELDER.some((k) => k in changes);
+      if (formelBetroffen) changes.monatlicherAbschlag = abschlagAus({ ...current, ...changes }, pvAnteil);
+    }
+
+    if (Object.keys(changes).length === 0) return current;
+    const [row] = await tx.update(stromvertrag).set(changes).where(eq(stromvertrag.id, vertragId)).returning();
+    await writeAudit(tx, actor, { entitaet: "stromvertrag", entitaetId: vertragId, projektId, aktion: "aendern", changes: changedFields(changes) });
     return row;
   });
 }
 
-export function updateStromvertrag(db: Db, actor: Principal, projektId: string, vertragId: string, input: StromvertragUpdateInput) {
-  return db.transaction(async (tx) => {
-    await findInProjekt(tx, projektId, vertragId);
-    const [row] = await tx.update(stromvertrag).set(input).where(eq(stromvertrag.id, vertragId)).returning();
-    await writeAudit(tx, actor, { entitaet: "stromvertrag", entitaetId: vertragId, projektId, aktion: "aendern", changes: changedFields(input) });
-    return row;
-  });
+/** Ends the Zähler's running contract on `bis`, whoever the counterparty is. Null when none runs. */
+export async function endRunningStromvertrag(tx: DbOrTx, actor: Principal, projektId: string, zaehlerId: string, bis: string) {
+  const [row] = await tx
+    .update(stromvertrag)
+    .set({ bis })
+    .where(and(eq(stromvertrag.zaehlerId, zaehlerId), isNull(stromvertrag.bis)))
+    .returning();
+  if (row) await writeAudit(tx, actor, { entitaet: "stromvertrag", entitaetId: row.id, projektId, aktion: "aendern", changes: ["bis"] });
+  return row ?? null;
 }
 
 /**

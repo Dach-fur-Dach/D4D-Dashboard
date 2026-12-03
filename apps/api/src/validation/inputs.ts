@@ -152,5 +152,37 @@ export const stromvertragUpdateInput = nonEmpty(stromvertragShape.partial());
 export type StromvertragCreateInput = z.infer<typeof stromvertragCreateInput>;
 export type StromvertragUpdateInput = z.infer<typeof stromvertragUpdateInput>;
 
+/* ---------- belegung ---------- */
+
+/** An empty email means "not known"; it is stored as NULL like the other optional fields. */
+const optionalEmail = z
+  .union([z.literal(""), email])
+  .transform((v) => (v === "" ? null : v))
+  .nullable()
+  .optional();
+
+const belegungShape = z.object({
+  vorname: requiredText(100),
+  nachname: requiredText(100),
+  email: optionalEmail,
+  rechnungsadresse: optionalText(300),
+  von: isoDate,
+});
+export const belegungCreateInput = belegungShape.strict();
+export const belegungUpdateInput = nonEmpty(belegungShape.partial());
+export const belegungBeendenInput = z.object({ bis: isoDate }).strict();
+/** The new tenant moves in after the old one moved out, so the two periods cannot overlap. */
+export const mieterwechselInput = z
+  .object({ bis: isoDate, neu: belegungCreateInput })
+  .strict()
+  .refine((v) => v.neu.von > v.bis, { path: ["neu", "von"], message: "Einzug muss nach dem Auszug liegen" });
+export type BelegungCreateInput = z.infer<typeof belegungCreateInput>;
+export type BelegungUpdateInput = z.infer<typeof belegungUpdateInput>;
+export type BelegungBeendenInput = z.infer<typeof belegungBeendenInput>;
+export type MieterwechselInput = z.infer<typeof mieterwechselInput>;
+
+/** "D4D benachrichtigen" carries nothing: the time is the server's. */
+export const installationMeldenInput = z.object({}).strict();
+
 /** Query of GET /admin/audit next to limit and cursor, which pageRequestOf() reads. */
 export const auditListQuery = z.object({ actorRole: z.enum(userRole.enumValues).optional() });

@@ -159,6 +159,17 @@ export function deleteProjekt(db: Db, actor: Principal, projektId: string) {
   });
 }
 
+/** "D4D benachrichtigen" in onboarding step 4: stamps the time; a later report moves it forward. */
+export function meldeInstallation(db: Db, actor: Principal, projektId: string) {
+  return db.transaction(async (tx) => {
+    const [row] = await tx.update(projekt).set({ installationGemeldetAt: new Date() }).where(eq(projekt.id, projektId)).returning();
+    if (!row) throw notFound();
+    await writeAudit(tx, actor, { entitaet: "projekt", entitaetId: projektId, projektId, aktion: "aendern", changes: ["installationGemeldetAt"] });
+    return row;
+  });
+}
+
+/** Changing the standard conditions here never touches existing contracts: those hold copies (decided 2026-12-03). */
 export function updateProjekt(db: Db, actor: Principal, projektId: string, input: ProjektUpdateInput) {
   return db.transaction(async (tx) => {
     const [row] = await tx.update(projekt).set(input).where(eq(projekt.id, projektId)).returning();

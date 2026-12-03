@@ -1,6 +1,11 @@
 import { OpenApiGeneratorV31, OpenAPIRegistry, type ResponseConfig, type RouteConfig } from "@asteasolutions/zod-to-openapi";
 import { z } from "zod";
 import {
+  belegungBeendenInput,
+  belegungCreateInput,
+  belegungUpdateInput,
+  installationMeldenInput,
+  mieterwechselInput,
   kundeAdminUpdateInput,
   kundeCreateInput,
   kundeSelfUpdateInput,
@@ -62,6 +67,12 @@ const ROUTES: RouteSpec[] = [
   { method: "post", path: `${P}/stromvertraege`, access: "kunde, admin", summary: "Add a Stromvertrag for a Zähler (missing prices come from the standard conditions)", body: stromvertragCreateInput, response: schemas.stromvertrag, status: 201 },
   { method: "patch", path: `${P}/stromvertraege/:vertragId`, access: "kunde, admin", summary: "Change or end a Stromvertrag", body: stromvertragUpdateInput, response: schemas.stromvertrag },
   { method: "post", path: `${P}/stromvertraege/:vertragId/anonymisieren`, access: "admin", summary: "Anonymise the tenant (Belegung) of an ended Stromvertrag", response: schemas.belegung },
+  { method: "get", path: `${P}/belegungen`, access: "kunde, admin", summary: "Tenant history of every Zähler of the Projekt", response: list(schemas.belegung) },
+  { method: "post", path: `${P}/zaehler/:zaehlerId/belegungen`, access: "kunde, admin", summary: "First tenant of a Zähler (409 while one lives there). Takes over the Zähler's unsigned draft contract", body: belegungCreateInput, response: schemas.belegung, status: 201 },
+  { method: "patch", path: `${P}/belegungen/:belegungId`, access: "kunde, admin", summary: "Correct a tenant's data (409 once anonymised)", body: belegungUpdateInput, response: schemas.belegung },
+  { method: "post", path: `${P}/belegungen/:belegungId/beenden`, access: "kunde, admin", summary: "Tenant moves out without a successor: ends the Belegung and the Zähler's running contract", body: belegungBeendenInput, response: schemas.belegung },
+  { method: "post", path: `${P}/zaehler/:zaehlerId/mieterwechsel`, access: "kunde, admin", summary: "Tenant change: ends the running Belegung and contract, starts a new Belegung with a new contract (standard conditions copied)", body: mieterwechselInput, response: schemas.mieterwechsel, status: 201 },
+  { method: "post", path: `${P}/installation/melden`, access: "kunde, admin", summary: "\"D4D benachrichtigen\": stamps installationGemeldetAt. A kunde receives the KundeProjekt view", body: installationMeldenInput, response: z.union([schemas.projekt, schemas.kundeProjekt]) },
   { method: "get", path: `${P}/abrechnungen`, access: "kunde, admin", summary: "Annual invoices", response: list(schemas.abrechnung) },
 
   { method: "get", path: "/admin/kunden", access: "admin", summary: "All Kunden with account status", response: list(schemas.kundeListItem) },
