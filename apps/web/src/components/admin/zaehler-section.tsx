@@ -19,7 +19,7 @@ import { ExpandableRow, Table, TBody, TCell, TH, THead } from "@/components/ui/d
 import { SelectField, TextField } from "@/components/ui/fields";
 import { useToast } from "@/components/ui/toast";
 import { AdminPanel, NurIntern } from "./admin-panel";
-import { mieterName } from "./mieter-name";
+import { mieterName } from "@/components/vertraege/vertragsdaten";
 
 const ZAEHLER_ART_LABEL: Record<ZaehlerArtKey, string> = {
   unterzaehler: "Unterzähler",

@@ -12,15 +12,16 @@ import {
   type ZaehlerDaten,
 } from "@d4d/shared";
 import { api } from "@/lib/api";
+import { useAsync } from "@/lib/hooks";
 import { formatDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ExpandableRow, Table, TBody, TCell, TH, THead } from "@/components/ui/data-table";
 import { StatusSelect } from "@/components/ui/status-select";
 import { useToast } from "@/components/ui/toast";
+import { VertragEditor } from "@/components/vertraege/vertrag-editor";
+import { baueZeilen, formatCent, formatEuro, formatLaufzeit, mieterName } from "@/components/vertraege/vertragsdaten";
 import { AdminPanel } from "./admin-panel";
-import { mieterName } from "./mieter-name";
-import { formatCent, formatEuro, formatZeitraum } from "./preis-format";
 
 interface Props {
   projektId: string;
@@ -44,6 +45,8 @@ function sortiert(vertraege: Stromvertrag[], zaehler: ZaehlerDaten[]) {
 export function VertraegeSection({ projektId, zaehler, belegungen, vertraege, onChanged }: Props) {
   const toast = useToast();
   const [offen, setOffen] = useState<string | null>(null);
+  const konditionen = useAsync(() => api.konditionen.get(projektId), [projektId]);
+  const zeilen = baueZeilen(zaehler, belegungen, vertraege);
   const zaehlerById = new Map(zaehler.map((z) => [z.id, z]));
   const belegungById = new Map(belegungen.map((b) => [b.id, b]));
   const ohneVertrag = zaehler.filter((z) => z.mieterstrom && !offenerVertrag(vertraege, z.id));
@@ -90,6 +93,7 @@ export function VertraegeSection({ projektId, zaehler, belegungen, vertraege, on
               const z = zaehlerById.get(v.zaehlerId);
               const mieter = v.belegungId ? belegungById.get(v.belegungId) : undefined;
               const beendet = v.bis !== null;
+              const zeile = zeilen.find((r) => r.zaehler.id === v.zaehlerId);
               return (
                 <ExpandableRow
                   key={v.id}
@@ -128,12 +132,22 @@ export function VertraegeSection({ projektId, zaehler, belegungen, vertraege, on
                         {formatEuro(v.monatlicherAbschlag)}
                       </TCell>
                       <TCell label="Laufzeit" className="text-[14px]">
-                        {formatZeitraum(v.von, v.bis)}
+                        {formatLaufzeit(v.von, v.bis)}
                       </TCell>
                     </>
                   }
                 >
-                  <VertragDetails vertrag={v} mieter={mieter} />
+                  {!beendet && konditionen.data && zeile ? (
+                    <VertragEditor
+                      projektId={projektId}
+                      zeile={zeile}
+                      konditionen={konditionen.data}
+                      onGeaendert={onChanged}
+                      onSchliessen={() => setOffen(null)}
+                    />
+                  ) : (
+                    <VertragDetails vertrag={v} mieter={mieter} />
+                  )}
                 </ExpandableRow>
               );
             })}
