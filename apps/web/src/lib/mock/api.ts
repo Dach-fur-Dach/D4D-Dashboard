@@ -5,6 +5,7 @@ import {
   projektProgress,
   registrationSchema,
   sectionSchemaFor,
+  stepState,
   summarizeBereitschaft,
   terminInputSchema,
   toKundeView,
@@ -445,6 +446,15 @@ export const mockApi: Api = {
         vermieterEmail: p.basisdaten.kontakt.email,
         vertragsstatus: p.vertragsstatus,
         progress: projektProgress(p),
+        // The mock stores no Zähler, contracts or installation yet, so steps 2 to 4 read "offen" until it does.
+        onboarding: stepState({
+          basisdaten: p.basisdaten,
+          steuer: p.steuer,
+          zaehler: [],
+          vertraege: [],
+          installationStatus: null,
+          portalFreigeschaltet: isPortalUnlocked(p.vertragsstatus),
+        }),
         konto: kontoStatus(db, p),
         mieterCount: p.mieter.length,
         bereitschaft: summarizeBereitschaft(mockBereitschaft(p).checks),

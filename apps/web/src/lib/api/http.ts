@@ -1,6 +1,8 @@
 import {
   abrechnungsbereitschaftSchema,
+  isPortalUnlocked,
   projektProgress,
+  stepState,
   toKundeView,
   VERTRAGSSTATUS,
   ZAEHLER_ARTEN,
@@ -8,6 +10,7 @@ import {
   type AuditPage,
   type BereitschaftSummary,
   type ChatMessage,
+  type InstallationStatus,
   type KontoStatus,
   type LastChange,
   type KundeOption,
@@ -17,6 +20,7 @@ import {
   type ProjektListItem,
   type SectionKey,
   type SessionUser,
+  type StromvertragStatus,
   type WeitererZaehler,
   type ZaehlerArt,
 } from "@d4d/shared";
@@ -71,6 +75,7 @@ interface ApiProjekt {
   reststrompreisDefault: number | null;
   startdatum: string | null;
   kundeNotiz: string | null;
+  installationStatus?: InstallationStatus | null;
   updatedAt: string;
 }
 
@@ -97,6 +102,7 @@ interface ApiVertragRow {
   id: string;
   zaehlerId: string;
   belegungId: string | null;
+  status: StromvertragStatus;
   von: string | null;
   bis: string | null;
 }
@@ -634,6 +640,14 @@ function toProjektListe(u: ApiUebersicht): ProjektListItem[] {
       vermieterEmail: text(r.kundeEmail),
       vertragsstatus: statusOf(r),
       progress: projektProgress(p),
+      onboarding: stepState({
+        basisdaten: p.basisdaten,
+        steuer: p.steuer,
+        zaehler: zaehler.get(r.id) ?? [],
+        vertraege: vertraege.get(r.id) ?? [],
+        installationStatus: r.installationStatus ?? null,
+        portalFreigeschaltet: isPortalUnlocked(p.vertragsstatus),
+      }),
       konto: r.konto,
       mieterCount: p.mieter.length,
       bereitschaft: r.bereitschaft,
