@@ -24,6 +24,7 @@ import { cookieAttributes, SESSION_COOKIE, type Session } from "@/lib/session";
 import { ApiError, PROJEKT_IN_USE_MESSAGE } from "./errors";
 import type { Api, LoginResult } from "./index";
 import { HTTP_DEMO_ACCOUNTS } from "./http-demo-accounts";
+import { onboardingNotAvailable } from "./onboarding-stub";
 import * as supabaseAuth from "./supabase-auth";
 
 /**
@@ -68,7 +69,6 @@ interface ApiProjekt {
   grundgebuehrDefault: number | null;
   pvArbeitspreisDefault: number | null;
   reststrompreisDefault: number | null;
-  abschlagDefault: number | null;
   startdatum: string | null;
   kundeNotiz: string | null;
   updatedAt: string;
@@ -84,20 +84,39 @@ interface ApiZaehler {
   id: string;
   projektId: string;
   wohnungId: string | null;
+  bezeichnung: string;
+  mieterstrom: boolean;
   art: "unterzaehler" | "allgemeinstrom" | "waermepumpe" | "pv_erzeugung" | "summenzaehler" | null;
   zaehlernummerAlt: string | null;
   zaehlernummerD4d: string | null;
   einbaudatum: string | null;
 }
 
-interface ApiVertrag {
+/** A `stromvertrag` row: one contract per Zähler at a time, with a tenant (Belegung) or with the owner. */
+interface ApiVertragRow {
   id: string;
-  wohnungId: string;
+  zaehlerId: string;
+  belegungId: string | null;
+  von: string | null;
+  bis: string | null;
+}
+
+interface ApiMieterDaten {
   vorname: string | null;
   nachname: string | null;
   rechnungsadresse: string | null;
-  startdatum: string | null;
-  enddatum: string | null;
+}
+
+/** GET /projekte/:id/stromvertraege adds the Zähler's label and Wohnung and the tenant (null for an owner contract). */
+interface ApiVertrag extends ApiVertragRow {
+  zaehlerBezeichnung: string;
+  wohnungId: string | null;
+  mieter: ApiMieterDaten | null;
+}
+
+interface ApiBelegung extends ApiMieterDaten {
+  id: string;
+  zaehlerId: string;
 }
 
 type ApiProjektListRow = ApiProjekt & {
@@ -114,7 +133,8 @@ interface ApiUebersicht {
   kunden: ApiKunde[];
   wohnungen: ApiWohnung[];
   zaehler: ApiZaehler[];
-  stromvertraege: ApiVertrag[];
+  stromvertraege: ApiVertragRow[];
+  belegungen: ApiBelegung[];
 }
 
 interface ApiMe {
@@ -234,26 +254,28 @@ async function loadParts(id: string, admin: boolean): Promise<ProjektParts> {
   return { projekt, kunde, wohnungen, zaehler, vertraege };
 }
 
-/** One Mieter per Wohnung with a running contract. Ended and anonymised contracts are history, not shown here. */
+/** Running contracts with a tenant. Ended contracts are history, owner contracts have no Mieter. */
+const runningMieterVertraege = (vertraege: ApiVertrag[]) =>
+  vertraege.filter((v): v is ApiVertrag & { mieter: ApiMieterDaten } => v.bis === null && v.mieter !== null);
+
+/** One Mieter per Zähler with a running tenant contract. */
 function toMieter({ wohnungen, zaehler, vertraege }: ProjektParts): Mieter[] {
-  return vertraege
-    .filter((v) => v.enddatum === null)
-    .map((v) => {
-      const meter = zaehler.find((z) => z.art === "unterzaehler" && z.wohnungId === v.wohnungId);
-      return {
-        id: v.id,
-        vorname: text(v.vorname),
-        name: text(v.nachname),
-        wohnung: wohnungen.find((w) => w.id === v.wohnungId)?.bezeichnung ?? "",
-        rechnungsadresse: text(v.rechnungsadresse),
-        zaehler: {
-          zaehlertyp: meter ? "Unterzähler" : "",
-          nummerAlt: text(meter?.zaehlernummerAlt ?? null),
-          nummerNeu: text(meter?.zaehlernummerD4d ?? null),
-          einbaudatum: text(meter?.einbaudatum ?? null),
-        },
-      };
-    });
+  return runningMieterVertraege(vertraege).map((v) => {
+    const meter = zaehler.find((z) => z.id === v.zaehlerId);
+    return {
+      id: v.id,
+      vorname: text(v.mieter.vorname),
+      name: text(v.mieter.nachname),
+      wohnung: wohnungen.find((w) => w.id === v.wohnungId)?.bezeichnung ?? v.zaehlerBezeichnung,
+      rechnungsadresse: text(v.mieter.rechnungsadresse),
+      zaehler: {
+        zaehlertyp: meter?.art === "unterzaehler" ? "Unterzähler" : "Zähler",
+        nummerAlt: text(meter?.zaehlernummerAlt ?? null),
+        nummerNeu: text(meter?.zaehlernummerD4d ?? null),
+        einbaudatum: text(meter?.einbaudatum ?? null),
+      },
+    };
+  });
 }
 
 function toWeitereZaehler(zaehler: ApiZaehler[]): WeitererZaehler[] {
@@ -290,7 +312,6 @@ function toProjekt(parts: ProjektParts): Projekt {
       arbeitspreisPv: toCent(p.pvArbeitspreisDefault),
       arbeitspreisReststrom: toCent(p.reststrompreisDefault),
       grundgebuehr: p.grundgebuehrDefault,
-      abschlag: p.abschlagDefault,
       startdatum: text(p.startdatum),
     },
     steuer: { umsatzsteuerpflichtig: k.umsatzsteuerpflichtig ?? false, ustId: text(k.ustId), reststromtarif: null },
@@ -356,58 +377,43 @@ async function saveBasisdaten(parts: ProjektParts, d: Projekt["basisdaten"], adm
 /** Bug #15: only D4D sets the D4D Zählernummer, so a landlord may not change it; their number goes in as the old one. */
 const D4D_NUMMER_FIXED = "Die neue Zählernummer vergibt Dach für Dach.";
 
-async function saveUnterzaehler(projektId: string, wohnungId: string, m: Mieter, existing: ApiZaehler | undefined, admin: boolean) {
-  const fields = {
-    zaehlernummerAlt: m.zaehler.nummerAlt,
-    ...(admin ? { zaehlernummerD4d: m.zaehler.nummerNeu } : {}),
-    einbaudatum: nullIfEmpty(m.zaehler.einbaudatum),
-  };
-  if (existing) await patch(`/projekte/${projektId}/zaehler/${existing.id}`, fields);
-  else if (m.zaehler.nummerAlt || (admin && m.zaehler.nummerNeu) || m.zaehler.einbaudatum) {
-    await post(`/projekte/${projektId}/zaehler`, { art: "unterzaehler", wohnungId, ...fields });
-  }
-}
-
 function assertD4dNummerUnchanged(d: { mieter: Mieter[] }, zaehler: ApiZaehler[], vertraege: ApiVertrag[]) {
   const issues = d.mieter.flatMap((m, i) => {
-    const wohnungId = vertraege.find((v) => v.id === m.id)?.wohnungId;
-    const current = zaehler.find((z) => z.art === "unterzaehler" && z.wohnungId === wohnungId);
+    const zaehlerId = vertraege.find((v) => v.id === m.id)?.zaehlerId;
+    const current = zaehler.find((z) => z.id === zaehlerId);
     return m.zaehler.nummerNeu === text(current?.zaehlernummerD4d ?? null) ? [] : [{ path: ["mieter", String(i), "zaehler", "nummerNeu"], message: D4D_NUMMER_FIXED }];
   });
   if (issues.length > 0) throw new ApiError("validation", D4D_NUMMER_FIXED, issues);
 }
 
+function sameTenant(m: Mieter, v: ApiVertrag & { mieter: ApiMieterDaten }, label: string): boolean {
+  return m.vorname === text(v.mieter.vorname) && m.name === text(v.mieter.nachname) && m.rechnungsadresse === text(v.mieter.rechnungsadresse) && m.wohnung === label;
+}
+
 /**
- * A removed tenant ends their contract today; tenant history is never deleted.
- * A new tenant reuses a Wohnung with the same label when it has no running contract.
+ * Tenants now live on the Belegung of a Zähler (decided 2026-12-03). Until the Belegung routes exist, this form only
+ * saves the meter fields of the running tenants; adding, removing or renaming a tenant is refused.
  */
 async function saveMieter(parts: ProjektParts, d: { mieter: Mieter[] }, admin: boolean) {
   const pid = parts.projekt.id;
   if (!admin) assertD4dNummerUnchanged(d, parts.zaehler, parts.vertraege);
-  const running = new Map(parts.vertraege.filter((v) => v.enddatum === null).map((v) => [v.id, v]));
-  const today = new Date().toISOString().slice(0, 10);
+  const current = toMieter(parts);
+  const running = new Map(runningMieterVertraege(parts.vertraege).map((v) => [v.id, v]));
+  const tenantsChanged =
+    d.mieter.length !== running.size ||
+    d.mieter.some((m) => {
+      const v = running.get(m.id);
+      return !v || !sameTenant(m, v, current.find((c) => c.id === m.id)?.wohnung ?? "");
+    });
+  if (tenantsChanged) throw notAvailable("Das Ändern von Mietern");
 
   for (const m of d.mieter) {
-    const vertrag = running.get(m.id);
-    if (vertrag) {
-      running.delete(m.id);
-      await patch(`/projekte/${pid}/stromvertraege/${vertrag.id}`, { vorname: m.vorname, nachname: m.name, rechnungsadresse: m.rechnungsadresse });
-      const wohnung = parts.wohnungen.find((w) => w.id === vertrag.wohnungId);
-      if (wohnung && wohnung.bezeichnung !== m.wohnung) await patch(`/projekte/${pid}/wohnungen/${wohnung.id}`, { bezeichnung: m.wohnung });
-      const meter = parts.zaehler.find((z) => z.art === "unterzaehler" && z.wohnungId === vertrag.wohnungId);
-      await saveUnterzaehler(pid, vertrag.wohnungId, m, meter, admin);
-      continue;
-    }
-    const occupied = new Set(parts.vertraege.filter((v) => v.enddatum === null).map((v) => v.wohnungId));
-    const free = parts.wohnungen.find((w) => w.bezeichnung === m.wohnung && !occupied.has(w.id));
-    const wohnungId = free?.id ?? (await post<ApiWohnung>(`/projekte/${pid}/wohnungen`, { bezeichnung: m.wohnung })).id;
-    await post(`/projekte/${pid}/stromvertraege`, { wohnungId, vorname: m.vorname, nachname: m.name, rechnungsadresse: m.rechnungsadresse });
-    const meter = parts.zaehler.find((z) => z.art === "unterzaehler" && z.wohnungId === wohnungId);
-    await saveUnterzaehler(pid, wohnungId, m, meter, admin);
-  }
-
-  for (const ended of running.values()) {
-    await patch(`/projekte/${pid}/stromvertraege/${ended.id}`, { startdatum: ended.startdatum ?? today, enddatum: today });
+    const zaehlerId = running.get(m.id)?.zaehlerId;
+    await patch(`/projekte/${pid}/zaehler/${zaehlerId}`, {
+      zaehlernummerAlt: m.zaehler.nummerAlt,
+      ...(admin ? { zaehlernummerD4d: m.zaehler.nummerNeu } : {}),
+      einbaudatum: nullIfEmpty(m.zaehler.einbaudatum),
+    });
   }
 }
 
@@ -429,6 +435,7 @@ async function saveWeitereZaehler(parts: ProjektParts, d: { zaehler: WeitererZae
 
   for (const z of d.zaehler) {
     const fields = { art: LABEL_TO_ART[z.art], einbaudatum: nullIfEmpty(z.einbaudatum) };
+    const neu = { bezeichnung: z.art, mieterstrom: z.art !== "PV-Erzeugung" && z.art !== "Summenzähler" };
     const current = existing.get(z.id);
     const numberField = numberFieldOf(current, admin);
     // A landlord cannot send the D4D number at all, not even unchanged.
@@ -437,7 +444,7 @@ async function saveWeitereZaehler(parts: ProjektParts, d: { zaehler: WeitererZae
       existing.delete(z.id);
       await patch(`/projekte/${pid}/zaehler/${z.id}`, { ...fields, ...number });
     } else {
-      await post(`/projekte/${pid}/zaehler`, { ...fields, ...number });
+      await post(`/projekte/${pid}/zaehler`, { ...neu, ...fields, ...number });
     }
   }
   for (const removed of existing.values()) await request("DELETE", `/projekte/${pid}/zaehler/${removed.id}`);
@@ -448,7 +455,6 @@ async function savePreise(parts: ProjektParts, d: Projekt["preise"]) {
     pvArbeitspreisDefault: toEuro(d.arbeitspreisPv),
     reststrompreisDefault: toEuro(d.arbeitspreisReststrom),
     grundgebuehrDefault: d.grundgebuehr,
-    abschlagDefault: d.abschlag,
     startdatum: nullIfEmpty(d.startdatum),
   });
 }
@@ -609,8 +615,13 @@ function toProjektListe(u: ApiUebersicht): ProjektListItem[] {
   const kunden = new Map(u.kunden.map((k) => [k.id, k]));
   const wohnungen = groupBy(u.wohnungen, (w) => w.projektId);
   const zaehler = groupBy(u.zaehler, (z) => z.projektId);
-  const projektOfWohnung = new Map(u.wohnungen.map((w) => [w.id, w.projektId]));
-  const vertraege = groupBy(u.stromvertraege, (v) => projektOfWohnung.get(v.wohnungId) ?? "");
+  const zaehlerById = new Map(u.zaehler.map((z) => [z.id, z]));
+  const belegungen = new Map(u.belegungen.map((b) => [b.id, b]));
+  const withDetails = (v: ApiVertragRow): ApiVertrag => {
+    const meter = zaehlerById.get(v.zaehlerId);
+    return { ...v, zaehlerBezeichnung: meter?.bezeichnung ?? "", wohnungId: meter?.wohnungId ?? null, mieter: v.belegungId ? (belegungen.get(v.belegungId) ?? null) : null };
+  };
+  const vertraege = groupBy(u.stromvertraege.map(withDetails), (v) => zaehlerById.get(v.zaehlerId)?.projektId ?? "");
   return u.projekte.flatMap((r) => {
     const kunde = kunden.get(r.kundeId);
     // The five queries are not one snapshot: a Projekt created in between is skipped until the next load.
@@ -817,6 +828,8 @@ export const httpApi: Api = {
       return post<{ email: string }>(`/admin/kunden/${kundeId}/einladen`, {});
     },
   },
+
+  ...onboardingNotAvailable,
 
   dev: {
     async resetDemoData() {

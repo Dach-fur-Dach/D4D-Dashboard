@@ -36,6 +36,13 @@
       "when": 1795699103976,
       "tag": "0004_audit_sign_in",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796287139426,
+      "tag": "0005_vertrag_je_zaehler",
+      "breakpoints": true
     }
   ]
 }

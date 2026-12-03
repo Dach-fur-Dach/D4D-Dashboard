@@ -38,12 +38,13 @@ SELECT t.eq('kunde Anna sees her 1 building', $q$SELECT count(*)::text FROM proj
 SELECT t.eq('Anna asking for Bernd''s projekt id gets nothing',
   $q$SELECT count(*)::text FROM projekt p JOIN kunde k ON k.id = p.kunde_id WHERE k.user_id = t.u('a1') AND p.id = t.u('c2')$q$, '0');
 SELECT t.eq('Anna cannot reach Bernd''s tenants through the join chain',
-  $q$SELECT count(*)::text FROM stromvertrag s JOIN wohnung w ON w.id = s.wohnung_id JOIN projekt p ON p.id = w.projekt_id JOIN kunde k ON k.id = p.kunde_id
+  $q$SELECT count(*)::text FROM stromvertrag s JOIN zaehler z ON z.id = s.zaehler_id JOIN projekt p ON p.id = z.projekt_id JOIN kunde k ON k.id = p.kunde_id
      WHERE k.user_id = t.u('a1') AND p.id = t.u('c2')$q$, '0');
 
 -- Prices round-trip exactly (no float drift) ----------------------------------------
 SELECT t.eq('0.27 EUR/kWh is stored exactly', $q$SELECT pv_arbeitspreis_default::text FROM projekt WHERE id = t.u('c2')$q$, '0.27000');
-SELECT t.eq('Abschlag keeps cents', $q$SELECT abschlag_default::text FROM projekt WHERE id = t.u('c2')$q$, '62.00');
+SELECT t.eq('Abschlag keeps cents', $q$SELECT monatlicher_abschlag::text FROM stromvertrag WHERE id = t.u('e1')$q$, '62.00');
+SELECT t.eq('PV-Anteil keeps three decimals', $q$SELECT pv_anteil_prognose::text FROM projekt WHERE id = t.u('c2')$q$, '0.600');
 
 INSERT INTO kunde (id, vorname, nachname, email) VALUES (t.u('b4'), 'Dora', 'Alt', 'dora.alt@example.test');
 -- Landlord with several buildings, one login ------------------------------------------

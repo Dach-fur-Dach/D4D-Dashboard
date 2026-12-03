@@ -1,6 +1,16 @@
-import { MIN_PASSWORD_LENGTH } from "@d4d/shared";
+import { INSTALLATION_TODOS, MIN_PASSWORD_LENGTH } from "@d4d/shared";
 import { z } from "zod";
-import { messstellenbetreiberArt, serviceModell, strompreismodell, userRole, vertragsstatus, zaehlerArt, zaehlerBauart } from "../db/schema";
+import {
+  installationStatus,
+  messstellenbetreiberArt,
+  serviceModell,
+  strompreismodell,
+  stromvertragStatus,
+  userRole,
+  vertragsstatus,
+  zaehlerArt,
+  zaehlerBauart,
+} from "../db/schema";
 import { email, euro, eurPerKwh, isoDate, nonEmpty, optionalText, plz, requiredText, uuid } from "./fields";
 
 /* ---------- kunde ---------- */
@@ -56,16 +66,20 @@ const projektKundeShape = z.object({
   grundgebuehrDefault: euro.nullable().optional(),
   pvArbeitspreisDefault: eurPerKwh.nullable().optional(),
   reststrompreisDefault: eurPerKwh.nullable().optional(),
-  abschlagDefault: euro.nullable().optional(),
   oekostrom: z.boolean().nullable().optional(),
   reststromAnbieter: optionalText(),
   reststromTarif: optionalText(),
   startdatum: isoDate.nullable().optional(),
   netzbetreiber: optionalText(),
   kundeNotiz: optionalText(2000),
+  installationTermin: isoDate.nullable().optional(),
+  installationTodos: z
+    .array(z.enum(INSTALLATION_TODOS.map((t) => t.key) as [string, ...string[]]))
+    .refine((t) => new Set(t).size === t.length, "Jeden Punkt nur einmal angeben")
+    .optional(),
 });
 
-/** Contract and metering fields are set by D4D staff only. */
+/** Contract and metering fields, the PV share and the installation status are set by D4D staff only. */
 const projektAdminShape = projektKundeShape.extend({
   vertragsstatus: z.enum(vertragsstatus.enumValues).optional(),
   strompreismodell: z.enum(strompreismodell.enumValues).nullable().optional(),
@@ -74,6 +88,8 @@ const projektAdminShape = projektKundeShape.extend({
   messstellenbetreiber: z.enum(messstellenbetreiberArt.enumValues).nullable().optional(),
   gatewayTyp: optionalText(),
   gatewaySeriennummer: optionalText(),
+  pvAnteilPrognose: z.number().min(0).max(1).nullable().optional(),
+  installationStatus: z.enum(installationStatus.enumValues).nullable().optional(),
 });
 
 export const projektKundeUpdateInput = nonEmpty(projektKundeShape);
@@ -90,7 +106,9 @@ export type WohnungInput = z.infer<typeof wohnungInput>;
 /* ---------- zaehler ---------- */
 
 const zaehlerShape = z.object({
-  art: z.enum(zaehlerArt.enumValues),
+  bezeichnung: requiredText(100),
+  mieterstrom: z.boolean().optional(),
+  art: z.enum(zaehlerArt.enumValues).nullable().optional(),
   wohnungId: uuid.nullable().optional(),
   bauart: z.enum(zaehlerBauart.enumValues).nullable().optional(),
   zaehlernummerAlt: optionalText(50),
@@ -114,20 +132,22 @@ export type ZaehlerUpdateInput = z.infer<typeof zaehlerAdminUpdateInput>;
 
 /* ---------- stromvertrag ---------- */
 
+/** The tenant lives on the Belegung; a contract only points at it (null: the owner is the counterparty). */
 const stromvertragShape = z.object({
-  vorname: requiredText(100),
-  nachname: requiredText(100),
-  rechnungsadresse: optionalText(300),
+  status: z.enum(stromvertragStatus.enumValues).optional(),
   serviceModell: z.enum(serviceModell.enumValues).optional(),
-  startdatum: isoDate.nullable().optional(),
-  enddatum: isoDate.nullable().optional(),
+  von: isoDate.nullable().optional(),
+  bis: isoDate.nullable().optional(),
   grundgebuehr: euro.nullable().optional(),
   pvArbeitspreis: eurPerKwh.nullable().optional(),
   reststrompreis: eurPerKwh.nullable().optional(),
+  verbrauchGeschaetztKwh: z.number().int().min(0).max(1_000_000).nullable().optional(),
   monatlicherAbschlag: euro.nullable().optional(),
+  abschlagManuell: z.boolean().optional(),
+  preiseAbweichend: z.boolean().optional(),
 });
-/** Prices left out are copied from the Projekt defaults. */
-export const stromvertragCreateInput = stromvertragShape.extend({ wohnungId: uuid }).strict();
+/** Prices left out are copied from the Projekt's standard conditions. */
+export const stromvertragCreateInput = stromvertragShape.extend({ zaehlerId: uuid, belegungId: uuid.nullable().optional() }).strict();
 export const stromvertragUpdateInput = nonEmpty(stromvertragShape.partial());
 export type StromvertragCreateInput = z.infer<typeof stromvertragCreateInput>;
 export type StromvertragUpdateInput = z.infer<typeof stromvertragUpdateInput>;

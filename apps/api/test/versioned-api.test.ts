@@ -63,7 +63,7 @@ before(async () => {
   auditProjektId = (await call("POST", `/api/admin/kunden/${kundeId}/projekte`, admin, { projektname: "Blättern" })).body.id;
   // With the Kunde and Projekt creation entries, the Projekt log holds 9 entries.
   for (let i = 1; i <= 7; i++) {
-    assert.equal((await call("PATCH", `/api/projekte/${auditProjektId}`, admin, { abschlagDefault: i })).status, 200);
+    assert.equal((await call("PATCH", `/api/projekte/${auditProjektId}`, admin, { pvAnteilPrognose: i / 10 })).status, 200);
   }
 });
 
