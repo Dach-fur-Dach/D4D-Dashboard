@@ -109,15 +109,16 @@ export const preiseSchema = z.object({
   arbeitspreisPv: num("Arbeitspreis PV-Strom"),
   arbeitspreisReststrom: num("Arbeitspreis Reststrom"),
   grundgebuehr: num("Grundgebühr"),
-  abschlag: num("Abschlag"),
   startdatum: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Startdatum angeben"),
 });
-/** Stored values may be unfilled (null / ""); the schema above is what a save must satisfy. */
+/**
+ * The Projekt's standard prices in ct/kWh plus the start date. Stored values may be unfilled (null / ""); the schema above
+ * is what a save must satisfy. No Abschlag: it belongs to each Stromvertrag (decided 2026-12-03).
+ */
 export interface Preise {
   arbeitspreisPv: number | null;
   arbeitspreisReststrom: number | null;
   grundgebuehr: number | null;
-  abschlag: number | null;
   startdatum: string;
 }
 
@@ -208,7 +209,7 @@ export const SECTION_LABEL: Record<SectionKey, string> = {
   basisdaten: "Basisdaten",
   mieter: "Mieter & Zähler",
   weitereZaehler: "Weitere Zähler",
-  preise: "Preise & Abschläge",
+  preise: "Preise",
   steuer: "Steuerliche Angaben",
   bemerkung: "Bemerkungen",
 };
@@ -359,6 +360,330 @@ export function summarizeBereitschaft(checks: Pick<BereitschaftCheck, "status">[
 }
 
 /* ------------------------------------------------------------------ */
+/* Onboarding model: Zähler, Belegung, Stromvertrag (decided 2026-12-03) */
+/* ------------------------------------------------------------------ */
+/*
+ * Chain: Kunde -> Projekt -> Zähler -> Belegung (tenant, von/bis) -> Stromvertrag (von/bis).
+ * Prices in this section are EUR per kWh and EUR per month, exactly as the API stores them. The older section model
+ * above (Preise) shows ct/kWh; convert only for display.
+ */
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Gültiges Datum angeben");
+/** Mirrors MAX_EUR_PER_KWH in the database: catches ct/kWh typed into a EUR/kWh field. */
+const eurPerKwh = (label: string) =>
+  num(label).max(2, "Preis in EUR pro kWh angeben, nicht in Cent");
+const euroBetrag = (label: string) => num(label).max(1_000_000, "Wert ist zu groß");
+
+/* ---------- Zähler ---------- */
+
+/** Internal kind of a meter, set by D4D only. Not part of the landlord's form. */
+export const ZAEHLER_ART_KEYS = ["unterzaehler", "allgemeinstrom", "waermepumpe", "pv_erzeugung", "summenzaehler"] as const;
+export type ZaehlerArtKey = (typeof ZAEHLER_ART_KEYS)[number];
+
+/** Hardware type only, never the usage (briefing 2026-12-03). */
+export const ZAEHLER_BAUARTEN = ["ehz", "drei_punkt"] as const;
+export type ZaehlerBauart = (typeof ZAEHLER_BAUARTEN)[number];
+export const ZAEHLER_BAUART_LABEL: Record<ZaehlerBauart, string> = {
+  ehz: "eHZ (Stecktechnik)",
+  drei_punkt: "3-Punkt",
+};
+
+/** One meter as the API returns it, to kunde and admin alike. The D4D number and MeLo are read-only for a kunde. */
+export interface ZaehlerDaten {
+  id: string;
+  projektId: string;
+  bezeichnung: string;
+  bauart: ZaehlerBauart | null;
+  zaehlernummerAlt: string | null;
+  zaehlernummerD4d: string | null;
+  mieterstrom: boolean;
+  art: ZaehlerArtKey | null;
+  wohnungId: string | null;
+  einbaudatum: string | null;
+  lageZaehlerschrank: string | null;
+  melo: string | null;
+  malo: string | null;
+}
+
+/** Onboarding step 2: what the landlord enters per meter. An empty old number means "not known yet". */
+export const zaehlerKundeInputSchema = z.object({
+  bezeichnung: required("Bezeichnung angeben").max(100, "Maximal 100 Zeichen"),
+  bauart: z.enum(ZAEHLER_BAUARTEN).nullable(),
+  zaehlernummerAlt: z.string().trim().max(50, "Maximal 50 Zeichen"),
+  mieterstrom: z.boolean(),
+});
+export type ZaehlerKundeInput = z.infer<typeof zaehlerKundeInputSchema>;
+
+/** D4D staff also set the internal fields. Empty strings clear a field. */
+export const zaehlerAdminInputSchema = zaehlerKundeInputSchema.extend({
+  art: z.enum(ZAEHLER_ART_KEYS).nullable(),
+  zaehlernummerD4d: z.string().trim().max(50, "Maximal 50 Zeichen"),
+  einbaudatum: dateOrEmpty,
+  lageZaehlerschrank: z.string().trim().max(200, "Maximal 200 Zeichen"),
+  melo: z.string().trim().refine((v) => v === "" || /^[A-Z]{2}[A-Z0-9]{31}$/.test(v), "MeLo mit 33 Zeichen angeben"),
+  malo: z.string().trim().refine((v) => v === "" || /^\d{11}$/.test(v), "MaLo mit 11 Ziffern angeben"),
+});
+export type ZaehlerAdminInput = z.infer<typeof zaehlerAdminInputSchema>;
+
+/* ---------- Belegung (tenant history of a Zähler) ---------- */
+
+export interface Belegung {
+  id: string;
+  zaehlerId: string;
+  /** Names may be missing on rows moved from imported contracts. */
+  vorname: string | null;
+  nachname: string | null;
+  email: string | null;
+  rechnungsadresse: string | null;
+  von: string | null;
+  /** Null while the tenant still lives there. */
+  bis: string | null;
+  anonymisiert: boolean;
+}
+
+export const belegungInputSchema = z.object({
+  vorname: required("Vorname angeben").max(100, "Maximal 100 Zeichen"),
+  nachname: required("Nachname angeben").max(100, "Maximal 100 Zeichen"),
+  email: z.union([z.literal(""), z.string().trim().email("Gültige E-Mail-Adresse angeben")]),
+  rechnungsadresse: z.string().trim().max(300, "Maximal 300 Zeichen"),
+  von: isoDate,
+});
+export type BelegungInput = z.infer<typeof belegungInputSchema>;
+
+/** Ends a tenancy without a successor (flat empty, or the tenant leaves Mieterstrom). Ends the running contract too. */
+export const belegungBeendenSchema = z.object({ bis: isoDate });
+export type BelegungBeenden = z.infer<typeof belegungBeendenSchema>;
+
+/**
+ * Tenant change: the old Belegung and its running contract end on `bis`, a new Belegung starts with `neu.von` and gets a
+ * new contract with the standard conditions copied. History stays visible.
+ */
+export const mieterwechselSchema = z
+  .object({ bis: isoDate, neu: belegungInputSchema })
+  .refine((v) => v.neu.von > v.bis, { path: ["neu", "von"], message: "Einzug muss nach dem Auszug liegen" });
+export type Mieterwechsel = z.infer<typeof mieterwechselSchema>;
+
+/* ---------- Stromvertrag ---------- */
+
+export const STROMVERTRAG_STATUS = ["nicht_erstellt", "wartet_auf_unterschrift", "unterschrieben"] as const;
+export type StromvertragStatus = (typeof STROMVERTRAG_STATUS)[number];
+export const STROMVERTRAG_STATUS_LABEL: Record<StromvertragStatus, string> = {
+  nicht_erstellt: "Vertrag noch nicht erstellt",
+  wartet_auf_unterschrift: "Wartet auf Unterschrift",
+  unterschrieben: "Unterschrieben",
+};
+
+/**
+ * The contract of one Zähler. `belegungId` null means the owner (Vermieter) is the counterparty (Allgemeinstrom,
+ * Wärmepumpe). Prices are copies of the standard conditions taken at creation; `preiseAbweichend` unlocks them.
+ */
+export interface Stromvertrag {
+  id: string;
+  zaehlerId: string;
+  belegungId: string | null;
+  status: StromvertragStatus;
+  von: string | null;
+  bis: string | null;
+  /** EUR per kWh. */
+  pvArbeitspreis: number | null;
+  /** EUR per kWh. */
+  reststrompreis: number | null;
+  /** EUR per month. */
+  grundgebuehr: number | null;
+  verbrauchGeschaetztKwh: number | null;
+  /** EUR per month. */
+  monatlicherAbschlag: number | null;
+  abschlagManuell: boolean;
+  preiseAbweichend: boolean;
+}
+
+/** What a save of the contract details must satisfy. Empty dates are "not known yet". */
+export const stromvertragInputSchema = z.object({
+  status: z.enum(STROMVERTRAG_STATUS),
+  von: dateOrEmpty,
+  bis: dateOrEmpty,
+  pvArbeitspreis: eurPerKwh("PV-Arbeitspreis"),
+  reststrompreis: eurPerKwh("Reststrompreis"),
+  grundgebuehr: euroBetrag("Grundgebühr"),
+  /** Null until the landlord knows it; the Abschlag can only be calculated once it is set. */
+  verbrauchGeschaetztKwh: num("Geschätzter Verbrauch").int("Ganze kWh angeben").max(1_000_000, "Wert ist zu groß").nullable(),
+  monatlicherAbschlag: euroBetrag("Abschlag").nullable(),
+  abschlagManuell: z.boolean(),
+  preiseAbweichend: z.boolean(),
+});
+export type StromvertragInput = z.infer<typeof stromvertragInputSchema>;
+
+/** Creating a contract: prices left out are copied from the standard conditions, the Abschlag is calculated. */
+export const stromvertragAnlegenSchema = stromvertragInputSchema.partial().extend({
+  zaehlerId: z.string().min(1),
+  belegungId: z.string().min(1).nullable(),
+});
+export type StromvertragAnlegen = z.infer<typeof stromvertragAnlegenSchema>;
+
+/* ---------- Standard conditions ---------- */
+
+/**
+ * The Projekt's standard conditions ("Empfehlung von Dach für Dach"), set by D4D from the Wirtschaftlichkeitsrechnung.
+ * The landlord may accept or change the three prices; `pvAnteilPrognose` is set by D4D only. Stored values may be unset.
+ */
+export interface StandardKonditionen {
+  /** EUR per kWh. */
+  pvArbeitspreis: number | null;
+  /** EUR per kWh. */
+  reststrompreis: number | null;
+  /** EUR per month. */
+  grundgebuehr: number | null;
+  /** Share of consumption covered by PV, 0 to 1. */
+  pvAnteilPrognose: number | null;
+}
+
+export const standardKonditionenSchema = z.object({
+  pvArbeitspreis: eurPerKwh("PV-Arbeitspreis"),
+  reststrompreis: eurPerKwh("Reststrompreis"),
+  grundgebuehr: euroBetrag("Grundgebühr"),
+});
+export type StandardKonditionenInput = z.infer<typeof standardKonditionenSchema>;
+
+export const standardKonditionenAdminSchema = standardKonditionenSchema.extend({
+  pvAnteilPrognose: num("PV-Anteil").max(1, "Anteil zwischen 0 und 1 angeben"),
+});
+export type StandardKonditionenAdminInput = z.infer<typeof standardKonditionenAdminSchema>;
+
+/* ---------- Abschlag ---------- */
+
+export interface AbschlagEingaben {
+  /** Estimated consumption per year. */
+  verbrauchKwh: number;
+  /** EUR per kWh. */
+  pvArbeitspreis: number;
+  /** EUR per kWh. */
+  reststrompreis: number;
+  /** EUR per month. */
+  grundgebuehr: number;
+  /** 0 to 1. */
+  pvAnteil: number;
+}
+
+/**
+ * Monthly Abschlag in whole euros (decided 2026-12-03):
+ * ceil(Grundgebühr + kWh per year * (pvAnteil * PV price + (1 - pvAnteil) * Reststrom price) / 12).
+ * Rounded to cents before ceil, so float noise (60.0000000001) does not add a euro.
+ */
+export function berechneAbschlag({ verbrauchKwh, pvArbeitspreis, reststrompreis, grundgebuehr, pvAnteil }: AbschlagEingaben): number {
+  const values = [verbrauchKwh, pvArbeitspreis, reststrompreis, grundgebuehr, pvAnteil];
+  if (values.some((v) => !Number.isFinite(v) || v < 0) || pvAnteil > 1) {
+    throw new RangeError("berechneAbschlag: inputs must be finite, not negative, and pvAnteil at most 1");
+  }
+  const mischpreis = pvAnteil * pvArbeitspreis + (1 - pvAnteil) * reststrompreis;
+  const monatlich = grundgebuehr + (verbrauchKwh * mischpreis) / 12;
+  return Math.ceil(Math.round(monatlich * 100) / 100);
+}
+
+export interface AbschlagSpanne {
+  /** Running contracts that have an Abschlag. */
+  anzahl: number;
+  /** EUR per month over those contracts. */
+  summe: number;
+  min: number | null;
+  max: number | null;
+}
+
+/** Project level shows at most the sum or the range of the contracts' Abschläge, never one Abschlag of its own. */
+export function abschlagSpanne(vertraege: Pick<Stromvertrag, "bis" | "monatlicherAbschlag">[]): AbschlagSpanne {
+  const betraege = vertraege.filter((v) => v.bis === null && v.monatlicherAbschlag !== null).map((v) => v.monatlicherAbschlag as number);
+  return {
+    anzahl: betraege.length,
+    summe: Math.round(betraege.reduce((a, b) => a + b, 0) * 100) / 100,
+    min: betraege.length ? Math.min(...betraege) : null,
+    max: betraege.length ? Math.max(...betraege) : null,
+  };
+}
+
+/* ---------- Installation (onboarding step 4) ---------- */
+
+/** The landlord ticks these with their Fachbetrieb. Keys are stored, so never rename one. */
+export const INSTALLATION_TODOS = [
+  { key: "anmeldung_pv_messkonzept", label: "Anmeldung PV-Anlage & Messkonzept", zustaendig: "Fachbetrieb" },
+  { key: "installation_pv", label: "Installation PV-Anlage", zustaendig: "Fachbetrieb" },
+  { key: "fertigmeldung_pv", label: "Fertigmeldung der PV-Anlage", zustaendig: "Fachbetrieb" },
+  { key: "hauptzaehler_z1", label: "Hauptzähler Z1 gesetzt", zustaendig: "Fachbetrieb / VNB" },
+  { key: "hardware_installiert", label: "Hardware von Dach für Dach installiert", zustaendig: "Fachbetrieb" },
+  { key: "dokumentation", label: "Dokumentation der Installation an Dach für Dach", zustaendig: "Fachbetrieb / Vermieter" },
+] as const;
+export type InstallationTodoKey = (typeof INSTALLATION_TODOS)[number]["key"];
+const INSTALLATION_TODO_KEYS = INSTALLATION_TODOS.map((t) => t.key) as [InstallationTodoKey, ...InstallationTodoKey[]];
+
+/** "Ablauf der Installation", maintained by D4D. Same order as the database enum. */
+export const INSTALLATION_STATUS = ["hardware_verschickt", "installation_vor_ort", "pruefung", "abgeschlossen"] as const;
+export type InstallationStatus = (typeof INSTALLATION_STATUS)[number];
+export const INSTALLATION_STATUS_LABEL: Record<InstallationStatus, string> = {
+  hardware_verschickt: "Hardware an Installateur geschickt",
+  installation_vor_ort: "Installation vor Ort",
+  pruefung: "Prüfung: Daten kommen an",
+  abgeschlossen: "Installation abgeschlossen",
+};
+
+export interface Installation {
+  termin: string | null;
+  todos: InstallationTodoKey[];
+  /** Set by "D4D benachrichtigen". */
+  gemeldetAt: string | null;
+  status: InstallationStatus | null;
+}
+
+export const installationKundeSchema = z.object({
+  termin: dateOrEmpty,
+  todos: z.array(z.enum(INSTALLATION_TODO_KEYS)).refine((t) => new Set(t).size === t.length, "Jeden Punkt nur einmal angeben"),
+});
+export type InstallationKundeInput = z.infer<typeof installationKundeSchema>;
+
+/* ---------- Onboarding steps ---------- */
+
+export const ONBOARDING_STEPS = [
+  { key: "basisdaten", label: "Basisdaten eingeben" },
+  { key: "zaehler", label: "Zähler erfassen" },
+  { key: "vertraege", label: "Mieterstromverträge aufsetzen" },
+  { key: "installation", label: "Installation durchführen" },
+  { key: "portal", label: "Kundenportal & Abrechnung" },
+] as const;
+export type OnboardingStepKey = (typeof ONBOARDING_STEPS)[number]["key"];
+export type OnboardingStepState = "offen" | "erledigt";
+
+/** The data the five step states are derived from. Kept separate from Projekt so any view can build it. */
+export interface OnboardingStand {
+  basisdaten: Basisdaten;
+  steuer: Pick<Steuer, "umsatzsteuerpflichtig" | "ustId">;
+  zaehler: Pick<ZaehlerDaten, "id" | "mieterstrom">[];
+  vertraege: Pick<Stromvertrag, "zaehlerId" | "status" | "bis">[];
+  installationStatus: InstallationStatus | null;
+  portalFreigeschaltet: boolean;
+}
+
+/**
+ * Derived, never stored. A step is "erledigt" when:
+ * basisdaten: Basisdaten and Steuerliche Angaben pass their schemas;
+ * zaehler: at least one Mieterstrom meter exists;
+ * vertraege: every Mieterstrom meter has a running contract (no end date) that is signed;
+ * installation: D4D set the installation status to "abgeschlossen";
+ * portal: the portal is unlocked for the Projekt.
+ */
+export function stepState(stand: OnboardingStand): Record<OnboardingStepKey, OnboardingStepState> {
+  const state = (done: boolean): OnboardingStepState => (done ? "erledigt" : "offen");
+  const mieterstromZaehler = stand.zaehler.filter((z) => z.mieterstrom);
+  const signed = new Set(stand.vertraege.filter((v) => v.bis === null && v.status === "unterschrieben").map((v) => v.zaehlerId));
+  return {
+    basisdaten: state(
+      basisdatenSchema.safeParse(stand.basisdaten).success &&
+        steuerSchema.safeParse({ ...stand.steuer, reststromtarif: null }).success,
+    ),
+    zaehler: state(mieterstromZaehler.length > 0),
+    vertraege: state(mieterstromZaehler.length > 0 && mieterstromZaehler.every((z) => signed.has(z.id))),
+    installation: state(stand.installationStatus === "abgeschlossen"),
+    portal: state(stand.portalFreigeschaltet),
+  };
+}
+
+/* ------------------------------------------------------------------ */
 /* Admin-only records                                                  */
 /* ------------------------------------------------------------------ */
 
@@ -368,7 +693,7 @@ export const ROLE_LABEL: Record<Role, string> = {
 };
 
 /** Mirrors the audit_entitaet and audit_aktion enums of the API. */
-export const AUDIT_ENTITAETEN = ["kunde", "projekt", "wohnung", "zaehler", "stromvertrag", "anmeldung"] as const;
+export const AUDIT_ENTITAETEN = ["kunde", "projekt", "wohnung", "zaehler", "stromvertrag", "anmeldung", "belegung"] as const;
 export type AuditEntitaet = (typeof AUDIT_ENTITAETEN)[number];
 export const AUDIT_AKTIONEN = ["anlegen", "aendern", "loeschen", "anmelden"] as const;
 export type AuditAktion = (typeof AUDIT_AKTIONEN)[number];
@@ -380,6 +705,7 @@ const AUDIT_ENTITAET_LABEL: Record<AuditEntitaet, string> = {
   zaehler: "Zähler",
   stromvertrag: "Stromvertrag",
   anmeldung: "Anmeldung",
+  belegung: "Mieter",
 };
 
 const AUDIT_AKTION_LABEL: Record<AuditAktion, string> = {
@@ -446,6 +772,8 @@ export interface ProjektListItem {
   vermieterEmail: string;
   vertragsstatus: Vertragsstatus | null;
   progress: ProjektProgress;
+  /** The five onboarding steps, derived with stepState from the same rows as the detail page. */
+  onboarding: Record<OnboardingStepKey, OnboardingStepState>;
   konto: KontoStatus;
   mieterCount: number;
   bereitschaft: BereitschaftSummary;

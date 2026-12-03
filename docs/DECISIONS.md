@@ -18,6 +18,24 @@ Every entry here should trace back to a GitHub issue labeled `needs-decision` wh
 
 ---
 
+## Contracts per Zähler, Belegung history, standard conditions copied, Abschlag formula
+- **Date:** 2026-12-03
+- **Status:** Decided (approved by P1a6 in chat on 2026-12-03, including the schema change)
+- **Issue:** None for the model (decided directly with the human). Merging the journey and the onboarding: #48
+- **Context:** The onboarding rebuild follows the existing D4D onboarding flow (`app.dachfuerdach.de/onboarding`, read as reference only) in five steps. Its steps 2 and 3 need contracts per meter, a contract before the tenant is known, an owner contract for the Allgemeinstrom, and a monthly Abschlag per contract. The schema had one contract per Wohnung with the tenant's name on the contract and one `abschlag_default` per building.
+- **Decision:**
+  - A `stromvertrag` belongs to a `zaehler` (one open contract per Zähler, no overlapping periods). `startdatum` and `enddatum` are renamed `von` and `bis`. A contract has a `status`: `nicht_erstellt`, `wartet_auf_unterschrift`, `unterschrieben`.
+  - The tenant moves to a new table `belegung` per Zähler, with history: a Mieterwechsel ends one Belegung and starts the next, nothing is deleted. A contract points at the Belegung of its own Zähler, or at none for a contract with the owner. Erasure anonymises the Belegung.
+  - A `zaehler` gets a `bezeichnung` (required, the landlord's own label) and a `mieterstrom` flag (default true; false for PV-Erzeugung and Summenzähler).
+  - The Projekt's prices are standard conditions. A new contract copies them, never references them; `preise_abweichend` marks a contract whose prices differ. `projekt.abschlag_default` is removed: the Projekt shows at most the sum or range of its contracts' Abschläge.
+  - Abschlag formula (EUR per month): `Abschlag = ceil(Grundgebühr + Verbrauch_kWh_pro_Jahr × (pvAnteil × PV-Arbeitspreis + (1 − pvAnteil) × Reststrompreis) / 12)`, prices in EUR/kWh, rounded up to whole euros after rounding to cents. Implemented once as `berechneAbschlag` in `packages/shared`. `pvAnteil` is `projekt.pv_anteil_prognose` (0 to 1), set by admins only. The Abschlag is prefilled from the formula and stays editable per contract; `abschlag_manuell` records a hand-edited amount, which a recalculation must not overwrite.
+  - The readiness check "Preise und Abschlag" passes when the standard conditions are set and every Mieterstrom Zähler has a running contract with an Abschlag.
+  - The onboarding has five steps (`ONBOARDING_STEPS`: Basisdaten eingeben, Zähler erfassen, Mieterstromverträge aufsetzen, Installation durchführen, Kundenportal & Abrechnung). Their state is derived (`stepState`), never stored. The six-step journey (`vertragsstatus`, Dashboard stepper) stays separate for now. Whether to merge the two is still to be decided in #48.
+  - Installation state lives on the Projekt: `installation_termin`, `installation_todos` (keys of `INSTALLATION_TODOS`), `installation_gemeldet_at` and `installation_status` (set by D4D).
+  - Contract template and cover letter downloads are placeholders for now.
+  - Who may change what (from the brief, item 4, and the security review): kunden may edit the standard conditions (PV-Arbeitspreis, Reststrompreis, Grundgebühr) and, per contract, the status, the dates, the estimated consumption, the prices behind "Abweichende Preise" and the Abschlag. Only admins set `pv_anteil_prognose`, `installation_status`, `service_modell`, `zaehler.art`, `zaehler.wohnung_id`, the D4D Zählernummer and the MeLo. Kunden read `pv_anteil_prognose` because the contract editor computes the Abschlag in the browser.
+- **Consequences:** Migration `0005_vertrag_je_zaehler` moves every existing contract to the meter of its Wohnung (creating an Unterzähler where a Wohnung had none), copies each tenant into a Belegung, and copies `abschlag_default` into open contracts without an Abschlag (not flagged `abschlag_manuell`, so the formula replaces it once a consumption is entered; Abschläge already on a contract are flagged), and marks existing contracts `unterschrieben` only when they have a start date (otherwise `wartet_auf_unterschrift`). The API code and `0005` must deploy together. The one-time sheet import writes the `0004` shape and must run before `0005`. The web mock and HTTP clients implement the new `Api` methods in a follow-up; until then they fail with "noch nicht verfügbar", and the Mieter section in HTTP mode saves meter fields only. `docs/DATABASE.md` describes the model and the data moves.
+
 ## Invitations, password links and password change through Supabase Auth, sign-ins in the audit log
 - **Date:** 2026-11-26
 - **Status:** Decided (approval given by P1a6 in chat on 2026-11-26; P1a6 confirms at review before `backend/dev-testing` merges into `dev`)

@@ -1,7 +1,7 @@
 import { asc, desc, eq, sql } from "drizzle-orm";
 import type { Principal } from "../auth/principal";
 import type { Db } from "../db/client";
-import { kunde, projekt, stromvertrag, vertragsstatus, wohnung, zaehler } from "../db/schema";
+import { belegung, kunde, projekt, stromvertrag, vertragsstatus, wohnung, zaehler } from "../db/schema";
 import { conflict, notFound } from "../http/errors";
 import { changedFields } from "../validation/fields";
 import type { ProjektCreateInput, ProjektUpdateInput } from "../validation/inputs";
@@ -74,13 +74,17 @@ export function toKundeProjekt(row: ProjektRow) {
     grundgebuehrDefault: row.grundgebuehrDefault,
     pvArbeitspreisDefault: row.pvArbeitspreisDefault,
     reststrompreisDefault: row.reststrompreisDefault,
-    abschlagDefault: row.abschlagDefault,
+    pvAnteilPrognose: row.pvAnteilPrognose,
     oekostrom: row.oekostrom,
     reststromAnbieter: row.reststromAnbieter,
     reststromTarif: row.reststromTarif,
     startdatum: row.startdatum,
     netzbetreiber: row.netzbetreiber,
     kundeNotiz: row.kundeNotiz,
+    installationTermin: row.installationTermin,
+    installationTodos: row.installationTodos,
+    installationGemeldetAt: row.installationGemeldetAt,
+    installationStatus: row.installationStatus,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     ...journeyOf(row.vertragsstatus),
@@ -130,24 +134,42 @@ export async function createProjekt(db: Db, actor: Principal, kundeId: string, i
 }
 
 /**
- * Wohnungen and Zähler go with the Projekt (cascade). Stromverträge never do: they are checked here, and the restrict key on
- * stromvertrag.wohnung_id backs that up, so tenant contracts and invoices are never removed by this route.
+ * Wohnungen and Zähler go with the Projekt (cascade). Stromverträge and Belegungen never do: they are checked here, and the
+ * restrict keys on stromvertrag.zaehler_id and belegung.zaehler_id back that up, so tenant history and invoices are never
+ * removed by this route.
  */
 export function deleteProjekt(db: Db, actor: Principal, projektId: string) {
   return db.transaction(async (tx) => {
     const [vertrag] = await tx
       .select({ id: stromvertrag.id })
       .from(stromvertrag)
-      .innerJoin(wohnung, eq(wohnung.id, stromvertrag.wohnungId))
-      .where(eq(wohnung.projektId, projektId))
+      .innerJoin(zaehler, eq(zaehler.id, stromvertrag.zaehlerId))
+      .where(eq(zaehler.projektId, projektId))
       .limit(1);
-    if (vertrag) throw conflict("in_use");
+    const [mieter] = await tx
+      .select({ id: belegung.id })
+      .from(belegung)
+      .innerJoin(zaehler, eq(zaehler.id, belegung.zaehlerId))
+      .where(eq(zaehler.projektId, projektId))
+      .limit(1);
+    if (vertrag || mieter) throw conflict("in_use");
     const [row] = await tx.delete(projekt).where(eq(projekt.id, projektId)).returning({ id: projekt.id });
     if (!row) throw notFound();
     await writeAudit(tx, actor, { entitaet: "projekt", entitaetId: projektId, projektId, aktion: "loeschen", changes: [] });
   });
 }
 
+/** "D4D benachrichtigen" in onboarding step 4: stamps the time; a later report moves it forward. */
+export function meldeInstallation(db: Db, actor: Principal, projektId: string) {
+  return db.transaction(async (tx) => {
+    const [row] = await tx.update(projekt).set({ installationGemeldetAt: new Date() }).where(eq(projekt.id, projektId)).returning();
+    if (!row) throw notFound();
+    await writeAudit(tx, actor, { entitaet: "projekt", entitaetId: projektId, projektId, aktion: "aendern", changes: ["installationGemeldetAt"] });
+    return row;
+  });
+}
+
+/** Changing the standard conditions here never touches existing contracts: those hold copies (decided 2026-12-03). */
 export function updateProjekt(db: Db, actor: Principal, projektId: string, input: ProjektUpdateInput) {
   return db.transaction(async (tx) => {
     const [row] = await tx.update(projekt).set(input).where(eq(projekt.id, projektId)).returning();

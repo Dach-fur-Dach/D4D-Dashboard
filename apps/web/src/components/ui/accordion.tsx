@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 export const Accordion = A.Root;
 
 export function AccordionItem({ className, ...props }: React.ComponentProps<typeof A.Item>) {
-  return <A.Item className={cn("glass-inner overflow-hidden rounded-md", className)} {...props} />;
+  return <A.Item className={cn("border-b border-line", className)} {...props} />;
 }
 
 export function AccordionTrigger({ className, children, ...props }: React.ComponentProps<typeof A.Trigger>) {
@@ -16,7 +16,7 @@ export function AccordionTrigger({ className, children, ...props }: React.Compon
     <A.Header className="flex">
       <A.Trigger
         className={cn(
-          "group flex flex-1 items-center justify-between gap-4 px-5 py-4 text-left text-[16px] font-semibold leading-6 hover:bg-white/40 focus-visible:outline-[3px] focus-visible:-outline-offset-3 focus-visible:outline-ink",
+          "group flex flex-1 items-center justify-between gap-4 py-4 text-left text-[16px] font-medium leading-6 hover:text-brand-ink focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ink",
           className,
         )}
         {...props}
@@ -31,7 +31,7 @@ export function AccordionTrigger({ className, children, ...props }: React.Compon
 export function AccordionContent({ className, children, ...props }: React.ComponentProps<typeof A.Content>) {
   return (
     <A.Content className="acc-content overflow-hidden" {...props}>
-      <div className={cn("px-5 pb-5 text-[15px] leading-6 text-ink-soft", className)}>{children}</div>
+      <div className={cn("max-w-[80ch] pb-5 text-[15px] leading-6 text-ink-soft", className)}>{children}</div>
     </A.Content>
   );
 }

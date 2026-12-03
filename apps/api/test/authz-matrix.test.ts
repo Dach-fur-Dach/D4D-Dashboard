@@ -11,7 +11,7 @@ import { createTokenVerifier, signLocalToken } from "../src/auth/token";
 import { loadConfig, type Config } from "../src/config";
 import { createDb, type Db } from "../src/db/client";
 import { DEMO_PERSONAS } from "../src/db/demo-personas";
-import { kunde, projekt, stromvertrag, wohnung, zaehler } from "../src/db/schema";
+import { belegung, kunde, projekt, stromvertrag, wohnung, zaehler } from "../src/db/schema";
 import { createIsolatedDatabase } from "./isolated-db";
 
 /*
@@ -67,17 +67,27 @@ async function newWohnung(projektId = ids.projektA): Promise<string> {
 }
 
 async function newZaehler(projektId = ids.projektA): Promise<string> {
-  const [row] = await db.insert(zaehler).values({ projektId, art: "allgemeinstrom" }).returning({ id: zaehler.id });
+  const [row] = await db.insert(zaehler).values({ projektId, bezeichnung: unique("Matrix Zähler"), art: "allgemeinstrom" }).returning({ id: zaehler.id });
   return row.id;
 }
 
-async function newStromvertrag(enddatum: string | null = null): Promise<string> {
+/** A tenant (Belegung) with a contract on a fresh Zähler of Projekt A, both ending on `bis`. */
+async function newMieter(bis: string | null = null): Promise<{ zaehlerId: string; belegungId: string; vertragId: string }> {
+  const zaehlerId = await newZaehler();
+  const [tenancy] = await db
+    .insert(belegung)
+    .values({ zaehlerId, vorname: "Mia", nachname: "Matrix", von: "2025-01-01", bis })
+    .returning({ id: belegung.id });
   const [row] = await db
     .insert(stromvertrag)
-    .values({ wohnungId: await newWohnung(), vorname: "Mia", nachname: "Matrix", startdatum: "2025-01-01", enddatum })
+    .values({ zaehlerId, belegungId: tenancy.id, status: "unterschrieben", von: "2025-01-01", bis })
     .returning({ id: stromvertrag.id });
-  return row.id;
+  return { zaehlerId, belegungId: tenancy.id, vertragId: row.id };
 }
+
+const newStromvertrag = async (bis: string | null = null) => (await newMieter(bis)).vertragId;
+
+const neuerMieter = { vorname: "Noah", nachname: "Matrix", email: "", rechnungsadresse: "", von: "2026-03-01" };
 
 const A = (suffix = "") => `/api/projekte/${ids.projektA}${suffix}`;
 
@@ -138,7 +148,7 @@ const ROUTES: RouteCase[] = [
   {
     route: "POST /api/projekte/:projektId/zaehler",
     expected: projektScoped(201),
-    call: async () => ({ path: A("/zaehler"), body: { art: "allgemeinstrom" } }),
+    call: async () => ({ path: A("/zaehler"), body: { bezeichnung: "Allgemeinstrom" } }),
   },
   {
     route: "PATCH /api/projekte/:projektId/zaehler/:zaehlerId",
@@ -156,13 +166,13 @@ const ROUTES: RouteCase[] = [
     expected: projektScoped(201),
     call: async () => ({
       path: A("/stromvertraege"),
-      body: { wohnungId: await newWohnung(), vorname: "Ida", nachname: "Neumann", startdatum: "2026-12-01" },
+      body: { zaehlerId: await newZaehler(), von: "2026-12-01" },
     }),
   },
   {
     route: "PATCH /api/projekte/:projektId/stromvertraege/:vertragId",
     expected: projektScoped(200),
-    call: async () => ({ path: A(`/stromvertraege/${await newStromvertrag()}`), body: { nachname: "Neumann" } }),
+    call: async () => ({ path: A(`/stromvertraege/${await newStromvertrag()}`), body: { monatlicherAbschlag: 55 } }),
   },
   {
     route: "POST /api/projekte/:projektId/stromvertraege/:vertragId/anonymisieren",
@@ -171,6 +181,28 @@ const ROUTES: RouteCase[] = [
     call: async () => ({ path: A(`/stromvertraege/${await newStromvertrag("2026-01-31")}/anonymisieren`) }),
   },
   { route: "GET /api/projekte/:projektId/abrechnungen", expected: projektScoped(200), call: async () => ({ path: A("/abrechnungen") }) },
+  { route: "GET /api/projekte/:projektId/belegungen", expected: projektScoped(200), call: async () => ({ path: A("/belegungen") }) },
+  {
+    route: "POST /api/projekte/:projektId/zaehler/:zaehlerId/belegungen",
+    expected: projektScoped(201),
+    call: async () => ({ path: A(`/zaehler/${await newZaehler()}/belegungen`), body: neuerMieter }),
+  },
+  {
+    route: "PATCH /api/projekte/:projektId/belegungen/:belegungId",
+    expected: projektScoped(200),
+    call: async () => ({ path: A(`/belegungen/${(await newMieter()).belegungId}`), body: { rechnungsadresse: "Matrixweg 1, 10115 Berlin" } }),
+  },
+  {
+    route: "POST /api/projekte/:projektId/belegungen/:belegungId/beenden",
+    expected: projektScoped(200),
+    call: async () => ({ path: A(`/belegungen/${(await newMieter()).belegungId}/beenden`), body: { bis: "2026-02-28" } }),
+  },
+  {
+    route: "POST /api/projekte/:projektId/zaehler/:zaehlerId/mieterwechsel",
+    expected: projektScoped(201),
+    call: async () => ({ path: A(`/zaehler/${(await newMieter()).zaehlerId}/mieterwechsel`), body: { bis: "2026-02-28", neu: neuerMieter } }),
+  },
+  { route: "POST /api/projekte/:projektId/installation/melden", expected: projektScoped(200), call: async () => ({ path: A("/installation/melden") }) },
 
   /* ---------- D4D staff ---------- */
   { route: "GET /api/admin/kunden", expected: adminOnly(200), call: async () => ({ path: "/api/admin/kunden" }) },
@@ -342,11 +374,19 @@ describe("child ids of kunde A's Projekt, sent under kunde B's Projekt", () => {
     { name: "DELETE a Wohnung", method: "DELETE", call: async () => ({ path: B(`/wohnungen/${await newWohnung()}`) }) },
     { name: "PATCH a Zähler", method: "PATCH", call: async () => ({ path: B(`/zaehler/${await newZaehler()}`), body: { lageZaehlerschrank: "gekapert" } }) },
     { name: "DELETE a Zähler", method: "DELETE", call: async () => ({ path: B(`/zaehler/${await newZaehler()}`) }) },
-    { name: "PATCH a Stromvertrag", method: "PATCH", call: async () => ({ path: B(`/stromvertraege/${await newStromvertrag()}`), body: { nachname: "gekapert" } }) },
+    { name: "PATCH a Stromvertrag", method: "PATCH", call: async () => ({ path: B(`/stromvertraege/${await newStromvertrag()}`), body: { monatlicherAbschlag: 1 } }) },
     {
-      name: "POST a Stromvertrag for a Wohnung",
+      name: "POST a Stromvertrag for a Zähler",
       method: "POST",
-      call: async () => ({ path: B("/stromvertraege"), body: { wohnungId: await newWohnung(), vorname: "Eve", nachname: "Fremd" } }),
+      call: async () => ({ path: B("/stromvertraege"), body: { zaehlerId: await newZaehler() } }),
+    },
+    { name: "POST a Belegung for a Zähler", method: "POST", call: async () => ({ path: B(`/zaehler/${await newZaehler()}/belegungen`), body: neuerMieter }) },
+    { name: "PATCH a Belegung", method: "PATCH", call: async () => ({ path: B(`/belegungen/${(await newMieter()).belegungId}`), body: { vorname: "gekapert" } }) },
+    { name: "end a Belegung", method: "POST", call: async () => ({ path: B(`/belegungen/${(await newMieter()).belegungId}/beenden`), body: { bis: "2026-02-28" } }) },
+    {
+      name: "change the tenant of a Zähler",
+      method: "POST",
+      call: async () => ({ path: B(`/zaehler/${(await newMieter()).zaehlerId}/mieterwechsel`), body: { bis: "2026-02-28", neu: neuerMieter } }),
     },
   ];
 
@@ -362,23 +402,23 @@ describe("child ids of kunde A's Projekt, sent under kunde B's Projekt", () => {
     }
   }
 
-  // The composite foreign key answers a foreign Wohnung like a missing one (409 in_use), so it reveals nothing.
+  // Kunden may not set wohnungId at all, so a foreign Wohnung gets the same 400 as a missing one and reveals nothing.
   const sameAsMissingWohnung = async (method: string, path: string, body: (wohnungId: string) => object) => {
     const foreign = await newWohnung();
     const before = await snapshot();
     const toForeign = await send(method, path, tokens.kundeB, body(foreign));
     const toMissing = await send(method, path, tokens.kundeB, body(randomUUID()));
     assert.deepEqual(toForeign, toMissing);
-    assert.deepEqual([toForeign.status, toForeign.body?.error], [409, "in_use"]);
+    assert.deepEqual([toForeign.status, toForeign.body?.error], [400, "validation"]);
     assert.equal(await snapshot(), before);
   };
 
   test("POST a Zähler for kunde A's Wohnung: same answer as for a missing Wohnung, nothing changed", async () => {
-    await sameAsMissingWohnung("POST", B("/zaehler"), (wohnungId) => ({ art: "unterzaehler", wohnungId }));
+    await sameAsMissingWohnung("POST", B("/zaehler"), (wohnungId) => ({ bezeichnung: "WE", wohnungId }));
   });
 
   test("PATCH kunde B's own Zähler onto kunde A's Wohnung: same answer as for a missing Wohnung, nothing changed", async () => {
-    await sameAsMissingWohnung("PATCH", B(`/zaehler/${await newZaehler(ids.projektB)}`), (wohnungId) => ({ art: "unterzaehler", wohnungId }));
+    await sameAsMissingWohnung("PATCH", B(`/zaehler/${await newZaehler(ids.projektB)}`), (wohnungId) => ({ wohnungId }));
   });
 
   test("kunde A's Projekt answers like a Projekt that does not exist", async () => {
@@ -425,9 +465,27 @@ describe("existence probes through unique values", () => {
       .where(and(eq(zaehler.projektId, ids.projektA), eq(zaehler.art, "allgemeinstrom")))
       .limit(1);
     const B = `/api/projekte/${ids.projektB}/zaehler`;
-    const used = await send("POST", B, tokens.kundeB, { art: "allgemeinstrom", zaehlernummerD4d: nummer });
-    const unused = await send("POST", B, tokens.kundeB, { art: "allgemeinstrom", zaehlernummerD4d: `1D4D${randomUUID().slice(0, 7)}` });
+    const used = await send("POST", B, tokens.kundeB, { bezeichnung: "Allgemeinstrom", zaehlernummerD4d: nummer });
+    const unused = await send("POST", B, tokens.kundeB, { bezeichnung: "Allgemeinstrom", zaehlernummerD4d: `1D4D${randomUUID().slice(0, 7)}` });
     assert.equal(used.status, unused.status, `used: ${JSON.stringify(used.body)}`);
+  });
+});
+
+describe("admin-only fields on Zähler and Stromvertrag", () => {
+  test("kunde cannot set the Zähler art or move a Zähler to another Wohnung", async () => {
+    const B = `/api/projekte/${ids.projektB}/zaehler`;
+    const withArt = await send("POST", B, tokens.kundeB, { bezeichnung: "Allgemeinstrom", art: "allgemeinstrom" });
+    const withWohnung = await send("POST", B, tokens.kundeB, { bezeichnung: "Whg", wohnungId: randomUUID() });
+    assert.equal(withArt.status, 400, JSON.stringify(withArt.body));
+    assert.equal(withWohnung.status, 400, JSON.stringify(withWohnung.body));
+  });
+
+  test("kunde cannot set the Service-Modell of a Stromvertrag", async () => {
+    const res = await send("POST", `/api/projekte/${ids.projektB}/stromvertraege`, tokens.kundeB, {
+      zaehlerId: randomUUID(),
+      serviceModell: "premium",
+    });
+    assert.equal(res.status, 400, JSON.stringify(res.body));
   });
 });
 

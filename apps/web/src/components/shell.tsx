@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Activity, Building2, ClipboardList, CircleHelp, DoorOpen, FileText, FolderKanban, History, House, LogOut, Lock, Send, ShieldCheck, FlaskConical, UserRound, Zap } from "lucide-react";
-import { SECTION_KEYS, SECTION_LABEL } from "@d4d/shared";
+import { Activity, Building2, ClipboardList, CircleHelp, DoorOpen, FileText, FolderKanban, History, House, LogOut, Lock, Send, ShieldCheck, UserRound, Zap } from "lucide-react";
+import { ONBOARDING_STEPS } from "@d4d/shared";
 import { Logo } from "@/components/logo";
 import { cn, initials } from "@/lib/utils";
-import { sectionHref } from "@/lib/sections";
+import { stepHref } from "@/lib/sections";
 import { api } from "@/lib/api";
 import { ActiveProjektProvider, useActiveProjekt } from "@/components/active-projekt";
 import { ProjektSwitcher } from "@/components/projekt-switcher";
@@ -27,7 +27,7 @@ const kundeNav: NavItem[] = [
   { href: "/abrechnung", label: "Abrechnung", icon: FileText, gated: true },
   { href: "/zaehler", label: "Zähler", icon: Activity, gated: true },
   { href: "/reststrom", label: "Reststrom", icon: Zap, gated: true },
-  { href: "/meine-daten", label: "Meine Daten", icon: ClipboardList },
+  { href: "/meine-daten", label: "Onboarding", icon: ClipboardList },
   { href: "/fragen-antworten", label: "Fragen & Antworten", icon: CircleHelp },
   { href: "/konto", label: "Konto", icon: UserRound },
 ];
@@ -39,22 +39,22 @@ const adminNav: NavItem[] = [
   { href: "/konto", label: "Konto", icon: UserRound },
 ];
 
-/** Section links under "Meine Daten": one page per section. */
+/** Step links under "Meine Daten": the five onboarding steps. */
 function DatenSubNav() {
   const pathname = usePathname();
   return (
     <ul className="ml-[21px] mt-0.5 flex flex-col gap-0.5 border-l border-black/10 pl-3">
-      {SECTION_KEYS.map((k) => (
-        <li key={k}>
+      {ONBOARDING_STEPS.map(({ key, label }, i) => (
+        <li key={key}>
           <Link
-            href={sectionHref(k)}
-            aria-current={pathname === sectionHref(k) ? "page" : undefined}
+            href={stepHref(key)}
+            aria-current={pathname === stepHref(key) ? "page" : undefined}
             className={cn(
               "block rounded-md px-3 py-1.5 text-[13px] font-medium leading-[18px] transition-colors",
-              pathname === sectionHref(k) ? "bg-black/5 text-ink" : "text-ink-soft hover:bg-black/5 hover:text-ink",
+              pathname === stepHref(key) ? "bg-black/5 text-ink" : "text-ink-soft hover:bg-black/5 hover:text-ink",
             )}
           >
-            {SECTION_LABEL[k]}
+            {i + 1}. {label}
           </Link>
         </li>
       ))}
@@ -74,7 +74,6 @@ function ShellFrame({ session, children }: { session: Session; children: React.R
   const pathname = usePathname();
   const router = useRouter();
   const active = useActiveProjekt().active;
-  const progress = active?.progress;
   const isLocked = (item: NavItem) => !!item.gated && !!active && !active.portalFreigeschaltet;
   const nav = session.role === "admin" ? (session.mfa ? adminNav : adminNav.filter((n) => n.href === "/admin/2fa")) : kundeNav;
 
@@ -87,12 +86,12 @@ function ShellFrame({ session, children }: { session: Session; children: React.R
   }
 
   return (
-    <div data-portal className="mx-auto flex min-h-dvh w-full max-w-[1600px] gap-5 p-3 sm:p-4 lg:h-dvh lg:p-5">
+    <div data-portal className="mx-auto flex min-h-dvh w-full max-w-[2400px] gap-4 p-3 sm:p-4 lg:h-dvh lg:gap-5 lg:p-5 2xl:gap-6 2xl:p-6">
       {/* Sidebar (desktop) */}
       <aside className="glass-sidebar hidden w-72 shrink-0 flex-col rounded-xl p-4 lg:flex">
         <div className="px-3 pb-4 pt-3">
           <Logo />
-          <div className="mt-5 h-px bg-gradient-to-r from-brand-secondary via-brand to-transparent opacity-70" aria-hidden />
+          <div className="mt-5 h-px bg-line" aria-hidden />
         </div>
         {session.role === "kunde" && <ProjektSwitcher className="pb-4" />}
         <p className="px-3 pb-2 text-[12px] font-semibold uppercase tracking-[0.08em] text-ink-soft">
@@ -125,14 +124,6 @@ function ShellFrame({ session, children }: { session: Session; children: React.R
               {isActive(href) && <span className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-brand" aria-hidden />}
               <Icon className={cn("size-[18px]", isActive(href) && "text-brand")} strokeWidth={1.75} aria-hidden />
               {label}
-              {href === "/meine-daten" && progress && (
-                <span
-                  aria-label={`${progress.complete} von ${progress.required} Bereichen vollständig`}
-                  className="ml-auto text-[12px] font-medium tabular-nums text-ink-soft"
-                >
-                  {Math.round((progress.complete / progress.required) * 100)} %
-                </span>
-              )}
             </Link>
             {href === "/meine-daten" && pathname.startsWith("/meine-daten") && <DatenSubNav />}
             </div>
@@ -141,14 +132,8 @@ function ShellFrame({ session, children }: { session: Session; children: React.R
         </nav>
 
         <div className="mt-auto space-y-3">
-          <div className="flex items-start gap-2 glass-sidebar-note rounded-md px-3 py-2.5 text-[12px] leading-[18px] text-ink">
-            <FlaskConical className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span>
-              <strong className="font-semibold">Demo-Modus.</strong> Daten bleiben nur in diesem Browser.
-            </span>
-          </div>
           <div className="glass-sidebar-item flex items-center gap-3 rounded-lg p-2.5">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-secondary to-brand text-[13px] font-semibold text-ink" aria-hidden>
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-secondary text-[13px] font-semibold text-ink" aria-hidden>
               {initials(session.name)}
             </span>
             <div className="min-w-0 flex-1">
@@ -190,14 +175,14 @@ function ShellFrame({ session, children }: { session: Session; children: React.R
 
         {session.role === "kunde" && <ProjektSwitcher className="glass-strong rounded-lg p-3 lg:hidden" />}
 
-        <main className="glass-panel min-w-0 flex-1 rounded-xl lg:overflow-y-auto p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="glass-panel min-w-0 flex-1 rounded-xl p-4 sm:p-6 lg:overflow-y-auto lg:p-8 xl:p-10 2xl:px-14 2xl:py-12">{children}</main>
       </div>
       {session.role === "kunde" && pathname !== "/fragen-antworten" && (
         <Link
           href="/fragen-antworten"
           aria-label="Fragen & Antworten"
           title="Fragen & Antworten"
-          className="fixed bottom-6 right-6 z-30 flex size-14 items-center justify-center rounded-full bg-brand text-on-brand shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_24px_rgba(61,184,235,0.45)] transition-[filter] hover:brightness-95 focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ink"
+          className="fixed bottom-6 right-6 z-30 flex size-14 items-center justify-center rounded-full bg-brand text-on-brand shadow-card transition-[filter] hover:brightness-95 focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           <CircleHelp className="size-6" aria-hidden />
         </Link>

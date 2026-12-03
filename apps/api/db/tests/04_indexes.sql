@@ -21,7 +21,7 @@ FROM (VALUES
   ('projekt_updated_at_id_idx', 'CREATE INDEX projekt_updated_at_id_idx ON public.projekt USING btree (updated_at, id)'),
   ('wohnung_bezeichnung_idx', 'CREATE INDEX wohnung_bezeichnung_idx ON public.wohnung USING btree (bezeichnung)'),
   ('zaehler_art_created_at_idx', 'CREATE INDEX zaehler_art_created_at_idx ON public.zaehler USING btree (art, created_at)'),
-  ('stromvertrag_startdatum_idx', 'CREATE INDEX stromvertrag_startdatum_idx ON public.stromvertrag USING btree (startdatum)')
+  ('stromvertrag_von_idx', 'CREATE INDEX stromvertrag_von_idx ON public.stromvertrag USING btree (von)')
 ) AS reviewed(name, definition);
 
 SELECT t.eq(label || ' is served by ' || index_name || ' without a sort',
@@ -35,5 +35,5 @@ FROM (VALUES
   ('admin Projekt list', 'projekt_updated_at_id_idx', 'SELECT id FROM projekt ORDER BY updated_at DESC'),
   ('overview Wohnungen', 'wohnung_bezeichnung_idx', 'SELECT * FROM wohnung ORDER BY bezeichnung ASC'),
   ('overview Zähler', 'zaehler_art_created_at_idx', 'SELECT * FROM zaehler ORDER BY art ASC, created_at ASC'),
-  ('overview Stromverträge', 'stromvertrag_startdatum_idx', 'SELECT * FROM stromvertrag ORDER BY startdatum ASC')
+  ('overview Stromverträge', 'stromvertrag_von_idx', 'SELECT * FROM stromvertrag ORDER BY von ASC')
 ) AS route(label, index_name, query);

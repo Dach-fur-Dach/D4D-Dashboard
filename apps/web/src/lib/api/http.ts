@@ -1,13 +1,25 @@
 import {
   abrechnungsbereitschaftSchema,
+  isPortalUnlocked,
   projektProgress,
+  stepState,
   toKundeView,
   VERTRAGSSTATUS,
   ZAEHLER_ARTEN,
   type AuditEntry,
   type AuditPage,
+  type Belegung,
+  type BelegungInput,
   type BereitschaftSummary,
   type ChatMessage,
+  type Installation,
+  type InstallationStatus,
+  type InstallationTodoKey,
+  type StandardKonditionen,
+  type Stromvertrag,
+  type StromvertragInput,
+  type ZaehlerAdminInput,
+  type ZaehlerDaten,
   type KontoStatus,
   type LastChange,
   type KundeOption,
@@ -17,11 +29,12 @@ import {
   type ProjektListItem,
   type SectionKey,
   type SessionUser,
+  type StromvertragStatus,
   type WeitererZaehler,
   type ZaehlerArt,
 } from "@d4d/shared";
 import { cookieAttributes, SESSION_COOKIE, type Session } from "@/lib/session";
-import { ApiError, PROJEKT_IN_USE_MESSAGE } from "./errors";
+import { ApiError, ONBOARDING_MESSAGES, PROJEKT_IN_USE_MESSAGE } from "./errors";
 import type { Api, LoginResult } from "./index";
 import { HTTP_DEMO_ACCOUNTS } from "./http-demo-accounts";
 import * as supabaseAuth from "./supabase-auth";
@@ -68,9 +81,13 @@ interface ApiProjekt {
   grundgebuehrDefault: number | null;
   pvArbeitspreisDefault: number | null;
   reststrompreisDefault: number | null;
-  abschlagDefault: number | null;
+  pvAnteilPrognose: number | null;
   startdatum: string | null;
   kundeNotiz: string | null;
+  installationTermin: string | null;
+  installationTodos: InstallationTodoKey[];
+  installationGemeldetAt: string | null;
+  installationStatus: InstallationStatus | null;
   updatedAt: string;
 }
 
@@ -80,24 +97,32 @@ interface ApiWohnung {
   bezeichnung: string;
 }
 
-interface ApiZaehler {
-  id: string;
-  projektId: string;
-  wohnungId: string | null;
-  art: "unterzaehler" | "allgemeinstrom" | "waermepumpe" | "pv_erzeugung" | "summenzaehler" | null;
-  zaehlernummerAlt: string | null;
-  zaehlernummerD4d: string | null;
-  einbaudatum: string | null;
-}
+/** A `zaehler` row carries exactly the fields of ZaehlerDaten (plus timestamps). */
+type ApiZaehler = ZaehlerDaten;
 
-interface ApiVertrag {
-  id: string;
-  wohnungId: string;
+/** A `stromvertrag` row: one contract per Zähler at a time, with a tenant (Belegung) or with the owner. Prices in EUR. */
+type ApiVertragRow = Stromvertrag;
+
+interface ApiMieterDaten {
   vorname: string | null;
   nachname: string | null;
   rechnungsadresse: string | null;
-  startdatum: string | null;
-  enddatum: string | null;
+}
+
+/** GET /projekte/:id/stromvertraege adds the Zähler's label and Wohnung and the tenant (null for an owner contract). */
+interface ApiVertrag extends ApiVertragRow {
+  zaehlerBezeichnung: string;
+  wohnungId: string | null;
+  mieter: ApiMieterDaten | null;
+}
+
+interface ApiBelegung extends ApiMieterDaten {
+  id: string;
+  zaehlerId: string;
+  email: string | null;
+  von: string | null;
+  bis: string | null;
+  anonymisiertAt: string | null;
 }
 
 type ApiProjektListRow = ApiProjekt & {
@@ -114,7 +139,8 @@ interface ApiUebersicht {
   kunden: ApiKunde[];
   wohnungen: ApiWohnung[];
   zaehler: ApiZaehler[];
-  stromvertraege: ApiVertrag[];
+  stromvertraege: ApiVertragRow[];
+  belegungen: ApiBelegung[];
 }
 
 interface ApiMe {
@@ -155,6 +181,18 @@ const CODE_MESSAGES: Record<string, string> = {
   einladung_fehlgeschlagen: "Die Einladung konnte nicht versendet werden. Bitte versuchen Sie es erneut.",
   passwort_nicht_konfiguriert: "Das Ändern des Passworts ist auf diesem Server noch nicht eingerichtet. Bitte wenden Sie sich an Dach für Dach.",
   passwort_fehlgeschlagen: "Das Passwort konnte nicht geändert werden. Bitte versuchen Sie es erneut.",
+  preise_gesperrt: ONBOARDING_MESSAGES.preiseGesperrt,
+  kein_mieter: ONBOARDING_MESSAGES.keinMieter,
+  bereits_beendet: ONBOARDING_MESSAGES.bereitsBeendet,
+  anonymisiert: ONBOARDING_MESSAGES.anonymisiert,
+};
+
+/** Database rules behind a 400 `invalid` that a person can fix in the form. */
+const CONSTRAINT_MESSAGES: Record<string, string> = {
+  belegung_period: ONBOARDING_MESSAGES.zeitraum,
+  stromvertrag_period: ONBOARDING_MESSAGES.zeitraum,
+  belegung_no_overlap: ONBOARDING_MESSAGES.ueberschneidung,
+  stromvertrag_no_overlap: ONBOARDING_MESSAGES.ueberschneidung,
 };
 
 async function currentToken(): Promise<string | undefined> {
@@ -174,8 +212,10 @@ async function request<T>(method: string, path: string, body?: unknown, explicit
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   if (res.status === 204) return undefined as T;
-  const data = (await res.json().catch(() => ({}))) as { error?: string; issues?: { path: string; message: string }[] };
+  const data = (await res.json().catch(() => ({}))) as { error?: string; constraint?: string; issues?: { path: string; message: string }[] };
   if (res.ok) return data as T;
+  const constraintMessage = data.constraint ? CONSTRAINT_MESSAGES[data.constraint] : undefined;
+  if (constraintMessage) throw new ApiError("validation", constraintMessage, undefined, res.status);
   if (res.status === 400) {
     const issues = data.issues?.map((i) => ({ path: i.path.split("."), message: i.message }));
     throw new ApiError("validation", issues?.[0]?.message ?? "Bitte prüfen Sie Ihre Eingaben.", issues);
@@ -234,26 +274,28 @@ async function loadParts(id: string, admin: boolean): Promise<ProjektParts> {
   return { projekt, kunde, wohnungen, zaehler, vertraege };
 }
 
-/** One Mieter per Wohnung with a running contract. Ended and anonymised contracts are history, not shown here. */
+/** Running contracts with a tenant. Ended contracts are history, owner contracts have no Mieter. */
+const runningMieterVertraege = (vertraege: ApiVertrag[]) =>
+  vertraege.filter((v): v is ApiVertrag & { mieter: ApiMieterDaten } => v.bis === null && v.mieter !== null);
+
+/** One Mieter per Zähler with a running tenant contract. */
 function toMieter({ wohnungen, zaehler, vertraege }: ProjektParts): Mieter[] {
-  return vertraege
-    .filter((v) => v.enddatum === null)
-    .map((v) => {
-      const meter = zaehler.find((z) => z.art === "unterzaehler" && z.wohnungId === v.wohnungId);
-      return {
-        id: v.id,
-        vorname: text(v.vorname),
-        name: text(v.nachname),
-        wohnung: wohnungen.find((w) => w.id === v.wohnungId)?.bezeichnung ?? "",
-        rechnungsadresse: text(v.rechnungsadresse),
-        zaehler: {
-          zaehlertyp: meter ? "Unterzähler" : "",
-          nummerAlt: text(meter?.zaehlernummerAlt ?? null),
-          nummerNeu: text(meter?.zaehlernummerD4d ?? null),
-          einbaudatum: text(meter?.einbaudatum ?? null),
-        },
-      };
-    });
+  return runningMieterVertraege(vertraege).map((v) => {
+    const meter = zaehler.find((z) => z.id === v.zaehlerId);
+    return {
+      id: v.id,
+      vorname: text(v.mieter.vorname),
+      name: text(v.mieter.nachname),
+      wohnung: wohnungen.find((w) => w.id === v.wohnungId)?.bezeichnung ?? v.zaehlerBezeichnung,
+      rechnungsadresse: text(v.mieter.rechnungsadresse),
+      zaehler: {
+        zaehlertyp: meter?.art === "unterzaehler" ? "Unterzähler" : "Zähler",
+        nummerAlt: text(meter?.zaehlernummerAlt ?? null),
+        nummerNeu: text(meter?.zaehlernummerD4d ?? null),
+        einbaudatum: text(meter?.einbaudatum ?? null),
+      },
+    };
+  });
 }
 
 function toWeitereZaehler(zaehler: ApiZaehler[]): WeitererZaehler[] {
@@ -290,7 +332,6 @@ function toProjekt(parts: ProjektParts): Projekt {
       arbeitspreisPv: toCent(p.pvArbeitspreisDefault),
       arbeitspreisReststrom: toCent(p.reststrompreisDefault),
       grundgebuehr: p.grundgebuehrDefault,
-      abschlag: p.abschlagDefault,
       startdatum: text(p.startdatum),
     },
     steuer: { umsatzsteuerpflichtig: k.umsatzsteuerpflichtig ?? false, ustId: text(k.ustId), reststromtarif: null },
@@ -356,58 +397,43 @@ async function saveBasisdaten(parts: ProjektParts, d: Projekt["basisdaten"], adm
 /** Bug #15: only D4D sets the D4D Zählernummer, so a landlord may not change it; their number goes in as the old one. */
 const D4D_NUMMER_FIXED = "Die neue Zählernummer vergibt Dach für Dach.";
 
-async function saveUnterzaehler(projektId: string, wohnungId: string, m: Mieter, existing: ApiZaehler | undefined, admin: boolean) {
-  const fields = {
-    zaehlernummerAlt: m.zaehler.nummerAlt,
-    ...(admin ? { zaehlernummerD4d: m.zaehler.nummerNeu } : {}),
-    einbaudatum: nullIfEmpty(m.zaehler.einbaudatum),
-  };
-  if (existing) await patch(`/projekte/${projektId}/zaehler/${existing.id}`, fields);
-  else if (m.zaehler.nummerAlt || (admin && m.zaehler.nummerNeu) || m.zaehler.einbaudatum) {
-    await post(`/projekte/${projektId}/zaehler`, { art: "unterzaehler", wohnungId, ...fields });
-  }
-}
-
 function assertD4dNummerUnchanged(d: { mieter: Mieter[] }, zaehler: ApiZaehler[], vertraege: ApiVertrag[]) {
   const issues = d.mieter.flatMap((m, i) => {
-    const wohnungId = vertraege.find((v) => v.id === m.id)?.wohnungId;
-    const current = zaehler.find((z) => z.art === "unterzaehler" && z.wohnungId === wohnungId);
+    const zaehlerId = vertraege.find((v) => v.id === m.id)?.zaehlerId;
+    const current = zaehler.find((z) => z.id === zaehlerId);
     return m.zaehler.nummerNeu === text(current?.zaehlernummerD4d ?? null) ? [] : [{ path: ["mieter", String(i), "zaehler", "nummerNeu"], message: D4D_NUMMER_FIXED }];
   });
   if (issues.length > 0) throw new ApiError("validation", D4D_NUMMER_FIXED, issues);
 }
 
+function sameTenant(m: Mieter, v: ApiVertrag & { mieter: ApiMieterDaten }, label: string): boolean {
+  return m.vorname === text(v.mieter.vorname) && m.name === text(v.mieter.nachname) && m.rechnungsadresse === text(v.mieter.rechnungsadresse) && m.wohnung === label;
+}
+
 /**
- * A removed tenant ends their contract today; tenant history is never deleted.
- * A new tenant reuses a Wohnung with the same label when it has no running contract.
+ * Tenants now live on the Belegung of a Zähler (decided 2026-12-03) and are added and changed through `api.belegungen`.
+ * This older section form only saves the meter fields of the running tenants; adding, removing or renaming a tenant is refused.
  */
 async function saveMieter(parts: ProjektParts, d: { mieter: Mieter[] }, admin: boolean) {
   const pid = parts.projekt.id;
   if (!admin) assertD4dNummerUnchanged(d, parts.zaehler, parts.vertraege);
-  const running = new Map(parts.vertraege.filter((v) => v.enddatum === null).map((v) => [v.id, v]));
-  const today = new Date().toISOString().slice(0, 10);
+  const current = toMieter(parts);
+  const running = new Map(runningMieterVertraege(parts.vertraege).map((v) => [v.id, v]));
+  const tenantsChanged =
+    d.mieter.length !== running.size ||
+    d.mieter.some((m) => {
+      const v = running.get(m.id);
+      return !v || !sameTenant(m, v, current.find((c) => c.id === m.id)?.wohnung ?? "");
+    });
+  if (tenantsChanged) throw notAvailable("Das Ändern von Mietern");
 
   for (const m of d.mieter) {
-    const vertrag = running.get(m.id);
-    if (vertrag) {
-      running.delete(m.id);
-      await patch(`/projekte/${pid}/stromvertraege/${vertrag.id}`, { vorname: m.vorname, nachname: m.name, rechnungsadresse: m.rechnungsadresse });
-      const wohnung = parts.wohnungen.find((w) => w.id === vertrag.wohnungId);
-      if (wohnung && wohnung.bezeichnung !== m.wohnung) await patch(`/projekte/${pid}/wohnungen/${wohnung.id}`, { bezeichnung: m.wohnung });
-      const meter = parts.zaehler.find((z) => z.art === "unterzaehler" && z.wohnungId === vertrag.wohnungId);
-      await saveUnterzaehler(pid, vertrag.wohnungId, m, meter, admin);
-      continue;
-    }
-    const occupied = new Set(parts.vertraege.filter((v) => v.enddatum === null).map((v) => v.wohnungId));
-    const free = parts.wohnungen.find((w) => w.bezeichnung === m.wohnung && !occupied.has(w.id));
-    const wohnungId = free?.id ?? (await post<ApiWohnung>(`/projekte/${pid}/wohnungen`, { bezeichnung: m.wohnung })).id;
-    await post(`/projekte/${pid}/stromvertraege`, { wohnungId, vorname: m.vorname, nachname: m.name, rechnungsadresse: m.rechnungsadresse });
-    const meter = parts.zaehler.find((z) => z.art === "unterzaehler" && z.wohnungId === wohnungId);
-    await saveUnterzaehler(pid, wohnungId, m, meter, admin);
-  }
-
-  for (const ended of running.values()) {
-    await patch(`/projekte/${pid}/stromvertraege/${ended.id}`, { startdatum: ended.startdatum ?? today, enddatum: today });
+    const zaehlerId = running.get(m.id)?.zaehlerId;
+    await patch(`/projekte/${pid}/zaehler/${zaehlerId}`, {
+      zaehlernummerAlt: m.zaehler.nummerAlt,
+      ...(admin ? { zaehlernummerD4d: m.zaehler.nummerNeu } : {}),
+      einbaudatum: nullIfEmpty(m.zaehler.einbaudatum),
+    });
   }
 }
 
@@ -429,6 +455,7 @@ async function saveWeitereZaehler(parts: ProjektParts, d: { zaehler: WeitererZae
 
   for (const z of d.zaehler) {
     const fields = { art: LABEL_TO_ART[z.art], einbaudatum: nullIfEmpty(z.einbaudatum) };
+    const neu = { bezeichnung: z.art, mieterstrom: z.art !== "PV-Erzeugung" && z.art !== "Summenzähler" };
     const current = existing.get(z.id);
     const numberField = numberFieldOf(current, admin);
     // A landlord cannot send the D4D number at all, not even unchanged.
@@ -437,7 +464,7 @@ async function saveWeitereZaehler(parts: ProjektParts, d: { zaehler: WeitererZae
       existing.delete(z.id);
       await patch(`/projekte/${pid}/zaehler/${z.id}`, { ...fields, ...number });
     } else {
-      await post(`/projekte/${pid}/zaehler`, { ...fields, ...number });
+      await post(`/projekte/${pid}/zaehler`, { ...neu, ...fields, ...number });
     }
   }
   for (const removed of existing.values()) await request("DELETE", `/projekte/${pid}/zaehler/${removed.id}`);
@@ -448,7 +475,6 @@ async function savePreise(parts: ProjektParts, d: Projekt["preise"]) {
     pvArbeitspreisDefault: toEuro(d.arbeitspreisPv),
     reststrompreisDefault: toEuro(d.arbeitspreisReststrom),
     grundgebuehrDefault: d.grundgebuehr,
-    abschlagDefault: d.abschlag,
     startdatum: nullIfEmpty(d.startdatum),
   });
 }
@@ -609,8 +635,13 @@ function toProjektListe(u: ApiUebersicht): ProjektListItem[] {
   const kunden = new Map(u.kunden.map((k) => [k.id, k]));
   const wohnungen = groupBy(u.wohnungen, (w) => w.projektId);
   const zaehler = groupBy(u.zaehler, (z) => z.projektId);
-  const projektOfWohnung = new Map(u.wohnungen.map((w) => [w.id, w.projektId]));
-  const vertraege = groupBy(u.stromvertraege, (v) => projektOfWohnung.get(v.wohnungId) ?? "");
+  const zaehlerById = new Map(u.zaehler.map((z) => [z.id, z]));
+  const belegungen = new Map(u.belegungen.map((b) => [b.id, b]));
+  const withDetails = (v: ApiVertragRow): ApiVertrag => {
+    const meter = zaehlerById.get(v.zaehlerId);
+    return { ...v, zaehlerBezeichnung: meter?.bezeichnung ?? "", wohnungId: meter?.wohnungId ?? null, mieter: v.belegungId ? (belegungen.get(v.belegungId) ?? null) : null };
+  };
+  const vertraege = groupBy(u.stromvertraege.map(withDetails), (v) => zaehlerById.get(v.zaehlerId)?.projektId ?? "");
   return u.projekte.flatMap((r) => {
     const kunde = kunden.get(r.kundeId);
     // The five queries are not one snapshot: a Projekt created in between is skipped until the next load.
@@ -623,6 +654,14 @@ function toProjektListe(u: ApiUebersicht): ProjektListItem[] {
       vermieterEmail: text(r.kundeEmail),
       vertragsstatus: statusOf(r),
       progress: projektProgress(p),
+      onboarding: stepState({
+        basisdaten: p.basisdaten,
+        steuer: p.steuer,
+        zaehler: zaehler.get(r.id) ?? [],
+        vertraege: vertraege.get(r.id) ?? [],
+        installationStatus: r.installationStatus ?? null,
+        portalFreigeschaltet: isPortalUnlocked(p.vertragsstatus),
+      }),
       konto: r.konto,
       mieterCount: p.mieter.length,
       bereitschaft: r.bereitschaft,
@@ -635,6 +674,89 @@ function toProjektListe(u: ApiUebersicht): ProjektListItem[] {
 async function loadFull(id: string): Promise<Projekt> {
   return toProjekt(await loadParts(id, isAdmin()));
 }
+
+/* ---------------- onboarding: API rows to the shared types and back ---------------- */
+
+/** The rows carry timestamps too; the UI types do not. */
+const toZaehlerDaten = (z: ApiZaehler): ZaehlerDaten => ({
+  id: z.id,
+  projektId: z.projektId,
+  bezeichnung: z.bezeichnung,
+  bauart: z.bauart,
+  zaehlernummerAlt: z.zaehlernummerAlt,
+  zaehlernummerD4d: z.zaehlernummerD4d,
+  mieterstrom: z.mieterstrom,
+  art: z.art,
+  wohnungId: z.wohnungId,
+  einbaudatum: z.einbaudatum,
+  lageZaehlerschrank: z.lageZaehlerschrank,
+  melo: z.melo,
+  malo: z.malo,
+});
+
+const toBelegung = (b: ApiBelegung): Belegung => ({
+  id: b.id,
+  zaehlerId: b.zaehlerId,
+  vorname: b.vorname,
+  nachname: b.nachname,
+  email: b.email,
+  rechnungsadresse: b.rechnungsadresse,
+  von: b.von,
+  bis: b.bis,
+  anonymisiert: b.anonymisiertAt !== null,
+});
+
+const toStromvertrag = (v: ApiVertragRow): Stromvertrag => ({
+  id: v.id,
+  zaehlerId: v.zaehlerId,
+  belegungId: v.belegungId,
+  status: v.status,
+  von: v.von,
+  bis: v.bis,
+  pvArbeitspreis: v.pvArbeitspreis,
+  reststrompreis: v.reststrompreis,
+  grundgebuehr: v.grundgebuehr,
+  verbrauchGeschaetztKwh: v.verbrauchGeschaetztKwh,
+  monatlicherAbschlag: v.monatlicherAbschlag,
+  abschlagManuell: v.abschlagManuell,
+  preiseAbweichend: v.preiseAbweichend,
+});
+
+const toKonditionen = (p: ApiProjekt): StandardKonditionen => ({
+  pvArbeitspreis: p.pvArbeitspreisDefault,
+  reststrompreis: p.reststrompreisDefault,
+  grundgebuehr: p.grundgebuehrDefault,
+  pvAnteilPrognose: p.pvAnteilPrognose,
+});
+
+const toInstallation = (p: ApiProjekt): Installation => ({
+  termin: p.installationTermin,
+  todos: p.installationTodos,
+  gemeldetAt: p.installationGemeldetAt,
+  status: p.installationStatus,
+});
+
+/** The forms send "" for an unset date; the API wants null. Empty text fields it clears itself. */
+function withDates<T extends Record<string, unknown>>(input: T, keys: (keyof T)[]): Record<string, unknown> {
+  const body: Record<string, unknown> = { ...input };
+  for (const key of keys) if (body[key as string] === "") body[key as string] = null;
+  return body;
+}
+
+const zaehlerBody = (input: Partial<ZaehlerAdminInput>) => withDates(input, ["einbaudatum"]);
+const vertragBody = (input: Partial<StromvertragInput>) => withDates(input, ["von", "bis"]);
+
+/** A 409 with the generic code means one specific rule on this call; the caller names it. */
+async function explain409<T>(call: Promise<T>, message: string): Promise<T> {
+  try {
+    return await call;
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 409) throw new ApiError("validation", message, undefined, 409);
+    throw e;
+  }
+}
+
+const O = (projektId: string, suffix = "") => `/projekte/${projektId}${suffix}`;
 
 /* ---------------- implementation ---------------- */
 
@@ -815,6 +937,85 @@ export const httpApi: Api = {
     async sendInvite(projektId) {
       const { kundeId } = await get<ApiProjekt>(`/projekte/${projektId}`);
       return post<{ email: string }>(`/admin/kunden/${kundeId}/einladen`, {});
+    },
+  },
+
+  zaehler: {
+    async list(projektId) {
+      return (await get<ApiZaehler[]>(O(projektId, "/zaehler"))).map(toZaehlerDaten);
+    },
+    async create(projektId, input) {
+      return toZaehlerDaten(await post<ApiZaehler>(O(projektId, "/zaehler"), zaehlerBody(input)));
+    },
+    async update(projektId, zaehlerId, input) {
+      return toZaehlerDaten(await patch<ApiZaehler>(O(projektId, `/zaehler/${zaehlerId}`), zaehlerBody(input)));
+    },
+    async remove(projektId, zaehlerId) {
+      await explain409(request("DELETE", O(projektId, `/zaehler/${zaehlerId}`)), ONBOARDING_MESSAGES.zaehlerInUse);
+    },
+  },
+
+  belegungen: {
+    async list(projektId) {
+      return (await get<ApiBelegung[]>(O(projektId, "/belegungen"))).map(toBelegung);
+    },
+    async create(projektId, zaehlerId, input: BelegungInput) {
+      const row = post<ApiBelegung>(O(projektId, `/zaehler/${zaehlerId}/belegungen`), input);
+      return toBelegung(await explain409(row, ONBOARDING_MESSAGES.mieterVorhanden));
+    },
+    async update(projektId, belegungId, input) {
+      return toBelegung(await patch<ApiBelegung>(O(projektId, `/belegungen/${belegungId}`), input));
+    },
+    async beenden(projektId, belegungId, input) {
+      return toBelegung(await post<ApiBelegung>(O(projektId, `/belegungen/${belegungId}/beenden`), input));
+    },
+    async mieterwechsel(projektId, zaehlerId, input) {
+      const res = await post<{ beendet: ApiBelegung; neu: ApiBelegung }>(O(projektId, `/zaehler/${zaehlerId}/mieterwechsel`), input);
+      return { beendet: toBelegung(res.beendet), neu: toBelegung(res.neu) };
+    },
+  },
+
+  stromvertraege: {
+    async list(projektId) {
+      return (await get<ApiVertrag[]>(O(projektId, "/stromvertraege"))).map(toStromvertrag);
+    },
+    async create(projektId, input) {
+      const row = post<ApiVertragRow>(O(projektId, "/stromvertraege"), vertragBody(input));
+      return toStromvertrag(await explain409(row, ONBOARDING_MESSAGES.vertragLaeuft));
+    },
+    async update(projektId, vertragId, input) {
+      return toStromvertrag(await patch<ApiVertragRow>(O(projektId, `/stromvertraege/${vertragId}`), vertragBody(input)));
+    },
+  },
+
+  /** The standard conditions are the Projekt's default prices; contracts hold copies, so saving them changes no contract. */
+  konditionen: {
+    async get(projektId) {
+      return toKonditionen(await get<ApiProjekt>(O(projektId)));
+    },
+    async save(projektId, input) {
+      const body = {
+        pvArbeitspreisDefault: input.pvArbeitspreis,
+        reststrompreisDefault: input.reststrompreis,
+        grundgebuehrDefault: input.grundgebuehr,
+        ...("pvAnteilPrognose" in input ? { pvAnteilPrognose: input.pvAnteilPrognose } : {}),
+      };
+      return toKonditionen(await patch<ApiProjekt>(O(projektId), body));
+    },
+  },
+
+  installation: {
+    async get(projektId) {
+      return toInstallation(await get<ApiProjekt>(O(projektId)));
+    },
+    async save(projektId, input) {
+      return toInstallation(await patch<ApiProjekt>(O(projektId), { installationTermin: nullIfEmpty(input.termin), installationTodos: input.todos }));
+    },
+    async melden(projektId) {
+      return toInstallation(await post<ApiProjekt>(O(projektId, "/installation/melden"), {}));
+    },
+    async setStatus(projektId, status) {
+      return toInstallation(await patch<ApiProjekt>(O(projektId), { installationStatus: status }));
     },
   },
 

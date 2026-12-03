@@ -6,6 +6,7 @@ Earlier entries from the pre-monorepo Portal repository are not carried over. Th
 
 | Date | Entry | Human | Agent | Status | Review needed |
 |---|---|---|---|---|---|
+| 2026-12-03 | [onboarding-vertraege](ai-docs/2026-12-03_1230_onboarding-vertraege.md) | P1a6 | Claude Code (Opus 5.5 and Sonnet 5.5, two workflows of 8 and 6 agents) | Done | Yes: migration 0005 data moves, kunde vs admin fields, not tested on real Supabase |
 | 2026-11-26 | [change-log-readiness-auth-flow](ai-docs/2026-11-26_1505_change-log-readiness-auth-flow.md) | P1a6 | Claude Code (Opus 5.5, workflow of 6 agents) | Done | Yes: migration 0004, service key and password routes, public /passwort-* pages, hook root; not tested in a browser or on real Supabase |
 | 2026-11-26 | [design-doc-console-checks](ai-docs/2026-11-26_1305_design-doc-console-checks.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: DESIGN.md page status, O1 and O2 marked done on P1a6's word |
 | 2026-11-26 | [dev-testing-branch](ai-docs/2026-11-26_1224_dev-testing-branch.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: count subquery fix (#40), squashed Dependabot bumps incl. CI actions v7, #27 left open |

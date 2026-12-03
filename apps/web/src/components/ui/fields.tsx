@@ -4,8 +4,10 @@ import * as React from "react";
 import { AlertCircle, ChevronDown, Eye, EyeOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const control =
-  "glass-field w-full rounded-sm px-3.5 py-2.5 text-[15px] leading-[22px] text-ink placeholder:text-ink-soft/70 disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ink";
+/** Size, type and focus of every text control, without its surface. */
+export const controlBase =
+  "w-full rounded-sm px-3.5 py-2.5 text-[15px] leading-[22px] text-ink placeholder:text-ink-muted disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ink";
+const control = cn("glass-field", controlBase);
 
 export function Field({
   label,
@@ -248,7 +250,7 @@ export function SwitchField({
       >
         <span
           className={cn(
-            "absolute top-0.5 size-5 rounded-full bg-white shadow-soft transition-transform",
+            "absolute left-0 top-0.5 size-5 rounded-full bg-white shadow-soft transition-transform",
             checked ? "translate-x-[22px]" : "translate-x-0.5",
           )}
         />

@@ -3,17 +3,23 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, FileCheck2, Upload } from "lucide-react";
-import { projektProgress, type KundeProjekt } from "@d4d/shared";
+import type { KundeProjekt } from "@d4d/shared";
 import { cn, formatDate, formatDateTime, formatDecimal } from "@/lib/utils";
 import { useActiveProjekt } from "@/components/active-projekt";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { ProgressMeter } from "@/components/progress-meter";
 import { StatusBadge } from "@/components/status-badge";
-import { PageHeader } from "@/components/page-state";
+import { ErrorState, LoadingBlocks, PageHeader } from "@/components/page-state";
+import { AbschlaegeListe } from "@/components/vertraege/abschlaege-liste";
+import { useVertragsdaten } from "@/components/vertraege/use-vertragsdaten";
+import type { Vertragsdaten } from "@/components/vertraege/vertragsdaten";
+import { WohneinheitenListe } from "@/components/vertraege/wohneinheiten-liste";
 import { ProjektPage } from "./projekt-page";
 
 const panel = "glass-inner rounded-lg";
+/** One white surface with rows and dividers inside, no boxes in boxes. Frameless on phones. */
+const flat = "bg-surface sm:rounded-xl sm:p-7 sm:shadow-[inset_0_0_0_1px_var(--line)] xl:p-9";
 const th = "px-5 py-3 text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-soft";
 const td = "px-5 py-3.5 text-[14px] leading-5";
 
@@ -44,23 +50,6 @@ function EditLink({ href, children }: { href: string; children: React.ReactNode 
 }
 
 const meterNumber = (nummerNeu: string, nummerAlt: string) => nummerNeu || nummerAlt || "";
-const zaehlerCount = (p: KundeProjekt) => p.mieter.filter((m) => meterNumber(m.zaehler.nummerNeu, m.zaehler.nummerAlt)).length + p.weitereZaehler.length;
-
-/* ---------------- Dashboard stats (shown on the merged Dashboard page) ---------------- */
-
-export function OverviewStats({ projekt }: { projekt: KundeProjekt }) {
-  const progress = projektProgress(projekt);
-  const unlocked = projekt.portalFreigeschaltet;
-  return (
-    <div className="grid gap-5 sm:grid-cols-3">
-      <Stat label="Wohneinheiten" value={projekt.mieter.length} href={unlocked ? "/wohneinheiten" : undefined} />
-      <Stat label="Zähler" value={zaehlerCount(projekt)} href={unlocked ? "/zaehler" : undefined} />
-      <Stat label="Angaben" href="/meine-daten/basisdaten">
-        <ProgressMeter className="mt-3" done={progress.complete} total={progress.required} label="Bereiche" />
-      </Stat>
-    </div>
-  );
-}
 
 /* ---------------- Immobilien ---------------- */
 
@@ -100,44 +89,25 @@ export function ImmobilienView() {
 
 /* ---------------- Wohneinheiten ---------------- */
 
+/** Loads the contract data of the Projekt and hands it to `children` once it is there. */
+function MitVertragsdaten({ projektId, children }: { projektId: string; children: (daten: Vertragsdaten, reload: () => void) => React.ReactNode }) {
+  const { data, error, loading, reload } = useVertragsdaten(projektId);
+  if (data) return <>{children(data, reload)}</>;
+  if (error) return <ErrorState message={error.message} onRetry={reload} />;
+  return loading ? <LoadingBlocks rows={2} /> : null;
+}
+
 export function WohneinheitenView() {
   return (
     <ProjektPage title="Wohneinheiten">
       {(p) => (
-        <div className="space-y-4">
-          <div className={cn(panel, "overflow-x-auto")}>
-            {p.mieter.length === 0 ? (
-              <p className="px-6 py-12 text-center text-[15px] text-ink-soft">Noch keine Wohneinheiten erfasst.</p>
-            ) : (
-              <table className="w-full text-left">
-                <thead className="bg-white/50">
-                  <tr>
-                    <th scope="col" className={th}>Wohnung</th>
-                    <th scope="col" className={th}>Mieter</th>
-                    <th scope="col" className={th}>Zählernummer</th>
-                    <th scope="col" className={th}>Zähler</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/70">
-                  {p.mieter.map((m) => {
-                    const nummer = meterNumber(m.zaehler.nummerNeu, m.zaehler.nummerAlt);
-                    return (
-                      <tr key={m.id}>
-                        <td className={cn(td, "font-semibold")}>{m.wohnung}</td>
-                        <td className={td}>{`${m.vorname} ${m.name}`}</td>
-                        <td className={cn(td, "tabular-nums")}>{nummer || "–"}</td>
-                        <td className={td}>
-                          <Badge tone={nummer && m.zaehler.zaehlertyp ? "success" : "muted"}>{nummer && m.zaehler.zaehlertyp ? "Erfasst" : "Unvollständig"}</Badge>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-          </div>
-          <EditLink href="/meine-daten/mieter">Mieter & Zähler bearbeiten</EditLink>
-        </div>
+        <section className={flat} aria-label="Zähler, Mieter und Verträge">
+          <p className="mb-6 max-w-[80ch] text-[15px] leading-6 text-ink-muted">
+            Pro Zähler sehen Sie den aktuellen Mieter und Vertrag. In der Zeile finden Sie den Verlauf, bearbeiten den Vertrag oder erfassen einen
+            Mieterwechsel.
+          </p>
+          <MitVertragsdaten projektId={p.id}>{(daten, reload) => <WohneinheitenListe projektId={p.id} daten={daten} onGeaendert={reload} />}</MitVertragsdaten>
+        </section>
       )}
     </ProjektPage>
   );
@@ -215,26 +185,26 @@ export function AbrechnungView() {
   return (
     <ProjektPage title="Abrechnung">
       {(p) => (
-        <div className="space-y-6">
-          <div className="grid gap-5 sm:grid-cols-3">
-            <Stat label="Abschlag" value={p.preise.abschlag === null ? "–" : `${formatDecimal(p.preise.abschlag)} €`}>
-              <p className="text-[13px] text-ink-soft">pro Monat</p>
-            </Stat>
-            <Stat label="Grundgebühr" value={p.preise.grundgebuehr === null ? "–" : `${formatDecimal(p.preise.grundgebuehr)} €`}>
-              <p className="text-[13px] text-ink-soft">pro Monat</p>
-            </Stat>
-            <Stat label="Startdatum" value={p.preise.startdatum ? formatDate(p.preise.startdatum) : "–"} />
-          </div>
-          <section className={cn(panel, "flex items-start gap-4 p-6")} aria-labelledby="abr-h">
+        <div className={cn(flat, "space-y-10")}>
+          <section aria-labelledby="vertraege-h">
+            <h2 id="vertraege-h" className="text-[20px] font-medium leading-7 tracking-[-0.01em]">
+              Preise und Abschläge je Vertrag
+            </h2>
+            <p className="mb-6 mt-1 max-w-[80ch] text-[15px] leading-6 text-ink-muted">
+              Jeder Zähler wird über seinen eigenen Vertrag abgerechnet, auch Allgemeinstrom und Wärmepumpe. Öffnen Sie eine Zeile, um Preise und Abschlag
+              des Vertrags zu bearbeiten.
+            </p>
+            <MitVertragsdaten projektId={p.id}>{(daten, reload) => <AbschlaegeListe projektId={p.id} daten={daten} onGeaendert={reload} />}</MitVertragsdaten>
+          </section>
+          <section className="flex items-start gap-4 border-t border-line pt-8" aria-labelledby="abr-h">
             <FileCheck2 className="mt-0.5 size-6 shrink-0" aria-hidden />
             <div>
-              <h2 id="abr-h" className="text-[18px] font-bold leading-6">Jahresabrechnung</h2>
-              <p className="mt-1 text-[15px] leading-6 text-ink-soft">
-                Die Jahresabrechnung erhalten Sie zu Beginn des folgenden Jahres. Sie erscheint dann hier.
+              <h2 id="abr-h" className="text-[18px] font-medium leading-6">Jahresabrechnung</h2>
+              <p className="mt-1 text-[15px] leading-6 text-ink-muted">
+                Die Jahresabrechnung erhalten Sie zu Beginn des folgenden Jahres, eine je Vertrag. Sie erscheint dann hier.
               </p>
             </div>
           </section>
-          <EditLink href="/meine-daten/preise">Preise & Abschläge bearbeiten</EditLink>
         </div>
       )}
     </ProjektPage>

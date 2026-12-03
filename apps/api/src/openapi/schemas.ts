@@ -48,7 +48,16 @@ export const schemas = {
   wohnung: row("Wohnung", "wohnung"),
   zaehler: row("Zaehler", "zaehler"),
   stromvertrag: row("Stromvertrag", "stromvertrag"),
+  belegung: row("Belegung", "belegung"),
   abrechnung: row("Abrechnung", "abrechnung"),
+  mieterwechsel: z
+    .object({
+      beendet: z.object({ id }).passthrough(),
+      neu: z.object({ id }).passthrough(),
+      vertragBeendet: z.object({ id }).passthrough().nullable(),
+      vertragNeu: z.object({ id }).passthrough(),
+    })
+    .openapi("Mieterwechsel", { description: "The ended and the new `belegung` row, the ended `stromvertrag` (null when none ran) and the new one" }),
   uebersicht: z
     .object({
       projekte: z.array(z.object({ id, zuletztGeaendert: lastChange, bereitschaft: bereitschaftSummary }).passthrough()),
@@ -56,6 +65,7 @@ export const schemas = {
       wohnungen: z.array(z.object({ id }).passthrough()),
       zaehler: z.array(z.object({ id }).passthrough()),
       stromvertraege: z.array(z.object({ id }).passthrough()),
+      belegungen: z.array(z.object({ id }).passthrough()),
     })
     .openapi("Uebersicht"),
   abrechnungsbereitschaft: bereitschaftSummary

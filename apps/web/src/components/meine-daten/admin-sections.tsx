@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Building2, Euro, FileCheck2, FileText, Gauge, Lock, MessageSquareText, Pencil, Users } from "lucide-react";
-import { SECTION_KEYS, isAdminProjekt, type Adresse, type Projekt, type SectionKey } from "@d4d/shared";
+import { Building2, FileCheck2, FileText, Lock, MessageSquareText, Pencil } from "lucide-react";
+import { isAdminProjekt, type Adresse, type Projekt, type SectionKey } from "@d4d/shared";
 import { Button } from "@/components/ui/button";
-import { formatBytes, formatDate, formatDecimal } from "@/lib/utils";
-import { SectionHeader, type SectionHeading } from "./section-frame";
+import { formatBytes } from "@/lib/utils";
+import { AdminPanel } from "@/components/admin/admin-panel";
 import { SingleSection } from "./sections";
 
 type SectionProps = React.ComponentProps<typeof SingleSection>;
@@ -26,9 +26,6 @@ function show(v: Raw, format: (x: string) => React.ReactNode = (x) => x) {
   return isBlank(v) ? <Missing /> : format(String(v).trim());
 }
 
-const showDate = (v: Raw) => show(v, formatDate);
-const showNumber = (v: Raw, unit: string) => (isBlank(v) ? <Missing /> : `${formatDecimal(Number(v))} ${unit}`);
-
 function addressLine(a: Adresse | null | undefined) {
   if (!a) return "";
   const street = [a.strasse, a.hausnummer].filter((x) => !isBlank(x)).join(" ");
@@ -43,7 +40,7 @@ function Facts({ items }: { items: [label: string, value: React.ReactNode][] }) 
     <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-[minmax(140px,max-content)_1fr]">
       {items.map(([label, value]) => (
         <div key={label} className="contents">
-          <dt className="text-[13px] font-semibold leading-5 text-ink-soft sm:py-0.5">{label}</dt>
+          <dt className="text-[13px] leading-5 text-ink-muted sm:py-0.5">{label}</dt>
           <dd className="-mt-2 break-words text-[15px] leading-6 sm:mt-0">{value}</dd>
         </div>
       ))}
@@ -53,39 +50,9 @@ function Facts({ items }: { items: [label: string, value: React.ReactNode][] }) 
 
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="space-y-2 border-t border-white/70 pt-4 first:border-t-0 first:pt-0">
-      <h3 className="text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-soft">{title}</h3>
+    <div className="space-y-2 border-t border-line pt-5 first:border-t-0 first:pt-0">
+      <h3 className="text-[12px] font-medium uppercase tracking-[0.08em] text-brand-ink">{title}</h3>
       {children}
-    </div>
-  );
-}
-
-function Table({ head, rows, empty }: { head: string[]; rows: React.ReactNode[][]; empty: string }) {
-  if (rows.length === 0) return <p className="rounded-md bg-white/55 px-4 py-6 text-center text-[14px] text-ink-soft">{empty}</p>;
-  return (
-    <div className="overflow-x-auto rounded-md bg-white/55 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.9)]">
-      <table className="w-full min-w-[560px] text-left text-[14px] leading-5">
-        <thead>
-          <tr className="border-b border-white/80">
-            {head.map((h) => (
-              <th key={h} scope="col" className="px-4 py-2.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-ink-soft">
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((cells, i) => (
-            <tr key={i} className="border-b border-white/60 last:border-b-0">
-              {cells.map((c, j) => (
-                <td key={j} className="px-4 py-2.5 align-top">
-                  {c}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </div>
   );
 }
@@ -115,50 +82,6 @@ function BasisdatenSummary({ projekt }: { projekt: Projekt }) {
         <Facts items={[["Adresse", rechnung && rechnung === objekt ? "Wie Objektadresse" : show(rechnung)]]} />
       </Group>
     </>
-  );
-}
-
-function MieterSummary({ projekt }: { projekt: Projekt }) {
-  return (
-    <Table
-      empty="Noch keine Mieter erfasst."
-      head={["Wohnung", "Mieter", "Zählertyp", "Zählernummer", "Einbaudatum"]}
-      rows={projekt.mieter.map((m) => [
-        show(m.wohnung),
-        show([m.vorname, m.name].filter((x) => !isBlank(x)).join(" ")),
-        show(m.zaehler?.zaehlertyp),
-        <>
-          {show(m.zaehler?.nummerNeu)}
-          {!isBlank(m.zaehler?.nummerAlt) && <span className="block text-[12px] text-ink-soft">alt: {m.zaehler.nummerAlt}</span>}
-        </>,
-        showDate(m.zaehler?.einbaudatum),
-      ])}
-    />
-  );
-}
-
-function WeitereZaehlerSummary({ projekt }: { projekt: Projekt }) {
-  return (
-    <Table
-      empty="Noch keine weiteren Zähler erfasst."
-      head={["Art", "Zählernummer", "Einbaudatum"]}
-      rows={projekt.weitereZaehler.map((z) => [show(z.art), show(z.nummer), showDate(z.einbaudatum)])}
-    />
-  );
-}
-
-function PreiseSummary({ projekt }: { projekt: Projekt }) {
-  const p = projekt.preise;
-  return (
-    <Facts
-      items={[
-        ["Arbeitspreis PV-Strom", showNumber(p.arbeitspreisPv, "ct/kWh")],
-        ["Arbeitspreis Reststrom", showNumber(p.arbeitspreisReststrom, "ct/kWh")],
-        ["Grundgebühr", showNumber(p.grundgebuehr, "€/Monat")],
-        ["Abschlag", showNumber(p.abschlag, "€/Monat")],
-        ["Startdatum", showDate(p.startdatum)],
-      ]}
-    />
   );
 }
 
@@ -192,7 +115,7 @@ function BemerkungSummary({ projekt }: { projekt: Projekt }) {
       <Group title="Bemerkung des Vermieters">
         <p className="whitespace-pre-wrap text-[15px] leading-6">{show(projekt.bemerkung.kundeNotiz)}</p>
       </Group>
-      <div className="rounded-md bg-brand-secondary-light/70 p-4">
+      <div className="rounded-md bg-brand-secondary-light p-4">
         <p className="mb-2 flex items-center gap-2 text-[13px] font-semibold">
           <Lock className="size-4" aria-hidden /> Interne Notiz, für Vermieter nie sichtbar
         </p>
@@ -202,35 +125,28 @@ function BemerkungSummary({ projekt }: { projekt: Projekt }) {
   );
 }
 
-const SUMMARIES: Record<SectionKey, { heading: Omit<SectionHeading, "id">; Summary: (p: { projekt: Projekt }) => React.JSX.Element }> = {
-  basisdaten: {
-    heading: { icon: Building2, title: "Basisdaten", description: "Objektadresse, Kontakt und Rechnungsadresse des Vermieters." },
-    Summary: BasisdatenSummary,
-  },
-  mieter: { heading: { icon: Users, title: "Mieter & Zähler", description: "Ein Eintrag pro Mieter mit seinem Zähler." }, Summary: MieterSummary },
-  weitereZaehler: {
-    heading: { icon: Gauge, title: "Weitere Zähler", description: "Allgemeinstrom, Wärmepumpe, PV-Erzeugung und Summenzähler." },
-    Summary: WeitereZaehlerSummary,
-  },
-  preise: {
-    heading: { icon: Euro, title: "Preise & Abschläge", description: "Arbeitspreise, Grundgebühr, Abschlag und Startdatum." },
-    Summary: PreiseSummary,
-  },
-  steuer: {
-    heading: { icon: FileCheck2, title: "Steuerliche Angaben", description: "Umsatzsteuer, USt-ID und Reststromtarif." },
-    Summary: SteuerSummary,
-  },
-  bemerkung: {
-    heading: { icon: MessageSquareText, title: "Bemerkungen", description: "Hinweise des Vermieters und die interne Notiz." },
-    Summary: BemerkungSummary,
-  },
+/* Zähler, Mieter and prices moved to the onboarding model (Zähler, Stromverträge, Standardkonditionen panels). */
+const ADMIN_SECTION_KEYS = ["basisdaten", "steuer", "bemerkung"] as const satisfies readonly SectionKey[];
+type AdminSectionKey = (typeof ADMIN_SECTION_KEYS)[number];
+
+interface SummaryEntry {
+  icon: typeof Building2;
+  title: string;
+  description: string;
+  Summary: (p: { projekt: Projekt }) => React.JSX.Element;
+}
+
+const SUMMARIES: Record<AdminSectionKey, SummaryEntry> = {
+  basisdaten: { icon: Building2, title: "Basisdaten", description: "Objektadresse, Kontakt und Rechnungsadresse des Vermieters.", Summary: BasisdatenSummary },
+  steuer: { icon: FileCheck2, title: "Steuerliche Angaben", description: "Umsatzsteuer, USt-ID und Reststromtarif.", Summary: SteuerSummary },
+  bemerkung: { icon: MessageSquareText, title: "Bemerkungen", description: "Hinweise des Vermieters und die interne Notiz.", Summary: BemerkungSummary },
 };
 
 /* ---------------- Read / edit toggle ---------------- */
 
-function AdminSection({ sectionKey, projekt, onSave }: AdminProps & { sectionKey: SectionKey; projekt: Projekt }) {
+function AdminSection({ sectionKey, projekt, onSave }: AdminProps & { sectionKey: AdminSectionKey; projekt: Projekt }) {
   const [editing, setEditing] = useState(false);
-  const { heading, Summary } = SUMMARIES[sectionKey];
+  const { Summary, ...heading } = SUMMARIES[sectionKey];
 
   if (editing) {
     return (
@@ -248,29 +164,28 @@ function AdminSection({ sectionKey, projekt, onSave }: AdminProps & { sectionKey
   }
 
   return (
-    <section id={`section-${sectionKey}`} aria-labelledby={`h-${sectionKey}`} className="glass-inner scroll-mt-6 rounded-lg">
-      <SectionHeader
-        id={sectionKey}
-        {...heading}
-        action={
-          <Button type="button" variant="glass" size="sm" onClick={() => setEditing(true)} aria-label={`${heading.title} bearbeiten`}>
-            <Pencil className="size-3.5" aria-hidden /> Bearbeiten
-          </Button>
-        }
-      />
-      <div className="space-y-4 p-5 sm:p-6">
+    <AdminPanel
+      id={`section-${sectionKey}`}
+      {...heading}
+      actions={
+        <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(true)} aria-label={`${heading.title} bearbeiten`}>
+          <Pencil className="size-3.5" aria-hidden /> Bearbeiten
+        </Button>
+      }
+    >
+      <div className="space-y-5">
         <Summary projekt={projekt} />
       </div>
-    </section>
+    </AdminPanel>
   );
 }
 
-/** Admin detail: every section reads as plain facts until "Bearbeiten" opens its form. */
+/** Admin detail: Basisdaten, Steuer and Bemerkungen read as plain facts until "Bearbeiten" opens their form. */
 export function AdminSections({ projekt, onSave }: AdminProps) {
   if (!isAdminProjekt(projekt)) return null;
   return (
-    <div className="space-y-5">
-      {SECTION_KEYS.map((key) => (
+    <div className="space-y-6">
+      {ADMIN_SECTION_KEYS.map((key) => (
         <AdminSection key={key} sectionKey={key} projekt={projekt} onSave={onSave} />
       ))}
     </div>

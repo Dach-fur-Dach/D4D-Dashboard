@@ -196,7 +196,7 @@ describe("ownership", () => {
 
   test("a Zähler cannot point at a Wohnung of another Projekt", async () => {
     const [bergerWohnung] = (await call("GET", `/projekte/${bergerProjekt.id}/wohnungen`, berger)).body;
-    const res = await call("POST", `/projekte/${muellerProjekt.id}/zaehler`, mueller, { art: "unterzaehler", wohnungId: bergerWohnung.id });
+    const res = await call("POST", `/projekte/${muellerProjekt.id}/zaehler`, admin, { bezeichnung: "WE", art: "unterzaehler", wohnungId: bergerWohnung.id });
     assert.equal(res.status, 409);
   });
 });
@@ -221,21 +221,27 @@ describe("validation and changes", () => {
   });
 
   test("a change is written to the audit log with field names only", async () => {
-    const res = await call("PATCH", `/projekte/${muellerProjekt.id}`, mueller, { abschlagDefault: 61 });
+    const res = await call("PATCH", `/projekte/${muellerProjekt.id}`, mueller, { grundgebuehrDefault: 9.9 });
     assert.equal(res.status, 200);
-    assert.equal(res.body.abschlagDefault, 61);
+    assert.equal(res.body.grundgebuehrDefault, 9.9);
     const audit = await call("GET", `/admin/projekte/${muellerProjekt.id}/audit`, admin);
-    assert.deepEqual(audit.body[0].changes, ["abschlagDefault"]);
+    assert.deepEqual(audit.body[0].changes, ["grundgebuehrDefault"]);
     assert.equal(audit.body[0].actorRole, "kunde");
   });
 
-  test("a new Stromvertrag copies the Projekt prices", async () => {
-    const wohnung = (await call("POST", `/projekte/${muellerProjekt.id}/wohnungen`, mueller, { bezeichnung: "WE 4, Anbau" })).body;
-    const vertrag = await call("POST", `/projekte/${muellerProjekt.id}/stromvertraege`, mueller, {
-      wohnungId: wohnung.id, vorname: "Ida", nachname: "Neumann", startdatum: "2026-12-01",
-    });
+  test("a new Stromvertrag copies the standard conditions", async () => {
+    const zaehler = (await call("POST", `/projekte/${muellerProjekt.id}/zaehler`, mueller, { bezeichnung: "WE 4, Anbau" })).body;
+    const vertrag = await call("POST", `/projekte/${muellerProjekt.id}/stromvertraege`, mueller, { zaehlerId: zaehler.id, von: "2026-12-01" });
     assert.equal(vertrag.status, 201);
-    assert.deepEqual([vertrag.body.pvArbeitspreis, vertrag.body.monatlicherAbschlag], [0.27, 61]);
+    const { pvArbeitspreis, grundgebuehr, status, belegungId } = vertrag.body;
+    assert.deepEqual([pvArbeitspreis, grundgebuehr, status, belegungId], [0.27, 9.9, "nicht_erstellt", null]);
+  });
+
+  test("a contract cannot take the Belegung of another Zähler", async () => {
+    const [mitMieter] = ((await call("GET", `/projekte/${muellerProjekt.id}/stromvertraege`, mueller)).body as Json[]).filter((v) => v.belegungId);
+    const zaehler = (await call("POST", `/projekte/${muellerProjekt.id}/zaehler`, mueller, { bezeichnung: "Wärmepumpe" })).body;
+    const res = await call("POST", `/projekte/${muellerProjekt.id}/stromvertraege`, mueller, { zaehlerId: zaehler.id, belegungId: mitMieter.belegungId });
+    assert.equal(res.status, 409);
   });
 
   test("a Wohnung with tenant history cannot be deleted", async () => {
@@ -245,7 +251,7 @@ describe("validation and changes", () => {
 
   test("only ended contracts can be anonymised, and only by an admin", async () => {
     const vertraege = (await call("GET", `/projekte/${muellerProjekt.id}/stromvertraege`, admin)).body as Json[];
-    const running = vertraege.find((v) => v.enddatum === null)!;
+    const running = vertraege.find((v) => v.bis === null)!;
     const path = `/projekte/${muellerProjekt.id}/stromvertraege/${running.id}/anonymisieren`;
     assert.equal((await call("POST", path, mueller)).status, 403);
     assert.deepEqual((await call("POST", path, admin)).body, { error: "vertrag_laeuft_noch" });
@@ -255,7 +261,7 @@ describe("validation and changes", () => {
     const kundeId = (await call("GET", "/kunde", mueller)).body.id;
     const created = (await call("POST", `/admin/kunden/${kundeId}/projekte`, admin, { projektname: "Wird gelöscht" })).body;
     const wohnung = (await call("POST", `/projekte/${created.id}/wohnungen`, admin, { bezeichnung: "WE 1" })).body;
-    await call("POST", `/projekte/${created.id}/zaehler`, admin, { art: "unterzaehler", wohnungId: wohnung.id });
+    await call("POST", `/projekte/${created.id}/zaehler`, admin, { bezeichnung: "WE 1", art: "unterzaehler", wohnungId: wohnung.id });
 
     assert.equal((await call("DELETE", `/admin/projekte/${created.id}`, admin)).status, 204);
     assert.equal((await call("GET", `/projekte/${created.id}`, admin)).status, 404);
@@ -324,15 +330,15 @@ describe("Zähler numbers that are unique across landlords", () => {
 
   test("a landlord cannot set the D4D Zählernummer or the MeLo", async () => {
     for (const body of [{ zaehlernummerD4d: "1D4D9990001" }, { melo: "DE0000000000000000000000000000001" }]) {
-      assert.equal((await call("POST", zaehlerPath(), mueller, { art: "allgemeinstrom", ...body })).status, 400);
+      assert.equal((await call("POST", zaehlerPath(), mueller, { bezeichnung: "Allgemeinstrom", art: "allgemeinstrom", ...body })).status, 400);
       const [own] = (await call("GET", zaehlerPath(), mueller)).body as Json[];
       assert.equal((await call("PATCH", `${zaehlerPath()}/${own.id}`, mueller, body)).status, 400);
     }
   });
 
   test("a landlord can still set the old Zählernummer, and an admin both", async () => {
-    assert.equal((await call("POST", zaehlerPath(), mueller, { art: "allgemeinstrom", zaehlernummerAlt: "1EMH9990001" })).status, 201);
-    const res = await call("POST", zaehlerPath(), admin, { art: "allgemeinstrom", zaehlernummerD4d: "1D4D9990002", melo: "DE0000000000000000000000000000002" });
+    assert.equal((await call("POST", zaehlerPath(), mueller, { bezeichnung: "Allgemeinstrom", zaehlernummerAlt: "1EMH9990001" })).status, 201);
+    const res = await call("POST", zaehlerPath(), admin, { bezeichnung: "Allgemeinstrom", art: "allgemeinstrom", zaehlernummerD4d: "1D4D9990002", melo: "DE0000000000000000000000000000002" });
     assert.equal(res.status, 201);
   });
 });

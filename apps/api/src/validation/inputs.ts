@@ -1,6 +1,16 @@
-import { MIN_PASSWORD_LENGTH } from "@d4d/shared";
+import { INSTALLATION_TODOS, MIN_PASSWORD_LENGTH } from "@d4d/shared";
 import { z } from "zod";
-import { messstellenbetreiberArt, serviceModell, strompreismodell, userRole, vertragsstatus, zaehlerArt, zaehlerBauart } from "../db/schema";
+import {
+  installationStatus,
+  messstellenbetreiberArt,
+  serviceModell,
+  strompreismodell,
+  stromvertragStatus,
+  userRole,
+  vertragsstatus,
+  zaehlerArt,
+  zaehlerBauart,
+} from "../db/schema";
 import { email, euro, eurPerKwh, isoDate, nonEmpty, optionalText, plz, requiredText, uuid } from "./fields";
 
 /* ---------- kunde ---------- */
@@ -56,16 +66,20 @@ const projektKundeShape = z.object({
   grundgebuehrDefault: euro.nullable().optional(),
   pvArbeitspreisDefault: eurPerKwh.nullable().optional(),
   reststrompreisDefault: eurPerKwh.nullable().optional(),
-  abschlagDefault: euro.nullable().optional(),
   oekostrom: z.boolean().nullable().optional(),
   reststromAnbieter: optionalText(),
   reststromTarif: optionalText(),
   startdatum: isoDate.nullable().optional(),
   netzbetreiber: optionalText(),
   kundeNotiz: optionalText(2000),
+  installationTermin: isoDate.nullable().optional(),
+  installationTodos: z
+    .array(z.enum(INSTALLATION_TODOS.map((t) => t.key) as [string, ...string[]]))
+    .refine((t) => new Set(t).size === t.length, "Jeden Punkt nur einmal angeben")
+    .optional(),
 });
 
-/** Contract and metering fields are set by D4D staff only. */
+/** Contract and metering fields, the PV share and the installation status are set by D4D staff only. */
 const projektAdminShape = projektKundeShape.extend({
   vertragsstatus: z.enum(vertragsstatus.enumValues).optional(),
   strompreismodell: z.enum(strompreismodell.enumValues).nullable().optional(),
@@ -74,6 +88,8 @@ const projektAdminShape = projektKundeShape.extend({
   messstellenbetreiber: z.enum(messstellenbetreiberArt.enumValues).nullable().optional(),
   gatewayTyp: optionalText(),
   gatewaySeriennummer: optionalText(),
+  pvAnteilPrognose: z.number().min(0).max(1).nullable().optional(),
+  installationStatus: z.enum(installationStatus.enumValues).nullable().optional(),
 });
 
 export const projektKundeUpdateInput = nonEmpty(projektKundeShape);
@@ -90,7 +106,9 @@ export type WohnungInput = z.infer<typeof wohnungInput>;
 /* ---------- zaehler ---------- */
 
 const zaehlerShape = z.object({
-  art: z.enum(zaehlerArt.enumValues),
+  bezeichnung: requiredText(100),
+  mieterstrom: z.boolean().optional(),
+  art: z.enum(zaehlerArt.enumValues).nullable().optional(),
   wohnungId: uuid.nullable().optional(),
   bauart: z.enum(zaehlerBauart.enumValues).nullable().optional(),
   zaehlernummerAlt: optionalText(50),
@@ -104,7 +122,7 @@ const zaehlerShape = z.object({
  * No D4D Zählernummer and no MeLo: both are unique across all landlords, so a 409 would confirm another landlord's
  * meter (bug #15). D4D staff set them.
  */
-const zaehlerKundeShape = zaehlerShape.omit({ zaehlernummerD4d: true, melo: true });
+const zaehlerKundeShape = zaehlerShape.omit({ zaehlernummerD4d: true, melo: true, art: true, wohnungId: true });
 export const zaehlerAdminCreateInput = zaehlerShape.strict();
 export const zaehlerAdminUpdateInput = nonEmpty(zaehlerShape.partial());
 export const zaehlerKundeCreateInput = zaehlerKundeShape.strict();
@@ -114,23 +132,61 @@ export type ZaehlerUpdateInput = z.infer<typeof zaehlerAdminUpdateInput>;
 
 /* ---------- stromvertrag ---------- */
 
+/** The tenant lives on the Belegung; a contract only points at it (null: the owner is the counterparty). */
 const stromvertragShape = z.object({
-  vorname: requiredText(100),
-  nachname: requiredText(100),
-  rechnungsadresse: optionalText(300),
+  status: z.enum(stromvertragStatus.enumValues).optional(),
   serviceModell: z.enum(serviceModell.enumValues).optional(),
-  startdatum: isoDate.nullable().optional(),
-  enddatum: isoDate.nullable().optional(),
+  von: isoDate.nullable().optional(),
+  bis: isoDate.nullable().optional(),
   grundgebuehr: euro.nullable().optional(),
   pvArbeitspreis: eurPerKwh.nullable().optional(),
   reststrompreis: eurPerKwh.nullable().optional(),
+  verbrauchGeschaetztKwh: z.number().int().min(0).max(1_000_000).nullable().optional(),
   monatlicherAbschlag: euro.nullable().optional(),
+  abschlagManuell: z.boolean().optional(),
+  preiseAbweichend: z.boolean().optional(),
 });
-/** Prices left out are copied from the Projekt defaults. */
-export const stromvertragCreateInput = stromvertragShape.extend({ wohnungId: uuid }).strict();
+/** Prices left out are copied from the Projekt's standard conditions. */
+export const stromvertragCreateInput = stromvertragShape.extend({ zaehlerId: uuid, belegungId: uuid.nullable().optional() }).strict();
 export const stromvertragUpdateInput = nonEmpty(stromvertragShape.partial());
+/** The Service-Modell is an admin-only contract field (ARCHITECTURE.md Section 2). */
+const stromvertragKundeShape = stromvertragShape.omit({ serviceModell: true });
+export const stromvertragKundeCreateInput = stromvertragKundeShape.extend({ zaehlerId: uuid, belegungId: uuid.nullable().optional() }).strict();
+export const stromvertragKundeUpdateInput = nonEmpty(stromvertragKundeShape.partial());
 export type StromvertragCreateInput = z.infer<typeof stromvertragCreateInput>;
 export type StromvertragUpdateInput = z.infer<typeof stromvertragUpdateInput>;
+
+/* ---------- belegung ---------- */
+
+/** An empty email means "not known"; it is stored as NULL like the other optional fields. */
+const optionalEmail = z
+  .union([z.literal(""), email])
+  .transform((v) => (v === "" ? null : v))
+  .nullable()
+  .optional();
+
+const belegungShape = z.object({
+  vorname: requiredText(100),
+  nachname: requiredText(100),
+  email: optionalEmail,
+  rechnungsadresse: optionalText(300),
+  von: isoDate,
+});
+export const belegungCreateInput = belegungShape.strict();
+export const belegungUpdateInput = nonEmpty(belegungShape.partial());
+export const belegungBeendenInput = z.object({ bis: isoDate }).strict();
+/** The new tenant moves in after the old one moved out, so the two periods cannot overlap. */
+export const mieterwechselInput = z
+  .object({ bis: isoDate, neu: belegungCreateInput })
+  .strict()
+  .refine((v) => v.neu.von > v.bis, { path: ["neu", "von"], message: "Einzug muss nach dem Auszug liegen" });
+export type BelegungCreateInput = z.infer<typeof belegungCreateInput>;
+export type BelegungUpdateInput = z.infer<typeof belegungUpdateInput>;
+export type BelegungBeendenInput = z.infer<typeof belegungBeendenInput>;
+export type MieterwechselInput = z.infer<typeof mieterwechselInput>;
+
+/** "D4D benachrichtigen" carries nothing: the time is the server's. */
+export const installationMeldenInput = z.object({}).strict();
 
 /** Query of GET /admin/audit next to limit and cursor, which pageRequestOf() reads. */
 export const auditListQuery = z.object({ actorRole: z.enum(userRole.enumValues).optional() });

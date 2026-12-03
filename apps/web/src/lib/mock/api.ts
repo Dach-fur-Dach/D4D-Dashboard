@@ -5,6 +5,7 @@ import {
   projektProgress,
   registrationSchema,
   sectionSchemaFor,
+  stepState,
   summarizeBereitschaft,
   terminInputSchema,
   toKundeView,
@@ -26,22 +27,17 @@ import {
   type Vertragsstatus,
 } from "@d4d/shared";
 import { uid } from "@/lib/utils";
-import { cookieAttributes, SESSION_COOKIE, parseSession, type Session } from "@/lib/session";
+import { cookieAttributes, SESSION_COOKIE, type Session } from "@/lib/session";
 import { ApiError, PROJEKT_IN_USE_MESSAGE } from "@/lib/api/errors";
 import type { Api, LoginResult } from "@/lib/api";
+import { accessible, need, needAdmin, wait } from "./access";
+import { mockOnboarding } from "./onboarding";
 import { loadDb, resetDb, saveDb } from "./store";
 import { DEMO_GOOGLE_EMAIL, DEMO_TEAM, type MockDb, type MockKunde, type MockProjekt, type MockUser } from "./seed";
 import { composeAnswer, retrieve } from "./rag";
 import { mockBereitschaft } from "./bereitschaft";
 
-const wait = (ms = 180 + Math.random() * 160) => new Promise((r) => setTimeout(r, ms));
-
 /* ---------------- session cookie (client) ---------------- */
-
-function readSession(): Session | null {
-  const m = document.cookie.split("; ").find((c) => c.startsWith(`${SESSION_COOKIE}=`));
-  return parseSession(m?.slice(SESSION_COOKIE.length + 1));
-}
 
 function writeSession(s: Session | null) {
   document.cookie = s
@@ -49,29 +45,9 @@ function writeSession(s: Session | null) {
     : `${SESSION_COOKIE}=${cookieAttributes(0)}`;
 }
 
-function need(): Session {
-  const s = readSession();
-  if (!s) throw new ApiError("unauthorized", "Bitte melden Sie sich an.");
-  return s;
-}
-
-function needAdmin(): Session {
-  const s = need();
-  if (s.role !== "admin" || !s.mfa) throw new ApiError("forbidden", "Kein Zugriff.");
-  return s;
-}
-
 const toUser = (u: MockUser): SessionUser => ({ id: u.id, email: u.email, name: u.name, role: u.role, mfaEnabled: u.mfaEnabled });
 
 /* ---------------- helpers ---------------- */
-
-/** The mock mirrors requireProjectAccess(): a kunde only reaches their own projekt. */
-function accessible(session: Session, projekte: Projekt[], id: string): Projekt {
-  const p = projekte.find((x) => x.id === id);
-  if (!p) throw new ApiError("notfound", "Projekt nicht gefunden.");
-  if (session.role === "kunde" && p.ownerUserId !== session.uid) throw new ApiError("forbidden", "Kein Zugriff auf dieses Projekt.");
-  return p;
-}
 
 const view = (role: Session["role"], p: Projekt) => (role === "admin" ? p : toKundeView(p));
 
@@ -143,7 +119,7 @@ function emptyProjekt(kunde: MockKunde, input: NeuesProjekt): MockProjekt {
     },
     mieter: [],
     weitereZaehler: [],
-    preise: { arbeitspreisPv: null, arbeitspreisReststrom: null, grundgebuehr: null, abschlag: null, startdatum: "" },
+    preise: { arbeitspreisPv: null, arbeitspreisReststrom: null, grundgebuehr: null, startdatum: "" },
     steuer: { umsatzsteuerpflichtig: false, ustId: "", reststromtarif: null },
     bemerkung: { kundeNotiz: "", interneNotiz: "" },
     updatedAt: new Date().toISOString(),
@@ -444,6 +420,14 @@ export const mockApi: Api = {
         vermieterEmail: p.basisdaten.kontakt.email,
         vertragsstatus: p.vertragsstatus,
         progress: projektProgress(p),
+        onboarding: stepState({
+          basisdaten: p.basisdaten,
+          steuer: p.steuer,
+          zaehler: db.zaehler.filter((z) => z.projektId === p.id),
+          vertraege: db.stromvertraege.filter((v) => db.zaehler.some((z) => z.id === v.zaehlerId && z.projektId === p.id)),
+          installationStatus: p.installation?.status ?? null,
+          portalFreigeschaltet: isPortalUnlocked(p.vertragsstatus),
+        }),
         konto: kontoStatus(db, p),
         mieterCount: p.mieter.length,
         bereitschaft: summarizeBereitschaft(mockBereitschaft(p).checks),
@@ -554,9 +538,12 @@ export const mockApi: Api = {
       const db = loadDb();
       const p = db.projekte.find((x) => x.id === id);
       if (!p) throw new ApiError("notfound", "Projekt nicht gefunden.");
-      // Mirrors the API: Mieter are Stromverträge there, which block the delete.
-      if (p.mieter.length > 0) throw new ApiError("validation", PROJEKT_IN_USE_MESSAGE);
+      // Mirrors the API: Mieter (Belegungen) and Stromverträge block the delete.
+      const zaehlerIds = new Set(db.zaehler.filter((z) => z.projektId === id).map((z) => z.id));
+      const inUse = [...db.belegungen, ...db.stromvertraege].some((row) => zaehlerIds.has(row.zaehlerId));
+      if (p.mieter.length > 0 || inUse) throw new ApiError("validation", PROJEKT_IN_USE_MESSAGE);
       db.projekte = db.projekte.filter((x) => x.id !== id);
+      db.zaehler = db.zaehler.filter((z) => z.projektId !== id);
       db.invitations = db.invitations.filter((i) => i.projektId !== id);
       saveDb(db);
     },
@@ -762,6 +749,8 @@ export const mockApi: Api = {
       return { email };
     },
   },
+
+  ...mockOnboarding,
 
   dev: {
     async resetDemoData() {

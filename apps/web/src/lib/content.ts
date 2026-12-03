@@ -35,7 +35,7 @@ export const JOURNEY: JourneyStep[] = [
     ],
     actions: [
       { label: "Basisdaten prüfen", href: "/meine-daten/basisdaten" },
-      { label: "Preise ansehen", href: "/meine-daten/preise" },
+      { label: "Standardkonditionen ansehen", href: "/meine-daten/vertraege" },
     ],
   },
   {
@@ -43,16 +43,16 @@ export const JOURNEY: JourneyStep[] = [
     number: 3,
     title: "Abschluss der Mieterstromverträge",
     summary: "Die Daten Ihrer Mieter und Wohnungen bilden die Grundlage der Verträge.",
-    points: ["Mieterdaten", "Wohnungsdaten", "Zählerdaten", "Abschläge"],
-    actions: [{ label: "Mieter & Zähler pflegen", href: "/meine-daten/mieter" }],
+    points: ["Ein Vertrag pro Zähler", "Mieterdaten", "Standardkonditionen von Dach für Dach", "Abschläge"],
+    actions: [{ label: "Zähler und Verträge pflegen", href: "/meine-daten/vertraege" }],
   },
   {
     status: "installation",
     number: 4,
     title: "Installation von Messtechnik & Solaranlage",
     summary: "Messtechnik und Solaranlage werden bei Ihnen installiert.",
-    points: ["Einbaudaten der Zähler tragen Sie in Meine Daten nach"],
-    actions: [{ label: "Zählerdaten ergänzen", href: "/meine-daten/mieter" }],
+    points: ["Termin, To-Dos mit Ihrem Fachbetrieb und die Fertigmeldung tragen Sie im Onboarding ein"],
+    actions: [{ label: "Installation vorbereiten", href: "/meine-daten/installation" }],
   },
   {
     status: "kundenportal",
@@ -60,7 +60,7 @@ export const JOURNEY: JourneyStep[] = [
     title: "Zugang zum Kundenportal",
     summary: "Sobald die Schritte 1 bis 4 abgeschlossen sind, erhalten Sie automatisch eine E-Mail mit Ihrem Zugang.",
     points: ["Optional bieten wir einen Onboarding-Termin an"],
-    actions: [{ label: "Zu Meine Daten", href: "/meine-daten" }],
+    actions: [{ label: "Zum Onboarding", href: "/meine-daten/portal" }],
   },
   {
     status: "jahresabrechnung",
@@ -82,15 +82,15 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "Wie werden die Preise festgelegt?",
-    a: "Die Preise legen wir im Kickoff Call gemeinsam fest. Typischerweise liegt der Arbeitspreis für PV-Strom 3 bis 5 ct unter dem Reststrompreis, die Grundgebühr beträgt typischerweise rund 10 Euro pro Monat. Unter „Preise & Abschläge“ sehen Sie die vereinbarten Werte.",
+    a: "Die Preise legen wir im Kickoff Call gemeinsam fest. Typischerweise liegt der Arbeitspreis für PV-Strom 3 bis 5 ct unter dem Reststrompreis, die Grundgebühr beträgt typischerweise rund 10 Euro pro Monat. Die vereinbarten Werte finden Sie in Meine Daten im Schritt Mieterstromverträge, den Abschlag je Vertrag.",
   },
   {
     q: "Welche Daten pflege ich in Meine Daten?",
-    a: "Sie finden dort sechs Bereiche: Basisdaten, Mieter & Zähler, Weitere Zähler, Preise & Abschläge, Steuerliche Angaben und Bemerkungen. Jeden Bereich speichern Sie einzeln.",
+    a: "Meine Daten führt Sie in fünf Schritten durch das Onboarding: Basisdaten eingeben, Zähler erfassen, Mieterstromverträge aufsetzen, Installation durchführen und Kundenportal & Abrechnung. Jeder Schritt zeigt, ob er offen oder erledigt ist.",
   },
   {
     q: "Kann ich meine Daten selbst ändern?",
-    a: "Ja, Sie können Ihre Angaben in allen sechs Bereichen selbst bearbeiten. Nur den Vertragsstatus setzt Dach für Dach.",
+    a: "Ja, Sie können Ihre Angaben in allen Schritten selbst bearbeiten. Nur den Vertragsstatus, die neue Zählernummer und den Ablauf der Installation pflegt Dach für Dach.",
   },
   {
     q: "Wann erhalte ich die Jahresabrechnung?",
