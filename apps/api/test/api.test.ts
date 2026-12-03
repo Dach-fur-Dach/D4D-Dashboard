@@ -196,7 +196,7 @@ describe("ownership", () => {
 
   test("a Zähler cannot point at a Wohnung of another Projekt", async () => {
     const [bergerWohnung] = (await call("GET", `/projekte/${bergerProjekt.id}/wohnungen`, berger)).body;
-    const res = await call("POST", `/projekte/${muellerProjekt.id}/zaehler`, mueller, { bezeichnung: "WE", art: "unterzaehler", wohnungId: bergerWohnung.id });
+    const res = await call("POST", `/projekte/${muellerProjekt.id}/zaehler`, admin, { bezeichnung: "WE", art: "unterzaehler", wohnungId: bergerWohnung.id });
     assert.equal(res.status, 409);
   });
 });
@@ -337,7 +337,7 @@ describe("Zähler numbers that are unique across landlords", () => {
   });
 
   test("a landlord can still set the old Zählernummer, and an admin both", async () => {
-    assert.equal((await call("POST", zaehlerPath(), mueller, { bezeichnung: "Allgemeinstrom", art: "allgemeinstrom", zaehlernummerAlt: "1EMH9990001" })).status, 201);
+    assert.equal((await call("POST", zaehlerPath(), mueller, { bezeichnung: "Allgemeinstrom", zaehlernummerAlt: "1EMH9990001" })).status, 201);
     const res = await call("POST", zaehlerPath(), admin, { bezeichnung: "Allgemeinstrom", art: "allgemeinstrom", zaehlernummerD4d: "1D4D9990002", melo: "DE0000000000000000000000000000002" });
     assert.equal(res.status, 201);
   });

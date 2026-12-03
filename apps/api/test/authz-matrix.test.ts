@@ -148,7 +148,7 @@ const ROUTES: RouteCase[] = [
   {
     route: "POST /api/projekte/:projektId/zaehler",
     expected: projektScoped(201),
-    call: async () => ({ path: A("/zaehler"), body: { bezeichnung: "Allgemeinstrom", art: "allgemeinstrom" } }),
+    call: async () => ({ path: A("/zaehler"), body: { bezeichnung: "Allgemeinstrom" } }),
   },
   {
     route: "PATCH /api/projekte/:projektId/zaehler/:zaehlerId",
@@ -402,23 +402,23 @@ describe("child ids of kunde A's Projekt, sent under kunde B's Projekt", () => {
     }
   }
 
-  // The composite foreign key answers a foreign Wohnung like a missing one (409 in_use), so it reveals nothing.
+  // Kunden may not set wohnungId at all, so a foreign Wohnung gets the same 400 as a missing one and reveals nothing.
   const sameAsMissingWohnung = async (method: string, path: string, body: (wohnungId: string) => object) => {
     const foreign = await newWohnung();
     const before = await snapshot();
     const toForeign = await send(method, path, tokens.kundeB, body(foreign));
     const toMissing = await send(method, path, tokens.kundeB, body(randomUUID()));
     assert.deepEqual(toForeign, toMissing);
-    assert.deepEqual([toForeign.status, toForeign.body?.error], [409, "in_use"]);
+    assert.deepEqual([toForeign.status, toForeign.body?.error], [400, "validation"]);
     assert.equal(await snapshot(), before);
   };
 
   test("POST a Zähler for kunde A's Wohnung: same answer as for a missing Wohnung, nothing changed", async () => {
-    await sameAsMissingWohnung("POST", B("/zaehler"), (wohnungId) => ({ bezeichnung: "WE", art: "unterzaehler", wohnungId }));
+    await sameAsMissingWohnung("POST", B("/zaehler"), (wohnungId) => ({ bezeichnung: "WE", wohnungId }));
   });
 
   test("PATCH kunde B's own Zähler onto kunde A's Wohnung: same answer as for a missing Wohnung, nothing changed", async () => {
-    await sameAsMissingWohnung("PATCH", B(`/zaehler/${await newZaehler(ids.projektB)}`), (wohnungId) => ({ art: "unterzaehler", wohnungId }));
+    await sameAsMissingWohnung("PATCH", B(`/zaehler/${await newZaehler(ids.projektB)}`), (wohnungId) => ({ wohnungId }));
   });
 
   test("kunde A's Projekt answers like a Projekt that does not exist", async () => {
@@ -465,9 +465,27 @@ describe("existence probes through unique values", () => {
       .where(and(eq(zaehler.projektId, ids.projektA), eq(zaehler.art, "allgemeinstrom")))
       .limit(1);
     const B = `/api/projekte/${ids.projektB}/zaehler`;
-    const used = await send("POST", B, tokens.kundeB, { bezeichnung: "Allgemeinstrom", art: "allgemeinstrom", zaehlernummerD4d: nummer });
-    const unused = await send("POST", B, tokens.kundeB, { bezeichnung: "Allgemeinstrom", art: "allgemeinstrom", zaehlernummerD4d: `1D4D${randomUUID().slice(0, 7)}` });
+    const used = await send("POST", B, tokens.kundeB, { bezeichnung: "Allgemeinstrom", zaehlernummerD4d: nummer });
+    const unused = await send("POST", B, tokens.kundeB, { bezeichnung: "Allgemeinstrom", zaehlernummerD4d: `1D4D${randomUUID().slice(0, 7)}` });
     assert.equal(used.status, unused.status, `used: ${JSON.stringify(used.body)}`);
+  });
+});
+
+describe("admin-only fields on Zähler and Stromvertrag", () => {
+  test("kunde cannot set the Zähler art or move a Zähler to another Wohnung", async () => {
+    const B = `/api/projekte/${ids.projektB}/zaehler`;
+    const withArt = await send("POST", B, tokens.kundeB, { bezeichnung: "Allgemeinstrom", art: "allgemeinstrom" });
+    const withWohnung = await send("POST", B, tokens.kundeB, { bezeichnung: "Whg", wohnungId: randomUUID() });
+    assert.equal(withArt.status, 400, JSON.stringify(withArt.body));
+    assert.equal(withWohnung.status, 400, JSON.stringify(withWohnung.body));
+  });
+
+  test("kunde cannot set the Service-Modell of a Stromvertrag", async () => {
+    const res = await send("POST", `/api/projekte/${ids.projektB}/stromvertraege`, tokens.kundeB, {
+      zaehlerId: randomUUID(),
+      serviceModell: "premium",
+    });
+    assert.equal(res.status, 400, JSON.stringify(res.body));
   });
 });
 

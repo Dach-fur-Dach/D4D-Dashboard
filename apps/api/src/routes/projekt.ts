@@ -2,6 +2,7 @@ import { Router } from "express";
 import { principalOf, projektIdOf } from "../auth/principal";
 import type { Deps } from "../deps";
 import { notFound } from "../http/errors";
+import { rateLimit } from "../http/middleware";
 import { listAbrechnungen } from "../services/abrechnung";
 import { beendeBelegung, createBelegung, listBelegungen, mieterwechsel, updateBelegung } from "../services/belegung";
 import { getProjekt, meldeInstallation, toKundeProjekt, updateProjekt } from "../services/projekt";
@@ -18,6 +19,8 @@ import {
   projektAdminUpdateInput,
   projektKundeUpdateInput,
   stromvertragCreateInput,
+  stromvertragKundeCreateInput,
+  stromvertragKundeUpdateInput,
   stromvertragUpdateInput,
   wohnungInput,
   zaehlerAdminCreateInput,
@@ -107,13 +110,16 @@ export function projektRoutes({ db, guards, projektAccess }: Deps): Router {
   });
 
   router.post(`${P}/stromvertraege`, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
-    const input = stromvertragCreateInput.parse(req.body);
-    res.status(201).json(await createStromvertrag(db, principalOf(req), projektIdOf(req), input));
+    const p = principalOf(req);
+    const input = p.role === "admin" ? stromvertragCreateInput.parse(req.body) : stromvertragKundeCreateInput.parse(req.body);
+    res.status(201).json(await createStromvertrag(db, p, projektIdOf(req), input));
   });
 
   router.patch(`${P}/stromvertraege/:vertragId`, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
     const id = childId(req.params.vertragId);
-    res.json(await updateStromvertrag(db, principalOf(req), projektIdOf(req), id, stromvertragUpdateInput.parse(req.body)));
+    const p = principalOf(req);
+    const input = p.role === "admin" ? stromvertragUpdateInput.parse(req.body) : stromvertragKundeUpdateInput.parse(req.body);
+    res.json(await updateStromvertrag(db, p, projektIdOf(req), id, input));
   });
 
   router.post(`${P}/stromvertraege/:vertragId/anonymisieren`, requireRole("admin"), projektAccess, async (req, res) => {
@@ -149,7 +155,7 @@ export function projektRoutes({ db, guards, projektAccess }: Deps): Router {
 
   /* ---------- Installation (onboarding step 4) ---------- */
 
-  router.post(`${P}/installation/melden`, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
+  router.post(`${P}/installation/melden`, rateLimit({ windowMs: 60 * 1000, max: 3 }), requireRole("kunde", "admin"), projektAccess, async (req, res) => {
     installationMeldenInput.parse(req.body ?? {});
     const p = principalOf(req);
     const row = await meldeInstallation(db, p, projektIdOf(req));

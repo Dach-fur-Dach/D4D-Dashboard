@@ -122,7 +122,7 @@ const zaehlerShape = z.object({
  * No D4D Zählernummer and no MeLo: both are unique across all landlords, so a 409 would confirm another landlord's
  * meter (bug #15). D4D staff set them.
  */
-const zaehlerKundeShape = zaehlerShape.omit({ zaehlernummerD4d: true, melo: true });
+const zaehlerKundeShape = zaehlerShape.omit({ zaehlernummerD4d: true, melo: true, art: true, wohnungId: true });
 export const zaehlerAdminCreateInput = zaehlerShape.strict();
 export const zaehlerAdminUpdateInput = nonEmpty(zaehlerShape.partial());
 export const zaehlerKundeCreateInput = zaehlerKundeShape.strict();
@@ -149,6 +149,10 @@ const stromvertragShape = z.object({
 /** Prices left out are copied from the Projekt's standard conditions. */
 export const stromvertragCreateInput = stromvertragShape.extend({ zaehlerId: uuid, belegungId: uuid.nullable().optional() }).strict();
 export const stromvertragUpdateInput = nonEmpty(stromvertragShape.partial());
+/** The Service-Modell is an admin-only contract field (ARCHITECTURE.md Section 2). */
+const stromvertragKundeShape = stromvertragShape.omit({ serviceModell: true });
+export const stromvertragKundeCreateInput = stromvertragKundeShape.extend({ zaehlerId: uuid, belegungId: uuid.nullable().optional() }).strict();
+export const stromvertragKundeUpdateInput = nonEmpty(stromvertragKundeShape.partial());
 export type StromvertragCreateInput = z.infer<typeof stromvertragCreateInput>;
 export type StromvertragUpdateInput = z.infer<typeof stromvertragUpdateInput>;
 
