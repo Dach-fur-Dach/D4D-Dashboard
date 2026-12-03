@@ -229,6 +229,27 @@ SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexname IN
 SELECT to_regclass('public.belegung');   -- belegung after 0005
 ```
 
+### Step 4: grant new tables to the API role
+
+The API connects as the non-owner role `d4d_api`. A table created by a migration is owned by `postgres`, and `0001` revokes the default grants, so `d4d_api` cannot read it until it is granted explicitly. Every route that touches the table then fails with a 500 (`errName: "Error"` in the logs). CI does not catch this: the test database runs as the owner.
+
+After any migration that creates a table, list the tables `d4d_api` cannot read:
+
+```sql
+SELECT c.relname AS table_ohne_api_rechte
+FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = 'public' AND c.relkind = 'r'
+  AND NOT has_table_privilege('d4d_api', c.oid, 'SELECT');   -- no rows
+```
+
+Grant each table it lists the same rights as the existing tables:
+
+```sql
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.<table> TO d4d_api;
+```
+
+Sequences need `USAGE` too (`GRANT USAGE ON SEQUENCE public.<sequence> TO d4d_api;`); the current tables use UUIDs and have none.
+
 ### Migration 0005: contracts per Zähler
 
 `0005_vertrag_je_zaehler.sql` is hand-written: it changes the shape of `stromvertrag` and moves the existing rows in the same transaction. It must go live together with the API code of the same commit; the old API code fails against the new tables and the new code against the old ones. Steps, in order:
@@ -250,7 +271,13 @@ SELECT to_regclass('public.belegung');   -- belegung after 0005
 7. Constraints, indexes and `NOT NULL` on the new shape; the old columns (`stromvertrag.wohnung_id`, names, address, `anonymisiert_at`, `projekt.abschlag_default`) are dropped.
 8. Trigger, overlap exclusions and the `anon`/`authenticated` revokes for `belegung`, as in `0001`.
 
-Verified on a throwaway Postgres 17 with `0000` to `0004` and import-shaped rows (including a Wohnung without meter, a meter without art, an anonymised contract and a contract with its own price): every row moved, invoices stayed linked. Not yet run on Supabase.
+Verified on a throwaway Postgres 17 with `0000` to `0004` and import-shaped rows (including a Wohnung without meter, a meter without art, an anonymised contract and a contract with its own price): every row moved, invoices stayed linked.
+
+Applied on Supabase on 2026-12-03 by P1a6. Findings on the way:
+
+- The journal knew only `0000` and `0001`. `0002` and `0004` had been pasted into the SQL Editor and `0003` was missing, so a first paste of `0005` failed on the index rename and rolled back. `0003` was then applied by hand and `0002` to `0004` recorded in the journal; `db:migrate` ran only `0005`.
+- Counts: 144 contracts before and after, 144 `belegung` rows, 563 meters became 565 (two Wohnungen without a meter), no contract without a meter.
+- `d4d_api` had no grant on `belegung`, so `/admin/uebersicht` answered 500 until `GRANT SELECT, INSERT, UPDATE, DELETE ON public.belegung TO d4d_api` (Step 4).
 
 ### Automating it
 
