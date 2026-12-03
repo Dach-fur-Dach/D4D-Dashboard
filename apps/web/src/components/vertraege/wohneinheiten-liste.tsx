@@ -40,6 +40,7 @@ export function WohneinheitenListe({ projektId, daten, onGeaendert }: { projektI
               open={ansicht !== null}
               onOpenChange={(o) => setOffen(o ? { id: z.zaehler.id, ansicht: "verlauf" } : null)}
               toggleLabel={`Verlauf ${z.zaehler.bezeichnung}`}
+              colSpan={6}
               summary={<ZeilenZellen zeile={z} />}
             >
               {ansicht && (

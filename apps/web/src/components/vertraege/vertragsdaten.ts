@@ -31,8 +31,8 @@ export function baueZeilen(zaehler: ZaehlerDaten[], belegungen: Belegung[], vert
       const eigeneVertraege = vertraege.filter((v) => v.zaehlerId === z.id).sort(neuesteZuerst);
       return {
         zaehler: z,
-        belegung: eigeneBelegungen.find((b) => b.bis === null) ?? null,
-        vertrag: eigeneVertraege.find((v) => v.bis === null) ?? null,
+        belegung: eigeneBelegungen.find((b) => !b.bis) ?? null,
+        vertrag: eigeneVertraege.find((v) => !v.bis) ?? null,
         belegungen: eigeneBelegungen,
         vertraege: eigeneVertraege,
       };

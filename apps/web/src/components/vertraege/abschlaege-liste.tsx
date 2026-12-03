@@ -40,6 +40,7 @@ export function AbschlaegeListe({ projektId, daten, onGeaendert }: { projektId: 
               open={offen === v.id}
               onOpenChange={(o) => setOffen(o ? v.id : null)}
               toggleLabel={`Vertrag ${zeile.zaehler.bezeichnung} bearbeiten`}
+              colSpan={9}
               summary={<VertragZellen v={v} zeile={zeile} belegung={v.belegungId ? belegungen.get(v.belegungId) : undefined} />}
             >
               {v.id === zeile.vertrag?.id ? (
@@ -56,7 +57,7 @@ export function AbschlaegeListe({ projektId, daten, onGeaendert }: { projektId: 
 }
 
 function VertragZellen({ v, zeile, belegung }: { v: Stromvertrag; zeile: ZaehlerZeile; belegung?: Belegung }) {
-  const beendet = v.bis !== null;
+  const beendet = Boolean(v.bis);
   return (
     <>
       <TCell label="Zähler" className={beendet ? "text-ink-muted" : "font-medium"}>

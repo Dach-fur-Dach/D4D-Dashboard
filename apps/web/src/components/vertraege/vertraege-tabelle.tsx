@@ -34,10 +34,12 @@ export function VertraegeTabelle({ projektId, zeilen, konditionen, onGeaendert }
       </p>
       <Table caption="Mieterstromverträge je Zähler">
         <THead>
-          <TH className="w-[28%]">Zähler / Wohnung</TH>
-          <TH className="w-[28%]">Mieter</TH>
-          <TH>Status</TH>
-          <TH align="right">Aktion</TH>
+          <TH className="w-[24%]">Zähler / Wohnung</TH>
+          <TH className="w-[32%]">Mieter</TH>
+          <TH className="w-px">Status</TH>
+          <TH align="right" className="w-px">
+            Aktion
+          </TH>
           <TH />
         </THead>
         <TBody>
@@ -97,6 +99,7 @@ function VertragZeile({ projektId, zeile, konditionen, offen, startStatus, onOef
       open={offen}
       onOpenChange={(o) => (o ? onOeffnen() : onSchliessen())}
       toggleLabel={`Vertrag ${name}`}
+      colSpan={5}
       summary={
         <>
           <TCell label="Zähler / Wohnung" className="font-medium">
@@ -111,6 +114,7 @@ function VertragZeile({ projektId, zeile, konditionen, offen, startStatus, onOef
               value={offen && !zeile.vertrag && startStatus ? startStatus : (status ?? vertragStatus(zeile))}
               onChange={statusAendern}
               disabled={status !== null}
+              className="md:min-w-[240px]"
             />
           </TCell>
           <TCell label="Aktion" align="right">
@@ -143,5 +147,5 @@ function VertragZeile({ projektId, zeile, konditionen, offen, startStatus, onOef
 export function Vertragspartner({ zeile }: { zeile: ZaehlerZeile }) {
   if (zeile.belegung) return <>{mieterName(zeile.belegung)}</>;
   if (!hatMieter(zeile)) return <span className="text-ink-muted">Eigentümer</span>;
-  return <span className="text-ink-muted">Noch nicht eingetragen</span>;
+  return <span className="text-ink-muted">Kein Mieter erfasst</span>;
 }
