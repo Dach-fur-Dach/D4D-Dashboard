@@ -1,15 +1,17 @@
 # D4D Portal: Database schema
 
-> Source of truth: `apps/api/src/db/schema/*.ts` (Drizzle). SQL lives in `apps/api/drizzle/`. This file explains the intent. Decided with the human on 2026-11-10 and revised on 2026-11-16, see `docs/DECISIONS.md`.
+> Source of truth: `apps/api/src/db/schema/*.ts` (Drizzle). SQL lives in `apps/api/drizzle/`. This file explains the intent. Decided with the human on 2026-11-10, revised on 2026-11-16 and on 2026-12-03 (contracts per Zähler, `0005`), see `docs/DECISIONS.md`.
 
-Postgres on Supabase (Frankfurt, eu-central-1), accessed only by the Express API. 8 tables, as in the final design doc "D4D Portal DB Schema: Context Handover" (2026-11-16). Based on the V2 schema document (tenant onboarding, never implemented), reduced to what the landlord portal uses.
+Postgres on Supabase (Frankfurt, eu-central-1), accessed only by the Express API. 9 tables: the 8 of the final design doc "D4D Portal DB Schema: Context Handover" (2026-11-16) plus `belegung` (2026-12-03). Based on the V2 schema document (tenant onboarding, never implemented), reduced to what the landlord portal uses.
 
 ## 1. Model
 
 ```
 auth.users (Supabase) 1──1 profile (role)
-auth.users            1──0..1 kunde ──< projekt ──< wohnung ──< stromvertrag ──< abrechnung
-                                           └──< zaehler (wohnung_id null for building meters)
+auth.users            1──0..1 kunde ──< projekt ──< wohnung
+                                           └──< zaehler ──< belegung (tenant history)
+                                                   └────< stromvertrag ──< abrechnung
+                                                          (belegung_id null for an owner contract)
 audit_log (no foreign keys, append-only)
 ```
 
@@ -17,10 +19,11 @@ audit_log (no foreign keys, append-only)
 |---|---|---|
 | `profile` | login | Holds the role (`kunde` or `admin`). Never read the role from Supabase user metadata. |
 | `kunde` | landlord | Exists before the login. Holds tax status, contact person, billing address once. |
-| `projekt` | building | Prices are defaults, copied to contracts by the API. Everything a kunde may see. |
+| `projekt` | building | Standard conditions (prices, PV share forecast), copied to contracts by the API. Installation state of the onboarding. |
 | `wohnung` | apartment | Stable. Label unique per Projekt. |
-| `zaehler` | meter | Unterzähler belong to a Wohnung, other arts to the building. |
-| `stromvertrag` | tenant contract | V2 name (was Mietverhältnis). History per Wohnung. |
+| `zaehler` | meter | Has a `bezeichnung` the landlord gives it and a `mieterstrom` flag. Unterzähler belong to a Wohnung, other arts to the building. |
+| `belegung` | tenancy of a Zähler | Who lives behind the meter, from when to when. A Mieterwechsel ends one row and starts the next. |
+| `stromvertrag` | electricity contract per Zähler | V2 name (was Mietverhältnis). History per Zähler. With a tenant (`belegung_id`) or with the owner (null). Holds its own prices and the Abschlag. |
 | `abrechnung` | annual invoice per contract and period | Results only. A correction is a new row with the next sequence number. |
 | `audit_log` | admin or kunde change | Append-only. Column names only, never values. |
 
@@ -28,14 +31,16 @@ Removed on 2026-11-16: `termin` and `team_mitglied` (bookings go through Calendl
 
 ## 2. Rules the database enforces
 
-- **Ownership shape:** `kunde` > `projekt` > `wohnung` > `stromvertrag` > `abrechnung`. A `zaehler` must sit in the same Projekt as its Wohnung (composite key).
+- **Ownership shape:** `kunde` > `projekt` > `zaehler` > `stromvertrag` > `abrechnung`, and `zaehler` > `belegung`. A `zaehler` must sit in the same Projekt as its Wohnung, and a contract's Belegung must belong to the contract's Zähler (composite keys `zaehler_wohnung_same_projekt_fk`, `stromvertrag_belegung_same_zaehler_fk`).
 - **Login link:** `kunde.user_id` may only point at a login whose profile role is `kunde`, and that role is locked while linked. One login owns at most one Kunde.
 - **Prices:** euro per kWh, `numeric`, never float. The check rejects values of 2 or more, so a ct/kWh value (27) is refused instead of stored. Money amounts are non-negative.
-- **Tenants:** at most one open-ended contract per Wohnung, dated contracts cannot overlap (`startdatum` and `enddatum` are inclusive), end date needs a start date. Contracts without a start date are unfinished data.
-- **Missing data (since `0002`, 2026-11-18):** imported rows may lack values that are filled in later from the dashboard. Nullable: Kunde `vorname`, `nachname`, `email`; Projekt `vertragsstatus`, `service_modell`, `unterschrift_auftrag` (defaults still apply to rows created through the API); Zähler `art`; Stromvertrag `vorname`, `nachname`, `service_modell`; Abrechnung `verbrauch_gesamt_kwh`, `pv_anteil_kwh`, `netzanteil_kwh`, `autarkie_quote`, `neuer_abschlag`. Address parts are each optional, but a set part must not be blank and a set PLZ has five digits. Every other check below still applies to values that are set. A Kunde without email cannot link a login; a Projekt without `vertragsstatus` stays locked.
+- **Contracts:** at most one open-ended contract per Zähler, dated contracts on one Zähler cannot overlap (`von` and `bis` are inclusive), an end date needs a start date. Contracts without a start date are unfinished data. `status` is `nicht_erstellt`, `wartet_auf_unterschrift` or `unterschrieben`. `verbrauch_geschaetzt_kwh` and the Abschlag are not negative.
+- **Tenancies (`belegung`):** the same period rules per Zähler: one open tenancy, no overlap, an end needs a start. A set name is not blank, a set email has an `@`. A Belegung with a contract, and a Zähler with a Belegung or a contract, cannot be deleted.
+- **Standard conditions:** `projekt.pv_anteil_prognose` lies between 0 and 1. The Projekt has no Abschlag of its own any more: the Abschlag is set per contract (`monatlicher_abschlag`, prefilled from the formula in `docs/DECISIONS.md` 2026-12-03, `abschlag_manuell` once edited by hand). `preise_abweichend` marks a contract whose prices differ from the standard conditions.
+- **Missing data (since `0002`, 2026-11-18):** imported rows may lack values that are filled in later from the dashboard. Nullable: Kunde `vorname`, `nachname`, `email`; Projekt `vertragsstatus`, `service_modell`, `unterschrift_auftrag` (defaults still apply to rows created through the API); Zähler `art`; Stromvertrag `service_modell`; Belegung `vorname`, `nachname` (since `0005`); Abrechnung `verbrauch_gesamt_kwh`, `pv_anteil_kwh`, `netzanteil_kwh`, `autarkie_quote`, `neuer_abschlag`. Address parts are each optional, but a set part must not be blank and a set PLZ has five digits. Every other check below still applies to values that are set. A Kunde without email cannot link a login; a Projekt without `vertragsstatus` stays locked.
 - **Meters:** one Unterzähler per Wohnung. `art = unterzaehler` requires a Wohnung, every other art forbids one (a meter with unknown `art` may have either). D4D meter number and MeLo are globally unique. MeLo is 33 characters (DE plus 31), MaLo is 11 digits.
 - **Invoices:** number format `AR-YYYY-XXX-ZZZZ-NNN` (umlauts allowed in `XXX`), unique. Period end after start, end reading not below start reading, `verbrauch_gesamt_kwh` equals end minus start, PV share plus grid share equals the total, `autarkie_quote` between 0 and 100. A contract with invoices cannot be deleted.
-- **Audit log:** UPDATE, DELETE and TRUNCATE are blocked. No foreign keys, so entries outlive the rows they describe. `entitaet` covers kunde, projekt, wohnung, zaehler, stromvertrag and anmeldung (a sign-in, `aktion` anmelden, `entitaet_id` is the user id, added in `0004_audit_sign_in`).
+- **Audit log:** UPDATE, DELETE and TRUNCATE are blocked. No foreign keys, so entries outlive the rows they describe. `entitaet` covers kunde, projekt, wohnung, zaehler, stromvertrag, belegung (added in `0005`) and anmeldung (a sign-in, `aktion` anmelden, `entitaet_id` is the user id, added in `0004_audit_sign_in`).
 - **Text limits:** `kunde_notiz` 2000.
 - **No bank data:** no IBAN or account column exists anywhere (tested). SEPA stays with Qonto when it is built.
 
@@ -43,7 +48,7 @@ Removed on 2026-11-16: `termin` and `team_mitglied` (bookings go through Calendl
 
 Authorization stays in the API (`requireRole()`, scoped by session user). The database adds a deny-all net because Supabase exposes `public` tables to the anon key by default:
 
-1. RLS is enabled on all 8 tables with no policies.
+1. RLS is enabled on all 9 tables with no policies.
 2. Privileges on tables, sequences and functions are revoked from `anon` and `authenticated`, plus `USAGE` on schema `public`. Default privileges are revoked so future tables start closed.
 3. `btree_gist` lives in the `extensions` schema, not `public`.
 
@@ -60,7 +65,8 @@ How the API scopes queries: `requireRole()` loads the role from `profile` and, f
 | `we_nummer` removed | not present | As V2. |
 | `kunde.kleinunternehmer` | `kunde.umsatzsteuerpflichtig` plus `ust_id` | The UI asks "umsatzsteuerpflichtig". Kleinunternehmer is the inverse. |
 | `kunde.name` | `vorname`, `nachname`, optional `firma` | The UI contact form has both names. |
-| no Abschlag on `projekt` | `projekt.abschlag_default` | The UI has one Abschlag per building and requires it. |
+| no Abschlag on `projekt` | none on `projekt` either since `0005`; `stromvertrag.monatlicher_abschlag` per contract | `0002` to `0004` had `projekt.abschlag_default`. Since 2026-12-03 the Abschlag depends on each contract's expected consumption. |
+| tenant data on the contract | `belegung` per Zähler | Since 2026-12-03. A contract can exist before the tenant is known, and with the owner (Allgemeinstrom). |
 | `anschrift` single text | structured address columns | The UI validates street, number, 5 digit PLZ, city. |
 | `abrechnung` with line items | `abrechnung` with results only | Decided 2026-11-16. Line items and a net/gross split come with the billing run. |
 | `mandat`, `zahlung`, Premium fields | not built | Out of scope. Tenant onboarding fields (`anrede`, `abschlag_start_monat`, `kontoinhaber`, `gdpr_consent_at`, `mieterstrom_teilnahme`) are also left out. |
@@ -81,7 +87,7 @@ The web app still runs on its mock API and the old `packages/shared` types. Befo
 ```bash
 npm run db:local -w @d4d/api      # local Postgres 17 in Docker on port 54329: stand-ins, migrations, demo seed
 npm run db:generate -w @d4d/api   # after editing src/db/schema, creates a new migration
-npm run db:test -w @d4d/api       # throwaway Postgres 17: migrations, 148 assertions, drift check
+npm run db:test -w @d4d/api       # throwaway Postgres 17: migrations, 178 assertions, drift check
 DATABASE_URL=... npm run db:migrate -w @d4d/api   # apply to Supabase: follow Section 10 first
 ```
 
@@ -97,13 +103,15 @@ A one-time import of the sheet's real data (decided 2026-11-18). The tool in `ap
 2. `npx tsx src/db/import/cli.ts plan <csv-dir> <review-dir>` (from `apps/api`): merges rows that appear in both the main tabs and the `ZF_` tabs (main tabs win, the other row only fills empty fields), proposes flat pairs, and writes `flat-pairs.csv`, `merged-rows.csv`, `dropped-values.csv` and `repeated-rows.csv`.
 3. Review `flat-pairs.csv`. Rows with both `main_id` and `zf_id` are pairs; delete a row to reject a pair, or put two ids in one row to add one.
 4. `npx tsx src/db/import/cli.ts sql <csv-dir> <review-dir>` writes `import.sql`.
-5. Paste `import.sql` into the Supabase SQL Editor and run it. It checks that `0000` to `0002` are applied and that `kunde` is empty, lets Supabase generate every id with `gen_random_uuid()`, and runs in one transaction. A second run is refused.
+5. Paste `import.sql` into the Supabase SQL Editor and run it. It checks that `0000` to `0002` are applied, that `0005` is not, and that `kunde` is empty, lets Supabase generate every id with `gen_random_uuid()`, and runs in one transaction. A second run is refused.
+
+The import writes the schema as of `0004` (frozen in `src/db/import/schema-0004.ts`). Run it before `0005`, which then moves the imported rows to the Zähler and Belegung model like any other data.
 
 Values that break a rule (unknown enum spellings, a USt-pflichtig flag without a valid USt-ID, totals that do not add up) are imported as NULL and listed in `dropped-values.csv`. The review directory holds customer data: delete it after the import.
 
 ## 7. Retention and erasure
 
-- Tenants: erasure means anonymising `stromvertrag` names and address and setting `anonymisiert_at`, not deleting rows (`POST /api/projekte/:id/stromvertraege/:id/anonymisieren`, admin, ended contracts only). Deleting a Kunde, Projekt, Wohnung or Stromvertrag that still has history is blocked on purpose.
+- Tenants: erasure means anonymising the `belegung` (names, email, address) and setting `anonymisiert_at`, not deleting rows (`POST /api/projekte/:id/stromvertraege/:id/anonymisieren`, admin, ended contract and ended tenancy only; refused with `kein_mieter` for an owner contract). Deleting a Kunde, Projekt, Wohnung, Zähler, Belegung or Stromvertrag that still has history is blocked on purpose.
 - `abrechnung` rows keep no tenant name of their own: they show the (possibly anonymised) name of their contract.
 - `audit_log` stores the actor's email as text. Decide a retention period before real data exists.
 
@@ -143,7 +151,7 @@ Review of 2026-11-20 (issue #21). Every query in `apps/api/src/services/` and th
 Why each new index exists (migration `0003_list_sort_indexes`):
 
 - **`projekt_updated_at_id_idx (updated_at, id)`:** sort key plus tiebreaker of the admin Projekt list. Without it every page of the keyset pagination reads and sorts the whole table, so page cost grows with the number of Projekte; with it a page reads only its own rows. It is ascending on purpose: the services sort `updated_at DESC`, which in Postgres means NULLS FIRST, and a backward scan of an ascending index gives exactly that. drizzle-kit's `.desc()` emits `DESC NULLS LAST`, which the planner cannot use for this order (checked: the plan keeps its Sort step). `db/tests/04_indexes.sql` guards this.
-- **`wohnung_bezeichnung_idx`, `zaehler_art_created_at_idx`, `stromvertrag_startdatum_idx`:** the admin overview (`GET /api/admin/uebersicht`) loads these three tables whole, sorted. At review volume each sort spilled to disk; the indexes replace the sort with an ordered scan, 2.5 to 4 times faster. The three run in parallel, so the route's database time drops from about 68 ms to about 34 ms. To rule out a flattering row order, the gain was re-measured on physically shuffled copies of the tables: 48 to 15 ms, 66 to 30 ms and 30 to 11 ms.
+- **`wohnung_bezeichnung_idx`, `zaehler_art_created_at_idx`, `stromvertrag_startdatum_idx`** (renamed to `stromvertrag_von_idx` with its column in `0005`)**:** the admin overview (`GET /api/admin/uebersicht`) loads these three tables whole, sorted. At review volume each sort spilled to disk; the indexes replace the sort with an ordered scan, 2.5 to 4 times faster. The three run in parallel, so the route's database time drops from about 68 ms to about 34 ms. To rule out a flattering row order, the gain was re-measured on physically shuffled copies of the tables: 48 to 15 ms, 66 to 30 ms and 30 to 11 ms.
 
 Costs: one more B-tree per insert on four tables that are written by hand in the dashboard, not in bulk. Sizes at review volume: 216 kB, 696 kB, 3.4 MB and 1.4 MB.
 
@@ -217,8 +225,32 @@ Run it before the API code that needs the migration goes live. For `0003` the or
 ```sql
 SELECT created_at FROM drizzle.__drizzle_migrations ORDER BY created_at DESC LIMIT 1;   -- 1795177297346 after 0003
 SELECT indexname FROM pg_indexes WHERE schemaname = 'public' AND indexname IN
-  ('projekt_updated_at_id_idx', 'wohnung_bezeichnung_idx', 'zaehler_art_created_at_idx', 'stromvertrag_startdatum_idx');
+  ('projekt_updated_at_id_idx', 'wohnung_bezeichnung_idx', 'zaehler_art_created_at_idx', 'stromvertrag_von_idx');   -- 4 after 0005
+SELECT to_regclass('public.belegung');   -- belegung after 0005
 ```
+
+### Migration 0005: contracts per Zähler
+
+`0005_vertrag_je_zaehler.sql` is hand-written: it changes the shape of `stromvertrag` and moves the existing rows in the same transaction. It must go live together with the API code of the same commit; the old API code fails against the new tables and the new code against the old ones. Steps, in order:
+
+1. Enums `stromvertrag_status` and `installation_status`; `belegung` added to `audit_entitaet`.
+2. `projekt`: `pv_anteil_prognose` (0 to 1), `installation_termin`, `installation_todos`, `installation_gemeldet_at`, `installation_status`.
+3. `zaehler`: `bezeichnung`, `mieterstrom`.
+4. New table `belegung` with RLS, its foreign key and indexes.
+5. `stromvertrag`: new columns, `startdatum` and `enddatum` renamed to `von` and `bis`.
+6. Data moves:
+   - A Wohnung that has contracts but no meter gets an Unterzähler, labelled like the Wohnung.
+   - Every Zähler gets a `bezeichnung`: the Wohnung's label, else the art's label, else the D4D number, else the old number, else "Zähler".
+   - PV-Erzeugung and Summenzähler are not Mieterstrom meters (`mieterstrom = false`).
+   - Every contract moves to the meter of its Wohnung: the Unterzähler, else the oldest meter of that Wohnung.
+   - Every contract's tenant (names, address, dates, `anonymisiert_at`) becomes one `belegung` row, linked to the contract.
+   - Existing contracts are `unterschrieben`.
+   - `projekt.abschlag_default` is copied into open contracts without an Abschlag. Every contract with an Abschlag gets `abschlag_manuell = true`, because that amount was not computed from the formula.
+   - `preise_abweichend` is set where a contract price differs from the Projekt's standard price.
+7. Constraints, indexes and `NOT NULL` on the new shape; the old columns (`stromvertrag.wohnung_id`, names, address, `anonymisiert_at`, `projekt.abschlag_default`) are dropped.
+8. Trigger, overlap exclusions and the `anon`/`authenticated` revokes for `belegung`, as in `0001`.
+
+Verified on a throwaway Postgres 17 with `0000` to `0004` and import-shaped rows (including a Wohnung without meter, a meter without art, an anonymised contract and a contract with its own price): every row moved, invoices stayed linked. Not yet run on Supabase.
 
 ### Automating it
 

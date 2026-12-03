@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { getTableColumns } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
-import { abrechnung, kunde, projekt, stromvertrag, wohnung, zaehler } from "../schema";
+import { abrechnung, kunde, wohnung } from "../schema";
+import { projekt0004 as projekt, stromvertrag0004 as stromvertrag, zaehler0004 as zaehler } from "./schema-0004";
 import type { Drafts } from "./drafts";
 
 /**
@@ -75,6 +76,9 @@ const PREFLIGHT = `  IF to_regclass('public.kunde') IS NULL THEN
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'kunde_rechnungsadresse_valid') THEN
     RAISE EXCEPTION 'Migration 0002_relax_for_import is not applied. Run apps/api/drizzle/0002_relax_for_import.sql first.';
+  END IF;
+  IF to_regclass('public.belegung') IS NOT NULL THEN
+    RAISE EXCEPTION 'Migration 0005 is already applied. This import writes the schema of 0004; run it before 0005, which moves the rows.';
   END IF;
   IF EXISTS (
     SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace

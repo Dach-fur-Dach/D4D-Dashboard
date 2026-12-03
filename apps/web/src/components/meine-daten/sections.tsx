@@ -267,8 +267,8 @@ export function PreiseSectionForm({ projekt, onSave, onCancel }: Props) {
     <SectionFrame
       id="preise"
       icon={Euro}
-      title="Preise & Abschläge"
-      description="Arbeitspreise, Grundgebühr, Abschlag und Startdatum."
+      title="Preise"
+      description="Standardkonditionen: Arbeitspreise, Grundgebühr und Startdatum. Den Abschlag legen Sie je Vertrag fest."
       dirty={form.dirty}
       saving={form.saving}
       onSave={() => run(form as never, toast)}
@@ -278,7 +278,6 @@ export function PreiseSectionForm({ projekt, onSave, onCancel }: Props) {
         <NumberField label="Arbeitspreis PV-Strom" suffix="ct/kWh" {...form.numField(["arbeitspreisPv"])} />
         <NumberField label="Arbeitspreis Reststrom" suffix="ct/kWh" {...form.numField(["arbeitspreisReststrom"])} />
         <NumberField label="Grundgebühr" suffix="€/Monat" hint="Typischerweise rund 10 € pro Monat." {...form.numField(["grundgebuehr"])} />
-        <NumberField label="Abschlag" suffix="€/Monat" {...form.numField(["abschlag"])} />
         <TextField label="Startdatum" type="date" {...form.field(["startdatum"])} />
       </div>
       {diff != null && (

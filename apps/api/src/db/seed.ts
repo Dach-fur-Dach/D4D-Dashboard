@@ -2,12 +2,12 @@ import { sql } from "drizzle-orm";
 import { createDb } from "./client";
 import { DEMO_PERSONAS } from "./demo-personas";
 import { assertLocalDatabaseUrl } from "./local-only";
-import { kunde, profile, projekt, stromvertrag, wohnung, zaehler } from "./schema";
+import { belegung, kunde, profile, projekt, stromvertrag, wohnung, zaehler } from "./schema";
 
 /**
  * Local demo data, synthetic only. Mirrors the four example cases of the schema handover:
- * Müller (portal live, tenant change in flat 3), Berger (VAT, two buildings, one GGV), a new customer with an open
- * invitation, and an admin. Abrechnungen stay empty until the tenant data arrives.
+ * Müller (portal live, tenant change in flat 3, an owner contract for the Allgemeinstrom), Berger (VAT, two buildings,
+ * one GGV), a new customer with an open invitation, and an admin. Abrechnungen stay empty until the tenant data arrives.
  */
 const { db, pool } = createDb(process.env.DATABASE_URL ?? "");
 
@@ -44,7 +44,7 @@ async function seed() {
       ])
       .returning({ id: kunde.id });
 
-    const preise = { grundgebuehrDefault: 9.5, pvArbeitspreisDefault: 0.27, reststrompreisDefault: 0.32, abschlagDefault: 58 };
+    const preise = { grundgebuehrDefault: 9.5, pvArbeitspreisDefault: 0.27, reststrompreisDefault: 0.32, pvAnteilPrognose: 0.6 };
     const [pMueller, pBerger1, pBerger2] = await tx
       .insert(projekt)
       .values([
@@ -80,33 +80,53 @@ async function seed() {
       ])
       .returning({ id: wohnung.id });
 
-    await tx.insert(zaehler).values([
-      { projektId: pMueller.id, wohnungId: wm1.id, art: "unterzaehler", bauart: "ehz", zaehlernummerAlt: "1EMH0010001", zaehlernummerD4d: "1D4D0010001", einbaudatum: "2025-06-20" },
-      { projektId: pMueller.id, wohnungId: wm2.id, art: "unterzaehler", bauart: "ehz", zaehlernummerAlt: "1EMH0010002", zaehlernummerD4d: "1D4D0010002", einbaudatum: "2025-06-20" },
-      { projektId: pMueller.id, wohnungId: wm3.id, art: "unterzaehler", bauart: "ehz", zaehlernummerAlt: "1EMH0010003", zaehlernummerD4d: "1D4D0010003", einbaudatum: "2025-06-20" },
-      { projektId: pMueller.id, art: "allgemeinstrom", bauart: "ehz", zaehlernummerD4d: "1D4D0010100", lageZaehlerschrank: "Keller" },
-      { projektId: pMueller.id, art: "pv_erzeugung", bauart: "ehz", zaehlernummerD4d: "1D4D0010101", lageZaehlerschrank: "Keller" },
-      { projektId: pBerger1.id, wohnungId: wb1.id, art: "unterzaehler", bauart: "ehz", zaehlernummerD4d: "1D4D0020001" },
-      { projektId: pBerger1.id, wohnungId: wb2.id, art: "unterzaehler", bauart: "ehz", zaehlernummerD4d: "1D4D0020002" },
-      { projektId: pBerger1.id, art: "summenzaehler", bauart: "drei_punkt", zaehlernummerD4d: "1D4D0020100", melo: "DE0000000000000000000000000020100", malo: "50000020100" },
-    ]);
+    const [zm1, zm2, zm3, zmAllgemein, , zb1, zb2] = await tx
+      .insert(zaehler)
+      .values([
+        { projektId: pMueller.id, wohnungId: wm1.id, bezeichnung: "WE 1, EG links", art: "unterzaehler", bauart: "ehz", zaehlernummerAlt: "1EMH0010001", zaehlernummerD4d: "1D4D0010001", einbaudatum: "2025-06-20" },
+        { projektId: pMueller.id, wohnungId: wm2.id, bezeichnung: "WE 2, 1. OG", art: "unterzaehler", bauart: "ehz", zaehlernummerAlt: "1EMH0010002", zaehlernummerD4d: "1D4D0010002", einbaudatum: "2025-06-20" },
+        { projektId: pMueller.id, wohnungId: wm3.id, bezeichnung: "WE 3, DG", art: "unterzaehler", bauart: "ehz", zaehlernummerAlt: "1EMH0010003", zaehlernummerD4d: "1D4D0010003", einbaudatum: "2025-06-20" },
+        { projektId: pMueller.id, bezeichnung: "Allgemeinstrom", art: "allgemeinstrom", bauart: "ehz", zaehlernummerD4d: "1D4D0010100", lageZaehlerschrank: "Keller" },
+        { projektId: pMueller.id, bezeichnung: "PV-Erzeugung", mieterstrom: false, art: "pv_erzeugung", bauart: "ehz", zaehlernummerD4d: "1D4D0010101", lageZaehlerschrank: "Keller" },
+        { projektId: pBerger1.id, wohnungId: wb1.id, bezeichnung: "EG", art: "unterzaehler", bauart: "ehz", zaehlernummerD4d: "1D4D0020001" },
+        { projektId: pBerger1.id, wohnungId: wb2.id, bezeichnung: "1. OG", art: "unterzaehler", bauart: "ehz", zaehlernummerD4d: "1D4D0020002" },
+        { projektId: pBerger1.id, bezeichnung: "Summenzähler", mieterstrom: false, art: "summenzaehler", bauart: "drei_punkt", zaehlernummerD4d: "1D4D0020100", melo: "DE0000000000000000000000000020100", malo: "50000020100" },
+      ])
+      .returning({ id: zaehler.id });
 
-    const vertrag = { grundgebuehr: 9.5, pvArbeitspreis: 0.27, reststrompreis: 0.32, monatlicherAbschlag: 58 };
+    const [bLea, bMurat, bAlt, bSofia, bTom, bNina] = await tx
+      .insert(belegung)
+      .values([
+        { zaehlerId: zm1.id, vorname: "Lea", nachname: "Fischer", von: "2025-07-01" },
+        { zaehlerId: zm2.id, vorname: "Murat", nachname: "Kaya", von: "2025-07-01" },
+        // Tenant change in WE 3: the old tenancy ended and was anonymised, a new one started the day after.
+        {
+          zaehlerId: zm3.id, vorname: "anonymisiert", nachname: "anonymisiert", von: "2025-07-01", bis: "2026-01-31",
+          anonymisiertAt: new Date("2026-08-01T00:00:00Z"),
+        },
+        { zaehlerId: zm3.id, vorname: "Sofia", nachname: "Wagner", von: "2026-02-01" },
+        { zaehlerId: zb1.id, vorname: "Tom", nachname: "Richter", von: "2025-04-01" },
+        { zaehlerId: zb2.id, vorname: "Nina", nachname: "Wolf", von: "2025-04-01" },
+      ])
+      .returning({ id: belegung.id });
+
+    const vertrag = { status: "unterschrieben" as const, grundgebuehr: 9.5, pvArbeitspreis: 0.27, reststrompreis: 0.32, monatlicherAbschlag: 58, abschlagManuell: true };
     await tx.insert(stromvertrag).values([
-      { wohnungId: wm1.id, vorname: "Lea", nachname: "Fischer", startdatum: "2025-07-01", ...vertrag },
-      { wohnungId: wm2.id, vorname: "Murat", nachname: "Kaya", startdatum: "2025-07-01", ...vertrag, monatlicherAbschlag: 64 },
-      // Tenant change in WE 3: the old contract ended and was anonymised, a new one started the day after.
+      { zaehlerId: zm1.id, belegungId: bLea.id, von: "2025-07-01", ...vertrag },
+      { zaehlerId: zm2.id, belegungId: bMurat.id, von: "2025-07-01", ...vertrag, monatlicherAbschlag: 64 },
+      { zaehlerId: zm3.id, belegungId: bAlt.id, von: "2025-07-01", bis: "2026-01-31", ...vertrag },
+      { zaehlerId: zm3.id, belegungId: bSofia.id, von: "2026-02-01", ...vertrag, monatlicherAbschlag: 52 },
+      // The owner is the counterparty of the Allgemeinstrom contract: no Belegung. Abschlag from the formula.
       {
-        wohnungId: wm3.id, vorname: "anonymisiert", nachname: "anonymisiert", startdatum: "2025-07-01", enddatum: "2026-01-31",
-        anonymisiertAt: new Date("2026-08-01T00:00:00Z"), ...vertrag,
+        zaehlerId: zmAllgemein.id, belegungId: null, von: "2025-07-01", ...vertrag, verbrauchGeschaetztKwh: 1800,
+        monatlicherAbschlag: 53, abschlagManuell: false,
       },
-      { wohnungId: wm3.id, vorname: "Sofia", nachname: "Wagner", startdatum: "2026-02-01", ...vertrag, monatlicherAbschlag: 52 },
-      { wohnungId: wb1.id, vorname: "Tom", nachname: "Richter", serviceModell: "premium", startdatum: "2025-04-01", ...vertrag },
-      { wohnungId: wb2.id, vorname: "Nina", nachname: "Wolf", serviceModell: "premium", startdatum: "2025-04-01", ...vertrag },
+      { zaehlerId: zb1.id, belegungId: bTom.id, serviceModell: "premium", von: "2025-04-01", ...vertrag },
+      { zaehlerId: zb2.id, belegungId: bNina.id, serviceModell: "premium", von: "2025-04-01", ...vertrag },
     ]);
   });
 
-  console.log("Seeded: 3 Kunden, 4 Projekte, 6 Wohnungen, 8 Zähler, 6 Stromverträge.");
+  console.log("Seeded: 3 Kunden, 4 Projekte, 6 Wohnungen, 8 Zähler, 6 Belegungen, 7 Stromverträge.");
   console.log("Jonas Schmidt has no login yet: signing up with jonas.schmidt@example.test links the account.");
 }
 

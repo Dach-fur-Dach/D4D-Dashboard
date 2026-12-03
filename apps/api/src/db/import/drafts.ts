@@ -1,8 +1,10 @@
-import type { abrechnung, kunde, projekt, stromvertrag, wohnung, zaehler } from "../schema";
+import type { abrechnung, kunde, wohnung } from "../schema";
 import { cellReader, type Issue } from "./cells";
 import { MESSSTELLENBETREIBER, SERVICE_MODELL, STROMPREISMODELL, VERTRAGSSTATUS, ZAEHLER_ART, ZAEHLER_BAUART } from "./mappings";
+import type { projekt0004 as projekt, stromvertrag0004 as stromvertrag, zaehler0004 as zaehler } from "./schema-0004";
 import { tabName, type SheetRow, type Source, type Table } from "./sheet";
 
+/** The import targets the schema of migration 0004 (see schema-0004.ts); 0005 moves its rows. */
 type Generated = "id" | "createdAt" | "updatedAt";
 export type KundeValues = Omit<typeof kunde.$inferInsert, Generated | "userId">;
 export type ProjektValues = Omit<typeof projekt.$inferInsert, Generated | "kundeId">;
