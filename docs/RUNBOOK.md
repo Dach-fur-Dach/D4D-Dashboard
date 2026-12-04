@@ -324,6 +324,17 @@ Render, API service, **Environment** (mark the key as secret):
 
 Without `SUPABASE_URL` and the key, the login code and `/konto` cannot work (API: `503 anmeldung_nicht_konfiguriert` and `503 passwort_nicht_konfiguriert`). Without all three the invite button answers "Einladungen sind auf diesem Server noch nicht eingerichtet". The key bypasses every Supabase restriction, so rotate it like the other API keys (Section 4.2) and update Render the same day.
 
+### 7.1a Database grant for the login check
+
+`POST /api/anmeldung/status` reads `id`, `email` and `encrypted_password` (only as "is set") from `auth.users`, as the API role `d4d_api`. Account linking already reads `auth.users` the same way. Before the first test, run in the SQL Editor:
+
+```sql
+SELECT has_column_privilege('d4d_api', 'auth.users', 'encrypted_password', 'SELECT') AS encrypted_password,
+       has_column_privilege('d4d_api', 'auth.users', 'email', 'SELECT') AS email;   -- both true
+```
+
+If a column shows `false`, the login page answers 500 on the email step. Grant the read: `GRANT SELECT (id, email, email_confirmed_at, encrypted_password) ON auth.users TO d4d_api;`. Never grant the full table.
+
 ### 7.2 Auth settings
 
 Supabase, Authentication:
