@@ -74,9 +74,7 @@ Every text colour above keeps at least 4.5:1 on white and on its own tint. Progr
 ## 6. Pages
 | Route | Role | Purpose | Status |
 |---|---|---|---|
-| `/login` | public | Email and password sign-in, admin TOTP code, link to "Passwort vergessen?" | Built |
-| `/passwort-setzen` | public | Opens an invitation or reset link (`token_hash`, `type`), new password twice, then signs in (admin TOTP step if needed) | Built |
-| `/passwort-vergessen` | public | Requests a reset email, same neutral answer whether the account exists or not | Built |
+| `/login` | public | Email first. Known email with a password: password field and "Passwort vergessen?". First login or forgotten password: six-digit code by email, then a new password twice. Unknown email: "kein Zugang hinterlegt". Admins add the TOTP code | Built |
 | `/registrieren` | public | Self sign-up | Mock only; sign-ups are off in Supabase |
 | `/uebersicht` | kunde | Dashboard: journey step card, counts (Wohneinheiten, Zähler, Angaben), open items, service cards | Built |
 | `/meine-daten` and `/meine-daten/[section]` | kunde | Sections Basisdaten, Mieter & Zähler, Weitere Zähler, Preise & Abschläge, Steuerliche Angaben, Bemerkungen, with progress | Built |
@@ -84,9 +82,9 @@ Every text colour above keeps at least 4.5:1 on white and on its own tint. Progr
 | `/abrechnung`, `/reststrom` | kunde | Prices, Abschlag, Reststromtarif | Built from existing data only, no invoices or consumption yet |
 | `/fragen-antworten` | kunde | FAQ accordion | Built |
 | `/admin` | admin | Projekt list with landlord, Vertragsstatus, Abrechnungsbereitschaft badge ("Bereit" or "N offen"), progress, account status, last change (date, actor email, Vermieter or Dach für Dach) | Built |
-| `/admin/projekte/[id]` | admin | Projekt detail: Abrechnungsbereitschaft checklist with links to the section to fix, sections read-only with an edit button, Vertragsstatus, "Einladen" button for the landlord's login, Änderungsprotokoll (changes to the Projekt and its Vermieter, the Vermieter's sign-ins) | Built |
+| `/admin/projekte/[id]` | admin | Projekt detail: Abrechnungsbereitschaft checklist with links to the section to fix, sections read-only with an edit button, Vertragsstatus, "Einladen" button that tells the landlord the access is ready, Änderungsprotokoll (changes to the Projekt and its Vermieter, the Vermieter's sign-ins) | Built |
 | `/admin/protokoll` | admin | Every change and sign-in across the portal, filter by role, loaded page by page | Built |
-| `/admin/einladungen` | admin | Invitations | No backend (invitations dropped from the schema) |
+| `/admin/einladungen` | admin | Invitations (mock only) | No backend. In http mode the "Einladen" button on the Projekt sends a notice that the access is ready |
 | `/admin/2fa` | admin | TOTP enrollment | Built |
 | `/konto` | kunde, admin | Change the password (current password, new one twice) | Built. Admins need a finished 2FA session |
 

@@ -110,6 +110,13 @@ Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies ta
 | GET | `/api/docs` | Swagger UI (pinned from cdnjs with subresource integrity, a CSP scoped to this page) |
 | GET | `/api/demo/personas`, POST `/api/demo/login` | Demo logins, only with `DEMO_LOGINS=true` |
 
+### Login (public)
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| POST | `/api/anmeldung/status` | public, strict rate limit | Step one of the login. Body `{ "email" }`. Answers `{ "status": "passwort" \| "erstanmeldung" \| "unbekannt" }`: a login with a password set, a Kunde without a password yet, or no access. This reveals whether an email belongs to a customer, a trade-off recorded in `docs/DECISIONS.md` (2026-12-04) and limited by the strict policy. An admin without a password is `unbekannt` |
+| POST | `/api/anmeldung/code` | public, strict rate limit, 5 per email and hour | Emails a six-digit sign-in code for the first login or a forgotten password. Body `{ "email" }`. A first-time Kunde gets an unconfirmed Supabase login first (sign-ups are off). Answers 204, or 404 `unbekannt` (also for every admin: admins get no code). Needs `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, else 503 |
+
 ### Account linking
 
 | Method | Path | Access | Purpose |
@@ -118,7 +125,7 @@ Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies ta
 | POST | `/api/konto/anmeldung` | kunde, admin (with MFA), strict rate limit | Records the sign-in in the audit log (`anmeldung` / `anmelden`, no field names), at most once per user within 30 minutes. Answers 204. The web calls it once after a sign-in and ignores failures |
 | POST | `/api/konto/passwort` | kunde, admin (with MFA), strict rate limit | Changes the own password. Body `{ "aktuellesPasswort", "neuesPasswort" }` (new one 10 to 72 characters, different from the current one). The API checks the current password with a Supabase password sign-in for the token's email, ends that check session, sets the new password through the Auth admin API and writes an audit row (`anmeldung`, `aendern`, `["passwort"]`, no values). A wrong current password answers 400 `validation` with the issue on `aktuellesPasswort`. Needs `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, else 503 |
 
-An admin creates the Kunde first and sends the invitation (`einladen`). The landlord sets a password on `/passwort-setzen` from the email link and the web app calls `verknuepfen` with the new session. Supabase must have "Confirm email" on: the API trusts the `email` claim of the token for the match.
+An admin creates the Kunde first. The landlord enters the email on `/login`, confirms it with the emailed code (`/anmeldung/code`, then supabase-js `verifyOtp`), sets a password, and the web app calls `verknuepfen` with the new session. The admin's `einladen` only sends a notice that the access is ready. Supabase must have "Confirm email" on: the API trusts the `email` claim of the token for the match.
 
 ## 3. Errors
 
@@ -143,12 +150,15 @@ Every error body is `{ "error": "<code>" }`, plus `issues` (an array of `{ path,
 | 409 | `bereits_registriert` | The Kunde or the login is already linked | None |
 | 409 | `konto_existiert` | Invitation refused: the Kunde is linked or Supabase already has a login for the email. The landlord uses "Passwort vergessen" | None |
 | 409 | `keine_email` | Invitation refused: the Kunde has no email | None |
-| 429 | `mail_limit` | Supabase refused to send the invitation email (its mail rate limit) | None |
+| 404 | `unbekannt` | The email has no access to the portal (login code route) | None |
+| 429 | `mail_limit` | Supabase refused to send the invitation or login code email (its mail rate limit), or 5 codes went to the same email within an hour | None |
 | 429 | `rate_limited` | Rate limit of the route's policy reached (Section 4). The `Retry-After` header gives the seconds to wait. Also answered when Supabase's own sign-in limit stops a password check, then without `Retry-After` | None |
 | 500 | `internal` | Unexpected error; details are only in the server log | None |
 | 502 | `einladung_fehlgeschlagen` | Supabase answered the invitation with another error | None |
+| 502 | `code_fehlgeschlagen` | Supabase could not create the login or send the code email, or did not answer within 10 seconds | None |
 | 502 | `passwort_fehlgeschlagen` | Supabase answered the password check or change with another error, or not within 10 seconds | None |
 | 503 | `einladung_nicht_konfiguriert` | Invitations need `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `WEB_URL` on the API | None |
+| 503 | `anmeldung_nicht_konfiguriert` | The login code needs `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` on the API | None |
 | 503 | `passwort_nicht_konfiguriert` | Password changes need `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` on the API | None |
 
 ## 4. Rate limits
@@ -157,7 +167,7 @@ Every request on the API router (`/api/v1` and `/api`) passes one in-process lim
 
 | Policy | Routes | Default | Config |
 |---|---|---|---|
-| strict | `POST /konto/verknuepfen` (probes for emails), `POST /konto/anmeldung` (writes audit rows), `POST /konto/passwort` (tries a password), `POST /demo/login` (mints tokens), `POST /admin/kunden/:kundeId/einladen` (sends an email) | 30 per 15 minutes | `RATE_LIMIT_STRICT_MAX`, `RATE_LIMIT_STRICT_WINDOW_SECONDS` |
+| strict | `POST /anmeldung/status` (probes for emails), `POST /anmeldung/code` (sends an email), `POST /konto/verknuepfen` (probes for emails), `POST /konto/anmeldung` (writes audit rows), `POST /konto/passwort` (tries a password), `POST /demo/login` (mints tokens), `POST /admin/kunden/:kundeId/einladen` (sends an email) | 30 per 15 minutes | `RATE_LIMIT_STRICT_MAX`, `RATE_LIMIT_STRICT_WINDOW_SECONDS` |
 | docs | `GET /openapi.json`, `GET /docs` | 600 per minute | `RATE_LIMIT_DOCS_MAX`, `RATE_LIMIT_WINDOW_SECONDS` |
 | api | Every other path under the prefix, including unknown ones | 300 per minute | `RATE_LIMIT_API_MAX`, `RATE_LIMIT_WINDOW_SECONDS` |
 | none | `GET /health` (outside the prefix) | Not limited | |
