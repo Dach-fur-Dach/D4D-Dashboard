@@ -37,6 +37,9 @@ export const einladungInput = z.object({}).strict();
 
 /* ---------- konto ---------- */
 
+/** The login page's first step and the code request: the email only. */
+export const anmeldungEmailInput = z.object({ email }).strict();
+
 /** Supabase hashes passwords with bcrypt, which reads at most 72 bytes. */
 const MAX_PASSWORD_LENGTH = 72;
 

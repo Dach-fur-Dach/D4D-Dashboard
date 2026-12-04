@@ -17,7 +17,7 @@ const envSchema = z
     SUPABASE_URL: z.string().url().optional(),
     /** Server only: calls the Supabase Auth admin API. A secret, never logged or sent to the web. */
     SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
-    /** Public URL of the web app. Invitation links lead to WEB_URL/passwort-setzen. */
+    /** Public URL of the web app. The invitation email points at WEB_URL/login. */
     WEB_URL: z.string().url().optional(),
     DEMO_LOGINS: z
       .enum(["true", "false"])

@@ -27,11 +27,12 @@ async function isExistingUser(res: Response): Promise<boolean> {
 
 /**
  * Supabase Auth admin API, called with fetch because the API has no supabase-js. Supabase creates the login and mails
- * the link; the "Invite user" template points it at WEB_URL/passwort-setzen (docs/RUNBOOK.md Section 7).
+ * the link; the "Invite user" template is a plain notice that points at WEB_URL/login: the landlord signs in there with an emailed code
+ * and sets the password (docs/RUNBOOK.md Section 7).
  */
 async function sendSupabaseInvite(settings: InviteSettings, email: string): Promise<void> {
   const url = new URL("/auth/v1/invite", settings.supabaseUrl);
-  url.searchParams.set("redirect_to", new URL("/passwort-setzen", settings.webUrl).toString());
+  url.searchParams.set("redirect_to", new URL("/login", settings.webUrl).toString());
   const res = await fetch(url, {
     method: "POST",
     headers: { apikey: settings.serviceRoleKey, authorization: `Bearer ${settings.serviceRoleKey}`, "content-type": "application/json" },
