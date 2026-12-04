@@ -849,7 +849,7 @@ const newPassword = z.string().min(MIN_PASSWORD_LENGTH, `Mindestens ${MIN_PASSWO
 
 export const registrationSchema = z.object({ password: newPassword });
 
-/** A new password typed twice, on /passwort-setzen and /konto. */
+/** A new password typed twice, on /login and /konto. */
 export const passwordChoiceSchema = z
   .object({ password: newPassword, confirm: z.string() })
   .refine((v) => v.password === v.confirm, { path: ["confirm"], message: "Die Passwörter stimmen nicht überein." });
