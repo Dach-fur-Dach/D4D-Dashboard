@@ -1,6 +1,7 @@
 import {
   abrechnungsbereitschaftSchema,
   isPortalUnlocked,
+  type AnmeldeStatus,
   projektProgress,
   stepState,
   toKundeView,
@@ -174,6 +175,9 @@ const MESSAGES: Record<number, [ApiError["code"], string]> = {
 
 /** API error codes with their own German message, whatever the status. */
 const CODE_MESSAGES: Record<string, string> = {
+  unbekannt: "Für diese E-Mail-Adresse ist kein Zugang hinterlegt. Bitte wenden Sie sich an Dach für Dach.",
+  code_fehlgeschlagen: "Der Code konnte nicht gesendet werden. Bitte versuchen Sie es erneut.",
+  anmeldung_nicht_konfiguriert: "Die Anmeldung ist auf diesem Server noch nicht eingerichtet. Bitte wenden Sie sich an Dach für Dach.",
   konto_existiert: "Für diese E-Mail-Adresse gibt es bereits ein Konto. Bitte weisen Sie den Vermieter auf „Passwort vergessen?“ auf der Anmeldeseite hin.",
   keine_email: "Für diesen Vermieter ist keine E-Mail-Adresse hinterlegt. Bitte ergänzen Sie sie in den Basisdaten.",
   mail_limit: "Der E-Mail-Versand ist gerade ausgelastet. Bitte versuchen Sie es in einigen Minuten erneut.",
@@ -792,21 +796,25 @@ export const httpApi: Api = {
     async registerWithGoogle() {
       throw notAvailable("Die Registrierung");
     },
-    async openPasswordLink(tokenHash, type) {
-      requireSupabase("Das Setzen des Passworts");
+    async checkEmail(email) {
+      requireSupabase("Die Anmeldung per E-Mail");
+      return (await post<{ status: AnmeldeStatus }>("/anmeldung/status", { email: email.trim() })).status;
+    },
+    async sendLoginCode(email) {
+      requireSupabase("Die Anmeldung per E-Mail");
+      await post("/anmeldung/code", { email: email.trim() });
+      return {};
+    },
+    async verifyLoginCode(email, code) {
+      requireSupabase("Die Anmeldung per E-Mail");
       clearLocalSession();
-      return { email: (await supabaseAuth.verifyPasswordLink(tokenHash, type)).email };
+      await supabaseAuth.verifyEmailCode(email, code);
     },
     async setPassword(password) {
       requireSupabase("Das Setzen des Passworts");
       const user = await supabaseAuth.currentUser();
       await supabaseAuth.updatePassword(password);
       return establishSession(user);
-    },
-    async requestPasswordReset(email) {
-      requireSupabase("Das Zurücksetzen des Passworts");
-      await supabaseAuth.requestPasswordReset(email);
-      return {};
     },
     async changePassword(currentPassword, newPassword) {
       requireSupabase("Das Ändern des Passworts");

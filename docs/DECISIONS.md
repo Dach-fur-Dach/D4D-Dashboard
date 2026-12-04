@@ -18,6 +18,29 @@ Every entry here should trace back to a GitHub issue labeled `needs-decision` wh
 
 ---
 
+## Email-first login with an emailed code for the first login and forgotten passwords
+- **Date:** 2026-12-04
+- **Status:** Decided (approved by P1a6 in chat on 2026-12-04, in a question round). Supersedes "Emailed code before setting the password, mock build first" (2026-12-03) and the invite and reset link parts of "Invitations, password links and password change through Supabase Auth" (2026-11-26)
+- **Issue:** None (decided directly with the human)
+- **Context:** P1a6 wants the landlord login to start with the email, check it against the database, and then ask for the password. A landlord signing in for the first time confirms the email with a code, sets a password, and from then on only needs email and password.
+- **Decision:**
+  - `/login` asks for the email first. `POST /api/anmeldung/status` (public) answers `passwort`, `erstanmeldung` or `unbekannt`. A login with a password is `passwort`. A Kunde whose email matches and who has no password is `erstanmeldung`. Anything else, including an admin without a password, is `unbekannt`.
+  - The status reveals whether an email belongs to a customer. P1a6 accepted this for better usability. It is limited by the strict rate limit (30 per 15 minutes per IP) and by 5 codes per email and hour.
+  - First login and "Passwort vergessen?" use the same path. `POST /api/anmeldung/code` (public) creates a confirmed Supabase login without a password for a first-time Kunde (service role key, admin API) and asks Supabase to email a six-digit code (`/auth/v1/otp`, `create_user: false`). The web checks the code with `verifyOtp`, sets the password with `updateUser` and links the login to the Kunde with the existing `POST /konto/verknuepfen`.
+  - Landlords sign in with email and password only. Only admins add a TOTP code, as before. An admin who forgets the password gets an aal1 session from the code and still needs TOTP for every admin route.
+  - The invite and reset links to `/passwort-setzen` and the pages `/passwort-setzen` and `/passwort-vergessen` are removed. The admin "Einladen" button sends a Supabase notice that points at `/login` and sets nothing.
+  - No schema change, no new dependency. `auth.users.encrypted_password` is declared in the Drizzle schema of the Supabase-owned table and only read as "is a password set". The local test stand-in table gained the column.
+  - The mock build follows the same flow (code simulated, shown as a demo hint). The mock Google button on `/login` is removed.
+- **Consequences:** Supabase needs the six-digit code in the Magic Link template, a 10 minute OTP expiry and custom SMTP before real landlords sign in (`docs/RUNBOOK.md` Section 7). A code request creates an auth user without a password for a Kunde, which cannot sign in without a fresh code. The code proves the inbox only, so it is not a second factor. Mock `/registrieren` and `register()` still accept the old invitation token if typed by hand.
+
+## Emailed code before setting the password, mock build first
+- **Date:** 2026-12-03
+- **Status:** Decided for the mock build; the real Supabase flow is open
+- **Issue:** None (decided directly with the human)
+- **Context:** P1a6 wants the invite and reset link on `/passwort-setzen` to ask for a code that D4D sends, so a landlord can only set a password after verification. The demo runs on the local mock build.
+- **Decision:** In mock mode, opening the link emails a six-digit code (simulated, shown as a demo hint). The code expires after 10 minutes or 5 wrong tries and can be sent again. The password form appears only after the code is verified, and `setPassword` refuses without it. Normal sign-ins are unchanged. The `Api` contract carries `codeRequired`; the http client returns `false`, so the Supabase flow of the 2026-11-26 entry is unchanged.
+- **Consequences:** The real flow does not have the code step yet. Because the link itself arrives by email, an emailed code checks the same inbox and is not a second factor; a real version (Supabase email OTP, or SMS with phone numbers and a provider) needs its own decision. DESIGN.md Section 6 should list the code step once the design is settled.
+
 ## Contracts per Zähler, Belegung history, standard conditions copied, Abschlag formula
 - **Date:** 2026-12-03
 - **Status:** Decided (approved by P1a6 in chat on 2026-12-03, including the schema change)

@@ -94,6 +94,19 @@ const A = (suffix = "") => `/api/projekte/${ids.projektA}${suffix}`;
 const ROUTES: RouteCase[] = [
   { route: "GET /health", expected: everyone(200), call: async () => ({ path: "/health" }) },
 
+  /* ---------- the login page, before a session exists ---------- */
+  {
+    route: "POST /api/anmeldung/status",
+    expected: everyone(200),
+    call: async () => ({ path: "/api/anmeldung/status", body: { email: "jonas.schmidt@example.test" } }),
+  },
+  {
+    route: "POST /api/anmeldung/code",
+    // The matrix config has no Supabase service role key. A fresh email per call keeps the per-email limit out of it.
+    expected: everyone(503),
+    call: async () => ({ path: "/api/anmeldung/code", body: { email: `matrix-${randomUUID().slice(0, 8)}@example.test` } }),
+  },
+
   /* ---------- the signed-in user ---------- */
   {
     route: "POST /api/konto/verknuepfen",

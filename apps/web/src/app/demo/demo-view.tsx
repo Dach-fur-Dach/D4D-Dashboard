@@ -7,7 +7,7 @@ import { ArrowRight, MailPlus, RotateCcw, ShieldCheck, UserRound } from "lucide-
 import { Logo } from "@/components/logo";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { api } from "@/lib/api";
-import { DEMO_ACCOUNTS, DEMO_INVITE_TOKEN } from "@/lib/mock/seed";
+import { DEMO_ACCOUNTS } from "@/lib/mock/seed";
 
 const ANNA = DEMO_ACCOUNTS[0];
 const ADMIN = DEMO_ACCOUNTS[2];
@@ -91,12 +91,12 @@ export function DemoView() {
 
         <section className={card} aria-labelledby="d4">
           <MailPlus className="size-6" aria-hidden />
-          <h2 id="d4" className="text-[20px] font-bold leading-7">4. Einladung annehmen</h2>
+          <h2 id="d4" className="text-[20px] font-bold leading-7">4. Erste Anmeldung</h2>
           <p className="text-[15px] leading-6 text-ink-soft">
-            So registriert sich eine neu eingeladene Vermieterin (Cora Neu). Danach sehen Sie als Admin, dass ihr Konto aktiv ist.
+            So meldet sich eine neue Vermieterin (Cora Neu) zum ersten Mal an: E-Mail eingeben, Code bestätigen, Passwort festlegen. Danach sehen Sie als Admin, dass ihr Konto aktiv ist.
           </p>
-          <Link href={`/registrieren?token=${DEMO_INVITE_TOKEN}`} className={`${buttonVariants({ variant: "primary" })} mt-auto self-start`}>
-            Einladungslink öffnen <ArrowRight className="size-4" aria-hidden />
+          <Link href="/login" className={`${buttonVariants({ variant: "primary" })} mt-auto self-start`}>
+            Zur Anmeldung <ArrowRight className="size-4" aria-hidden />
           </Link>
         </section>
       </div>

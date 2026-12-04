@@ -105,6 +105,9 @@ export const schemas = {
       kunde: z.object({ id }).passthrough().nullable(),
     })
     .openapi("Me"),
+  anmeldeStatus: z
+    .object({ status: z.enum(["passwort", "erstanmeldung", "unbekannt"]) })
+    .openapi("AnmeldeStatus", { description: "passwort: show the password field. erstanmeldung: send the first-login code. unbekannt: no access" }),
   demoPersona: z.object({ persona: z.string(), label: z.string(), email: z.string(), role: z.enum(userRole.enumValues) }).openapi("DemoPersona"),
   token: z.object({ accessToken: z.string(), tokenType: z.literal("bearer"), expiresIn: z.number().int() }).openapi("Token"),
   einladung: z.object({ email: z.string() }).openapi("Einladung", { description: "The address Supabase sent the invitation to" }),

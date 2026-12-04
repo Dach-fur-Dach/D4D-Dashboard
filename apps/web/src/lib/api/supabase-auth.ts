@@ -1,5 +1,4 @@
 import { createClient, type AuthError, type SupabaseClient } from "@supabase/supabase-js";
-import type { PasswordLinkType } from "@d4d/shared";
 import { ApiError } from "./errors";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -28,13 +27,19 @@ export async function signOut() {
   await supabase?.auth.signOut();
 }
 
-const INVALID_LINK = "Dieser Link ist ungültig oder abgelaufen. Bitte fordern Sie einen neuen Link an.";
+const INVALID_CODE = "Der Code ist falsch oder abgelaufen. Bitte prüfen Sie die E-Mail oder fordern Sie einen neuen Code an.";
 
-/** Exchanges the token_hash of an invitation or reset email for a session. A link works once. */
-export async function verifyPasswordLink(tokenHash: string, type: PasswordLinkType): Promise<{ userId: string; email: string }> {
-  const { data, error } = await client().auth.verifyOtp({ token_hash: tokenHash, type });
-  if (error || !data.user?.email) throw new ApiError("notfound", INVALID_LINK);
-  return { userId: data.user.id, email: data.user.email };
+/** A login made by D4D's invitation is still unconfirmed, and its code is then an invite or signup code, so each type is tried. */
+const CODE_TYPES = ["email", "invite", "signup"] as const;
+
+/** Exchanges the six-digit code from the email for a session (aal1). The code works once. */
+export async function verifyEmailCode(email: string, code: string): Promise<{ userId: string; email: string }> {
+  for (const type of CODE_TYPES) {
+    const { data, error } = await client().auth.verifyOtp({ email: email.trim(), token: code.trim(), type });
+    if (!error && data.user?.email) return { userId: data.user.id, email: data.user.email };
+    if (error?.status === 429) throw new ApiError("validation", "Zu viele Versuche. Bitte warten Sie einen Moment.");
+  }
+  throw new ApiError("invalid_code", INVALID_CODE);
 }
 
 export async function currentUser(): Promise<{ userId: string; email: string }> {
@@ -61,12 +66,6 @@ function passwordError(error: AuthError): ApiError {
 export async function updatePassword(password: string): Promise<void> {
   const { error } = await client().auth.updateUser({ password });
   if (error) throw passwordError(error);
-}
-
-/** Errors are swallowed except the rate limit, so the answer never reveals whether the account exists. */
-export async function requestPasswordReset(email: string): Promise<void> {
-  const { error } = await client().auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/passwort-setzen` });
-  if (error?.status === 429) throw new ApiError("validation", "Zu viele Anfragen. Bitte warten Sie einige Minuten.");
 }
 
 async function factors() {

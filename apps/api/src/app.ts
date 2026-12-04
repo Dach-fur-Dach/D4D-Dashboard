@@ -10,6 +10,7 @@ import { cors, requestLog, securityHeaders } from "./http/middleware";
 import { rateLimits } from "./http/rate-limit";
 import { API_PREFIX, buildOpenApiDocument } from "./openapi/document";
 import { adminRoutes } from "./routes/admin";
+import { anmeldungRoutes } from "./routes/anmeldung";
 import { demoRoutes } from "./routes/demo";
 import { docsRoutes } from "./routes/docs";
 import { kundeRoutes } from "./routes/kunde";
@@ -36,7 +37,7 @@ export function createApp(
 
   const api = express.Router();
   api.use(rateLimits(config, verifyToken));
-  api.use(kundeRoutes(deps), projektRoutes(deps), adminRoutes(deps));
+  api.use(anmeldungRoutes(deps), kundeRoutes(deps), projektRoutes(deps), adminRoutes(deps));
   if (config.DEMO_LOGINS) api.use(demoRoutes(deps));
   api.use(docsRoutes(buildOpenApiDocument({ demoLogins: config.DEMO_LOGINS })));
   app.use(API_PREFIX, api);

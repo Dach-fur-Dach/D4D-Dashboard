@@ -849,15 +849,15 @@ const newPassword = z.string().min(MIN_PASSWORD_LENGTH, `Mindestens ${MIN_PASSWO
 
 export const registrationSchema = z.object({ password: newPassword });
 
-/** A new password typed twice, on /passwort-setzen and /konto. */
+/** A new password typed twice, on /login and /konto. */
 export const passwordChoiceSchema = z
   .object({ password: newPassword, confirm: z.string() })
   .refine((v) => v.password === v.confirm, { path: ["confirm"], message: "Die Passwörter stimmen nicht überein." });
 export type PasswordChoice = z.infer<typeof passwordChoiceSchema>;
 
-/** The two Supabase email links that lead to /passwort-setzen. */
-export const PASSWORD_LINK_TYPES = ["invite", "recovery"] as const;
-export type PasswordLinkType = (typeof PASSWORD_LINK_TYPES)[number];
+/** What the login page does after the email: password field, first-login code, or no access. */
+export const ANMELDE_STATUS = ["passwort", "erstanmeldung", "unbekannt"] as const;
+export type AnmeldeStatus = (typeof ANMELDE_STATUS)[number];
 
 /* ------------------------------------------------------------------ */
 /* Termine (meeting booking)                                           */

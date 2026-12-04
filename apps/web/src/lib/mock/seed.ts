@@ -30,12 +30,6 @@ export interface MockUser {
   mfaEnabled: boolean;
 }
 
-export interface PasswordReset {
-  token: string;
-  userId: string;
-  createdAt: string;
-}
-
 /** A landlord registered by an admin before any Projekt of theirs exists. The id doubles as the Projekt's ownerUserId. */
 export type MockKunde = NeuerKunde & { id: string };
 
@@ -57,8 +51,6 @@ export interface MockDb {
   audit: AuditEntry[];
   outbox: OutboxMail[];
   invitations: Invitation[];
-  /** Open password reset links. Simulated: the mail lands in the outbox. */
-  resets: PasswordReset[];
   termine: Termin[];
   chat: Record<string, ChatMessage[]>;
 }
@@ -246,5 +238,5 @@ export function createSeed(): MockDb {
   ];
 
   const { zaehler, belegungen, stromvertraege } = onboarding;
-  return { users, kunden: [], projekte, zaehler, belegungen, stromvertraege, audit: [], outbox: [], invitations, resets: [], termine: [], chat: {} };
+  return { users, kunden: [], projekte, zaehler, belegungen, stromvertraege, audit: [], outbox: [], invitations, termine: [], chat: {} };
 }

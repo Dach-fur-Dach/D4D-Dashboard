@@ -102,7 +102,7 @@ describe("POST /admin/kunden/:kundeId/einladen", () => {
     assert.equal(sent.length, 1);
     const [{ url, init }] = sent;
     const expectedUrl = new URL("/auth/v1/invite", SUPABASE_URL);
-    expectedUrl.searchParams.set("redirect_to", `${WEB_URL}/passwort-setzen`);
+    expectedUrl.searchParams.set("redirect_to", `${WEB_URL}/login`);
     assert.equal(url, expectedUrl.toString());
     assert.equal(init.method, "POST");
     const headers = new Headers(init.headers);
