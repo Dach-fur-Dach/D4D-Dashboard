@@ -3,7 +3,6 @@ import type { Principal } from "../auth/principal";
 import type { TokenClaims } from "../auth/token";
 import type { Db } from "../db/client";
 import { kunde, profile, projekt } from "../db/schema";
-import { authUsers } from "../db/schema/auth";
 import { conflict, forbidden, notFound } from "../http/errors";
 import { changedFields } from "../validation/fields";
 import type { KundeCreateInput, KundeUpdateInput } from "../validation/inputs";
@@ -50,17 +49,14 @@ export function updateKunde(db: Db, actor: Principal, kundeId: string, input: Ku
 
 /**
  * First sign-in of a landlord: links the Supabase user to the Kunde whose email matches the user's confirmed email, once.
- * Email and confirmation are read from auth.users, never from the token: user_metadata is writable by the user.
+ * Email and confirmation are read from auth.users through a database function (migration 0006), never from the token: user_metadata is writable by the user.
  * An unknown email and an already linked Kunde look the same, so addresses cannot be probed.
  */
 export function linkKundeByEmail(db: Db, claims: TokenClaims) {
   return db.transaction(async (tx) => {
     // Fails closed: an unconfirmed email never claims a Kunde, whatever the Supabase dashboard settings are.
-    const [user] = await tx
-      .select({ email: authUsers.email, confirmedAt: authUsers.emailConfirmedAt })
-      .from(authUsers)
-      .where(eq(authUsers.id, claims.userId));
-    const email = user?.confirmedAt && user.email ? user.email.toLowerCase() : null;
+    const result = await tx.execute<{ email: string | null }>(sql`SELECT public.login_confirmed_email(${claims.userId}::uuid) AS email`);
+    const email = result.rows[0]?.email;
     if (!email) throw forbidden();
     const [existing] = await tx.select({ userId: profile.userId }).from(profile).where(eq(profile.userId, claims.userId));
     if (existing) throw conflict("bereits_registriert");

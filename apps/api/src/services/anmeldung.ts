@@ -1,8 +1,7 @@
-import { eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import type { Config } from "../config";
 import type { Db } from "../db/client";
-import { kunde, profile } from "../db/schema";
-import { authUsers } from "../db/schema/auth";
+import { kunde } from "../db/schema";
 import { HttpError } from "../http/errors";
 
 /** What the login page shows after the email: the password field, the first-login code, or "no access". */
@@ -22,18 +21,13 @@ function authSettingsOf(config: Config): AuthSettings {
   return { supabaseUrl: SUPABASE_URL, serviceRoleKey: SUPABASE_SERVICE_ROLE_KEY };
 }
 
+/** Reads auth.users through a database function: the API role has no access to Supabase's auth schema (migration 0006). */
 async function findLogin(db: Db, email: string) {
-  const [row] = await db
-    .select({
-      userId: authUsers.id,
-      hasPassword: sql<boolean>`coalesce(${authUsers.encryptedPassword}, '') <> ''`,
-      role: profile.role,
-    })
-    .from(authUsers)
-    .leftJoin(profile, eq(profile.userId, authUsers.id))
-    .where(sql`lower(${authUsers.email}) = ${email}`)
-    .limit(1);
-  return row;
+  const result = await db.execute<{ user_id: string; has_password: boolean; role: "kunde" | "admin" | null }>(
+    sql`SELECT user_id, has_password, role FROM public.anmelde_login(${email})`,
+  );
+  const [row] = result.rows;
+  return row && { userId: row.user_id, hasPassword: row.has_password, role: row.role };
 }
 
 async function findKunde(db: Db, email: string) {
