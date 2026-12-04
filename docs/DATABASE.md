@@ -279,6 +279,10 @@ Applied on Supabase on 2026-12-03 by P1a6. Findings on the way:
 - Counts: 144 contracts before and after, 144 `belegung` rows, 563 meters became 565 (two Wohnungen without a meter), no contract without a meter.
 - `d4d_api` had no grant on `belegung`, so `/admin/uebersicht` answered 500 until `GRANT SELECT, INSERT, UPDATE, DELETE ON public.belegung TO d4d_api` (Step 4).
 
+### Migration 0006: auth.users functions
+
+Adds `public.anmelde_login(text)` and `public.login_confirmed_email(uuid)`, both `SECURITY DEFINER` with an empty `search_path`. The API role cannot read Supabase's `auth` schema, and `GRANT USAGE ON SCHEMA auth` by `postgres` has no effect, so the login email check and account linking read `auth.users` through these functions. `EXECUTE` is revoked from `PUBLIC`, `anon`, `authenticated` and `service_role` and granted to `d4d_api` when that role exists. No tables change, so Step 4 (table grants) does not apply. After applying, run the check in `docs/RUNBOOK.md` 7.1a.
+
 ### Automating it
 
 - **Docker Compose (Hetzner):** the one-shot `migrate` service (`apps/api/Dockerfile` target `migrate`) runs `npx drizzle-kit migrate` and exits; `api` starts only after it succeeded. It reads the owner connection string from its own `.env.migrate`, so the owner credentials never reach the `api` container. Without that file it fails, and `api` does not start on an unmigrated database. See `docs/DOCKER.md`.

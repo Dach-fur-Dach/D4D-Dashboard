@@ -324,16 +324,24 @@ Render, API service, **Environment** (mark the key as secret):
 
 Without `SUPABASE_URL` and the key, the login code and `/konto` cannot work (API: `503 anmeldung_nicht_konfiguriert` and `503 passwort_nicht_konfiguriert`). Without all three the invite button answers "Einladungen sind auf diesem Server noch nicht eingerichtet". The key bypasses every Supabase restriction, so rotate it like the other API keys (Section 4.2) and update Render the same day.
 
-### 7.1a Database grant for the login check
+### 7.1a Database functions for the login check
 
-`POST /api/anmeldung/status` reads `id`, `email` and `encrypted_password` (only as "is set") from `auth.users`, as the API role `d4d_api`. Account linking already reads `auth.users` the same way. Before the first test, run in the SQL Editor:
+The API role `d4d_api` cannot be granted `USAGE` on Supabase's `auth` schema (Supabase owns it; the grant silently does nothing), so `POST /api/anmeldung/status` and the account linking read `auth.users` through two functions from migration `0006_auth_users_functions`: `public.anmelde_login(email)` and `public.login_confirmed_email(user_id)`. They run with the migration role's rights, `d4d_api` has `EXECUTE` only, and the password hash never leaves the database. Apply the migration first (Section 2.1, `docs/DATABASE.md` Section 10). Then check, in the SQL Editor:
 
 ```sql
-SELECT has_column_privilege('d4d_api', 'auth.users', 'encrypted_password', 'SELECT') AS encrypted_password,
-       has_column_privilege('d4d_api', 'auth.users', 'email', 'SELECT') AS email;   -- both true
+SELECT has_function_privilege('d4d_api', 'public.anmelde_login(text)', 'EXECUTE')        AS login_fn,
+       has_function_privilege('d4d_api', 'public.login_confirmed_email(uuid)', 'EXECUTE') AS email_fn,
+       has_function_privilege('anon', 'public.anmelde_login(text)', 'EXECUTE')            AS anon_login_fn,
+       has_table_privilege('d4d_api', 'auth.users', 'SELECT')                             AS table_read;   -- true, true, false, false
 ```
 
-If a column shows `false`, the login page answers 500 on the email step. Grant the read: `GRANT SELECT (id, email, email_confirmed_at, encrypted_password) ON auth.users TO d4d_api;`. Never grant the full table.
+If `login_fn` is `false`, the role `d4d_api` did not exist when the migration ran (the migration prints a notice and skips the grant): `GRANT EXECUTE ON FUNCTION public.anmelde_login(text) TO d4d_api;` and the same for `login_confirmed_email(uuid)`. A login page that answers "Unbekannter Fehler" is the API returning 500 for `/anmeldung/status`: read the Render log for `unhandled error`.
+
+If column grants on `auth.users` were made for `d4d_api` while debugging, remove them, the functions replace them:
+
+```sql
+REVOKE SELECT (id, email, email_confirmed_at, encrypted_password) ON auth.users FROM d4d_api;
+```
 
 ### 7.2 Auth settings
 

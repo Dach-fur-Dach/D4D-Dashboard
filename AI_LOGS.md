@@ -6,6 +6,7 @@ Earlier entries from the pre-monorepo Portal repository are not carried over. Th
 
 | Date | Entry | Human | Agent | Status | Review needed |
 |---|---|---|---|---|---|
+| 2026-12-04 | [auth-users-functions](ai-docs/2026-12-04_1300_auth-users-functions.md) | P1a6 | Claude Code (Sonnet 5.5) | Done | Yes: migration 0006 with two security definer functions, replaces direct auth.users reads; not applied on Supabase yet |
 | 2026-12-04 | [email-first-login](ai-docs/2026-12-04_1115_email-first-login.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: new public routes, first-login code flow and removed password pages; real Supabase flow not run, templates and SMTP to set up |
 | 2026-12-03 | [password-link-email-code](ai-docs/2026-12-03_1407_password-link-email-code.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: emailed code before set-password, mock only; http flow unchanged; launch.json entry |
 | 2026-12-03 | [admin-projektliste-layout](ai-docs/2026-12-03_1415_admin-projektliste-layout.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: table cell alignment fix affects every flat table; not checked with real data |
