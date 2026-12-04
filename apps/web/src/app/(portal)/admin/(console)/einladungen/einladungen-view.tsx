@@ -69,7 +69,7 @@ export function EinladungenView() {
   }
 
   async function copyLink(token: string) {
-    const link = `${window.location.origin}/registrieren?token=${token}`;
+    const link = `${window.location.origin}/login`;
     try {
       await navigator.clipboard.writeText(link);
       setCopied(token);
@@ -81,7 +81,7 @@ export function EinladungenView() {
 
   return (
     <>
-      <PageHeader title="Einladungen" subtitle="Laden Sie Vermieter ein. Der Zugang zum Portal ist nur über einen Einladungslink möglich." />
+      <PageHeader title="Einladungen" subtitle="Informieren Sie Vermieter, dass ihr Zugang bereit ist. Sie melden sich mit ihrer E-Mail-Adresse an und bestätigen sie beim ersten Mal mit einem Code." />
       <div className="grid items-start gap-5 xl:grid-cols-[380px_minmax(0,1fr)]">
         <form onSubmit={send} noValidate className="glass-inner space-y-4 rounded-lg p-5">
           <h2 className="text-[18px] font-bold leading-6">Neue Einladung</h2>

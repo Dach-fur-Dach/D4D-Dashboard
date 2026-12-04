@@ -11,12 +11,12 @@ import {
   toKundeView,
   type AuditEntry,
   type ChatMessage,
+  type AnmeldeStatus,
   type DayAvailability,
   type Invitation,
   type InvitationPreview,
   type KontoStatus,
   type LastChange,
-  type PasswordLinkType,
   type KundeOption,
   type NeuesProjekt,
   type Termin,
@@ -143,33 +143,11 @@ function issueInvitation(db: MockDb, p: Projekt, email: string): Invitation {
     id: uid("mail"),
     at: invitation.createdAt,
     to: email,
-    subject: "Ihr Zugang zum Dach für Dach Kundenportal",
+    subject: "Ihr Zugang zum Dach für Dach Kundenportal ist bereit",
     projektId: p.id,
-    link: passwordLink(invitation.token, "invite"),
+    link: "/login",
   });
   return invitation;
-}
-
-const passwordLink = (token: string, type: PasswordLinkType) => `/passwort-setzen?token_hash=${token}&type=${type}`;
-
-/** Supabase lets a reset link live for one hour by default; the mock does the same. */
-const RESET_LIFETIME_MS = 60 * 60 * 1000;
-const INVALID_LINK = "Dieser Link ist ungültig oder abgelaufen. Bitte fordern Sie einen neuen Link an.";
-
-function issueReset(db: MockDb, u: MockUser): string {
-  const token = crypto.randomUUID();
-  const at = new Date().toISOString();
-  db.resets = [...db.resets.filter((r) => r.userId !== u.id), { token, userId: u.id, createdAt: at }];
-  const link = passwordLink(token, "recovery");
-  db.outbox.unshift({ id: uid("mail"), at, to: u.email, subject: "Passwort zurücksetzen", projektId: "", link });
-  return link;
-}
-
-function openReset(db: MockDb, token: string): MockUser {
-  const reset = db.resets.find((r) => r.token === token && Date.now() - Date.parse(r.createdAt) < RESET_LIFETIME_MS);
-  const u = reset && db.users.find((x) => x.id === reset.userId);
-  if (!u) throw new ApiError("notfound", INVALID_LINK);
-  return u;
 }
 
 function checkNewPassword(password: string) {
@@ -178,22 +156,69 @@ function checkNewPassword(password: string) {
   }
 }
 
-/** The link opened on /passwort-setzen, kept until the password is set, like the session Supabase opens for it. */
-const PASSWORD_LINK = "d4d-mock-password-link";
+const sameEmail = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-function pendingLink(): { token: string; type: PasswordLinkType } {
-  const raw = sessionStorage.getItem(PASSWORD_LINK);
-  if (!raw) throw new ApiError("unauthorized", "Bitte öffnen Sie den Link aus der E-Mail erneut.");
-  return JSON.parse(raw) as { token: string; type: PasswordLinkType };
+/** A landlord an admin created who has no login yet: the real API calls this "erstanmeldung". */
+function kundeWithoutLogin(db: MockDb, email: string): MockKunde | undefined {
+  return allKunden(db).find((k) => sameEmail(k.email, email) && !db.users.some((u) => u.id === k.id));
 }
 
-function setPasswordFromReset(token: string, password: string): LoginResult {
+function statusOf(db: MockDb, email: string): AnmeldeStatus {
+  const u = db.users.find((x) => sameEmail(x.email, email));
+  if (u) return "passwort";
+  return kundeWithoutLogin(db, email) ? "erstanmeldung" : "unbekannt";
+}
+
+/** The code step of the login, kept until the password is set, like the session Supabase opens after the code. */
+const LOGIN_CODE = "d4d-mock-login-code";
+
+type PendingCode = { email: string; code: string; sentAt: number; attempts: number; resends: number; verified: boolean };
+
+const CODE_LIFETIME_MS = 10 * 60 * 1000;
+/** Counted per email, across resends, so a new code does not reset the guesses. */
+const MAX_CODE_ATTEMPTS = 5;
+const MAX_CODE_RESENDS = 3;
+const LOCKED_OUT = "Zu viele Versuche. Bitte melden Sie sich später erneut an.";
+
+function pendingCode(email: string): PendingCode {
+  const raw = sessionStorage.getItem(LOGIN_CODE);
+  const pending = raw ? (JSON.parse(raw) as PendingCode) : null;
+  if (!pending || !sameEmail(pending.email, email)) throw new ApiError("unauthorized", "Bitte fordern Sie einen neuen Code an.");
+  return pending;
+}
+
+const savePendingCode = (pending: PendingCode) => sessionStorage.setItem(LOGIN_CODE, JSON.stringify(pending));
+
+const sixDigitCode = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, "0");
+
+/** Simulates the code email; the code only reaches the screen through `demoCode`. */
+function sendCode(email: string, attempts: number, resends: number): string {
+  const code = sixDigitCode();
+  savePendingCode({ email, code, sentAt: Date.now(), attempts, resends, verified: false });
   const db = loadDb();
-  const u = openReset(db, token);
-  u.password = password;
-  db.resets = db.resets.filter((r) => r.token !== token);
+  db.outbox.unshift({ id: uid("mail"), at: new Date().toISOString(), to: email, subject: "Ihr Anmeldecode für das Kundenportal", projektId: "" });
   saveDb(db);
-  return startSession(u);
+  return code;
+}
+
+function checkCode(pending: PendingCode, code: string) {
+  if (pending.attempts >= MAX_CODE_ATTEMPTS) throw new ApiError("invalid_code", LOCKED_OUT);
+  if (Date.now() - pending.sentAt > CODE_LIFETIME_MS) {
+    throw new ApiError("invalid_code", "Der Code ist abgelaufen. Bitte fordern Sie einen neuen Code an.");
+  }
+  if (code.trim() !== pending.code) {
+    savePendingCode({ ...pending, attempts: pending.attempts + 1 });
+    throw new ApiError("invalid_code", "Der Code stimmt nicht. Bitte prüfen Sie die E-Mail.");
+  }
+}
+
+/** First login: the landlord's account is created now, with the chosen password. Open invitations of their buildings count as accepted. */
+function createLogin(db: MockDb, k: MockKunde, password: string): MockUser {
+  const user: MockUser = { id: k.id, email: k.email, name: `${k.vorname} ${k.nachname}`.trim(), role: "kunde", password, mfaEnabled: false };
+  db.users.push(user);
+  const projektIds = new Set(db.projekte.filter((p) => p.ownerUserId === k.id).map((p) => p.id));
+  for (const inv of db.invitations) if (projektIds.has(inv.projektId) && !inv.acceptedAt) inv.acceptedAt = new Date().toISOString();
+  return user;
 }
 
 function openInvitation(db: MockDb, token: string): Invitation {
@@ -341,32 +366,44 @@ export const mockApi: Api = {
       return acceptInvitation(token, crypto.randomUUID());
     },
 
-    async openPasswordLink(tokenHash, type) {
+    async checkEmail(email) {
       await wait();
+      return statusOf(loadDb(), email);
+    },
+
+    async sendLoginCode(email) {
+      await wait();
+      if (statusOf(loadDb(), email) === "unbekannt") throw new ApiError("notfound", "Für diese E-Mail-Adresse ist kein Zugang hinterlegt. Bitte wenden Sie sich an Dach für Dach.");
       writeSession(null);
-      const db = loadDb();
-      const email = type === "invite" ? openInvitation(db, tokenHash).email : openReset(db, tokenHash).email;
-      sessionStorage.setItem(PASSWORD_LINK, JSON.stringify({ token: tokenHash, type }));
-      return { email };
+      const previous = sessionStorage.getItem(LOGIN_CODE);
+      const before = previous ? (JSON.parse(previous) as PendingCode) : null;
+      const sameInbox = before !== null && sameEmail(before.email, email);
+      if (sameInbox && (before.attempts >= MAX_CODE_ATTEMPTS || before.resends >= MAX_CODE_RESENDS)) throw new ApiError("invalid_code", LOCKED_OUT);
+      return { demoCode: sendCode(email, sameInbox ? before.attempts : 0, sameInbox ? before.resends + 1 : 0) };
+    },
+
+    async verifyLoginCode(email, code) {
+      await wait();
+      const pending = pendingCode(email);
+      checkCode(pending, code);
+      savePendingCode({ ...pending, verified: true });
     },
 
     async setPassword(password) {
       await wait(300);
       checkNewPassword(password);
-      const { token, type } = pendingLink();
-      const result: LoginResult = type === "invite" ? { status: "ok", user: acceptInvitation(token, password) } : setPasswordFromReset(token, password);
-      sessionStorage.removeItem(PASSWORD_LINK);
-      return result;
-    },
-
-    async requestPasswordReset(email) {
-      await wait(300);
+      const raw = sessionStorage.getItem(LOGIN_CODE);
+      const pending = raw ? (JSON.parse(raw) as PendingCode) : null;
+      if (!pending?.verified) throw new ApiError("unauthorized", "Bitte bestätigen Sie zuerst den Code aus der E-Mail.");
       const db = loadDb();
-      const u = db.users.find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
-      if (!u) return {};
-      const demoLink = issueReset(db, u);
+      const existing = db.users.find((x) => sameEmail(x.email, pending.email));
+      const kunde = existing ? undefined : kundeWithoutLogin(db, pending.email);
+      if (!existing && !kunde) throw new ApiError("notfound", "Für diese E-Mail-Adresse ist kein Zugang hinterlegt.");
+      const user = existing ?? createLogin(db, kunde as MockKunde, password);
+      user.password = password;
       saveDb(db);
-      return { demoLink };
+      sessionStorage.removeItem(LOGIN_CODE);
+      return startSession(user);
     },
 
     async changePassword(currentPassword, newPassword) {

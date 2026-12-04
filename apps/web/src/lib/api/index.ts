@@ -1,5 +1,6 @@
 import type {
   Abrechnungsbereitschaft,
+  AnmeldeStatus,
   AuditEntry,
   AuditPage,
   Belegung,
@@ -23,7 +24,6 @@ import type {
   NeuerKunde,
   NeuesProjekt,
   OutboxMail,
-  PasswordLinkType,
   Projekt,
   ProjektListItem,
   ProjektSummary,
@@ -67,12 +67,14 @@ export interface Api {
     invitation(token: string): Promise<InvitationPreview>;
     register(token: string, password: string): Promise<SessionUser>;
     registerWithGoogle(token: string): Promise<SessionUser>;
-    /** Opens an invitation or reset link from an email. Afterwards the person is signed in and must set a password. */
-    openPasswordLink(tokenHash: string, type: PasswordLinkType): Promise<{ email: string }>;
-    /** Sets the password after `openPasswordLink` and starts the session like a normal sign-in. */
+    /** Login step one. Reveals whether the email belongs to a customer (accepted, rate limited by the API). */
+    checkEmail(email: string): Promise<AnmeldeStatus>;
+    /** Emails a six-digit code for the first login or a forgotten password. `demoCode` only in mock mode. */
+    sendLoginCode(email: string): Promise<{ demoCode?: string }>;
+    /** Checks the code and opens a limited session that may only set a password. */
+    verifyLoginCode(email: string, code: string): Promise<void>;
+    /** Sets the password after `verifyLoginCode` and starts the session like a normal sign-in. */
     setPassword(password: string): Promise<LoginResult>;
-    /** Always resolves the same way, whether the account exists or not. `demoLink` only in mock mode. */
-    requestPasswordReset(email: string): Promise<{ demoLink?: string }>;
     changePassword(currentPassword: string, newPassword: string): Promise<void>;
   };
   projekte: {

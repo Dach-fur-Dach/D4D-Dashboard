@@ -29,7 +29,6 @@ export function middleware(req: NextRequest) {
   return NextResponse.next();
 }
 
-/** Public, so not matched: /passwort-setzen and /passwort-vergessen (reached from emails, before any session exists). */
 export const config = {
   matcher: ["/", "/login", "/konto", "/uebersicht/:path*", "/meine-daten/:path*", "/fragen-antworten/:path*", "/admin/:path*"],
 };
