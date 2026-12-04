@@ -18,6 +18,14 @@ Every entry here should trace back to a GitHub issue labeled `needs-decision` wh
 
 ---
 
+## Read auth.users through two database functions, not direct grants
+- **Date:** 2026-12-04
+- **Status:** Decided (P1a6 agreed in chat on 2026-12-04 to build the function version after the direct grant failed)
+- **Issue:** None (decided directly with the human)
+- **Context:** The email-first login reads `auth.users` as the API role `d4d_api`. On the deployed Supabase project that returned 500: `d4d_api` lacked `USAGE` on the `auth` schema and `postgres` cannot grant it (the grant succeeds without effect). Granting `SELECT` on `encrypted_password` would also have let the API role read every password hash.
+- **Decision:** Migration `0006` adds `public.anmelde_login(text)` (id, has-password flag and role of a login by email) and `public.login_confirmed_email(uuid)` (confirmed email of a login), both `SECURITY DEFINER` with an empty `search_path`, executable only by `d4d_api`. `anmeldung.ts` and `linkKundeByEmail` call them. The Drizzle `authUsers` table stays for foreign keys only.
+- **Consequences:** `d4d_api` needs nothing on the `auth` schema and never sees the hash. Account linking, which read `auth.users` directly, had the same missing permission and is fixed by the same change. New reads of `auth.users` must go through a function of this kind. Direct column grants made while debugging should be revoked (`docs/RUNBOOK.md` 7.1a).
+
 ## Email-first login with an emailed code for the first login and forgotten passwords
 - **Date:** 2026-12-04
 - **Status:** Decided (approved by P1a6 in chat on 2026-12-04, in a question round). Supersedes "Emailed code before setting the password, mock build first" (2026-12-03) and the invite and reset link parts of "Invitations, password links and password change through Supabase Auth" (2026-11-26)
