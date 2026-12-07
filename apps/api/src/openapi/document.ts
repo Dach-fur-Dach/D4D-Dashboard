@@ -1,6 +1,9 @@
 import { OpenApiGeneratorV31, OpenAPIRegistry, type ResponseConfig, type RouteConfig } from "@asteasolutions/zod-to-openapi";
 import { z } from "zod";
 import {
+  abrechnungslaufInput,
+  abrechnungUebersichtQuery,
+  abrechnungZaehlerInput,
   belegungBeendenInput,
   belegungCreateInput,
   belegungUpdateInput,
@@ -19,6 +22,8 @@ import {
   wohnungInput,
   zaehlerAdminCreateInput,
   zaehlerAdminUpdateInput,
+  zaehlerstandCreateInput,
+  zaehlerstandImportInput,
 } from "../validation/inputs";
 import { demoLoginInput } from "../routes/demo";
 import { pageQuery } from "../validation/pagination";
@@ -69,6 +74,7 @@ const ROUTES: RouteSpec[] = [
   { method: "get", path: `${P}/stromvertraege`, access: "kunde, admin", summary: "Stromverträge of the Projekt", response: list(schemas.stromvertrag) },
   { method: "post", path: `${P}/stromvertraege`, access: "kunde, admin", summary: "Add a Stromvertrag for a Zähler (missing prices come from the standard conditions)", body: stromvertragCreateInput, response: schemas.stromvertrag, status: 201 },
   { method: "patch", path: `${P}/stromvertraege/:vertragId`, access: "kunde, admin", summary: "Change or end a Stromvertrag", body: stromvertragUpdateInput, response: schemas.stromvertrag },
+  { method: "delete", path: `${P}/stromvertraege/:vertragId`, access: "admin", summary: "Delete a Stromvertrag entered by mistake; 409 in_use once invoices exist. The Belegung stays", status: 204 },
   { method: "post", path: `${P}/stromvertraege/:vertragId/anonymisieren`, access: "admin", summary: "Anonymise the tenant (Belegung) of an ended Stromvertrag", response: schemas.belegung },
   { method: "get", path: `${P}/belegungen`, access: "kunde, admin", summary: "Tenant history of every Zähler of the Projekt", response: list(schemas.belegung) },
   { method: "post", path: `${P}/zaehler/:zaehlerId/belegungen`, access: "kunde, admin", summary: "First tenant of a Zähler (409 while one lives there). Takes over the Zähler's unsigned draft contract", body: belegungCreateInput, response: schemas.belegung, status: 201 },
@@ -87,6 +93,14 @@ const ROUTES: RouteSpec[] = [
   { method: "get", path: "/admin/projekte", access: "admin", summary: "All buildings with Kunde, account status and Abrechnungsbereitschaft badge", paged: { item: schemas.projektSummary, page: pageOf("ProjektSummaryPage", schemas.projektSummary) } },
   { method: "delete", path: "/admin/projekte/:projektId", access: "admin", summary: "Delete a Projekt with its Wohnungen and Zähler (409 while Stromverträge exist)", status: 204 },
   { method: "get", path: "/admin/uebersicht", access: "admin", summary: "Every Projekt with its rows, for the admin overview", response: schemas.uebersicht },
+  { method: "get", path: "/admin/abrechnung", access: "admin", summary: "Billing year of every Projekt with a contract in it, as in the sheet \"Unterlagen Projekt-Check\"", query: abrechnungUebersichtQuery, response: list(schemas.abrechnungUebersichtZeile) },
+  { method: "get", path: "/admin/projekte/:projektId/abrechnung/:jahr", access: "admin", summary: "One Projekt's billing year with a position per Stromvertrag", response: schemas.abrechnungDetail },
+  { method: "patch", path: "/admin/projekte/:projektId/abrechnung/:jahr", access: "admin", summary: "Status, notes and default Autarkie of the year (Autarkie 409 once the invoices are written)", body: abrechnungslaufInput, response: schemas.abrechnungDetail },
+  { method: "put", path: "/admin/projekte/:projektId/abrechnung/:jahr/zaehler/:zaehlerId", access: "admin", summary: "Autarkie and number of Abschläge of one Zähler for the year; both null restores the defaults", body: abrechnungZaehlerInput, response: schemas.abrechnungDetail },
+  { method: "post", path: "/admin/projekte/:projektId/abrechnung/:jahr/erstellen", access: "admin", summary: "Write one abrechnung row per position and set the year to erstellt (409 while a position has problems)", response: schemas.abrechnungDetail, status: 201 },
+  { method: "post", path: "/admin/projekte/:projektId/zaehlerstaende", access: "admin", summary: "Save a reading; a second reading of the same Zähler and day replaces the first", body: zaehlerstandCreateInput, response: schemas.zaehlerstand, status: 201 },
+  { method: "post", path: "/admin/projekte/:projektId/zaehlerstaende/import", access: "admin", summary: "Save readings from the CSV template, matched by D4D or old meter number within the Projekt (at most 1000 rows)", body: zaehlerstandImportInput, response: schemas.zaehlerstandImportErgebnis },
+  { method: "delete", path: "/admin/projekte/:projektId/zaehlerstaende/:standId", access: "admin", summary: "Delete a reading", status: 204 },
   { method: "get", path: "/admin/projekte/:projektId/abrechnungsbereitschaft", access: "admin", summary: "Billing readiness checklist of a Projekt", response: schemas.abrechnungsbereitschaft },
   { method: "get", path: "/admin/projekte/:projektId/audit", access: "admin", summary: "Changes to a Projekt, its landlord's Kunde record and the landlord's sign-ins, newest first (the newest 200 when unpaginated)", paged: auditPaged },
   { method: "get", path: "/admin/audit", access: "admin", summary: "Every audit entry, newest first (the newest 200 when unpaginated), optionally by actor role", query: auditListQuery, paged: auditPaged },

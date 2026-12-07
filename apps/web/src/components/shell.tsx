@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Activity, Building2, ClipboardList, CircleHelp, DoorOpen, FileText, FolderKanban, History, House, LogOut, Lock, Send, ShieldCheck, UserRound, Zap } from "lucide-react";
+import { Activity, Building2, ClipboardList, CircleHelp, DoorOpen, FileText, FolderKanban, History, House, LogOut, Lock, ReceiptText, Send, ShieldCheck, UserRound, Zap } from "lucide-react";
 import { ONBOARDING_STEPS } from "@d4d/shared";
 import { Logo } from "@/components/logo";
 import { cn, initials } from "@/lib/utils";
@@ -33,6 +33,7 @@ const kundeNav: NavItem[] = [
 ];
 const adminNav: NavItem[] = [
   { href: "/admin", label: "Projekte", icon: FolderKanban },
+  { href: "/admin/abrechnung", label: "Abrechnung", icon: ReceiptText },
   { href: "/admin/protokoll", label: "Protokoll", icon: History },
   { href: "/admin/einladungen", label: "Einladungen", icon: Send },
   { href: "/admin/2fa", label: "Sicherheit (2FA)", icon: ShieldCheck },

@@ -18,6 +18,36 @@ Every entry here should trace back to a GitHub issue labeled `needs-decision` wh
 
 ---
 
+## Billing as an editable sheet per landlord, red, yellow and green cells
+- **Date:** 2026-12-07
+- **Status:** Decided (approved by P1a6 in chat on 2026-12-07 after a whiteboard sketch, in a question round). Changes the page layout of "Admin billing run modelled on the Abrechnungen sheets" (same day)
+- **Issue:** None (decided directly with the human)
+- **Context:** The first version listed Projekte per year and opened a detail page with a positions table. P1a6 wants it to work like the Excel sheet: landlord first, a fold-out per year, rows and columns that can be edited in place, and colours that show what is missing.
+- **Decision:**
+  - `/admin/abrechnung` shows readiness for billing per landlord, with a chip per year. `/admin/abrechnung/vermieter/[kundeId]` lists the landlord's buildings, each with one fold-out per year holding the sheet. The per-Projekt detail route is removed.
+  - Every input is edited in its cell and saved through the existing routes: readings, Autarkie and paid Abschläge, contract status, dates, prices (marked as deviating), Grundgebühr and Abschlag (marked manual), tenant names, meter name and number. A row can be added (meter, Belegung, contract waiting for signature) and a contract deleted.
+  - New route `DELETE /api/projekte/:projektId/stromvertraege/:vertragId` (admin, Projekt guard, audited). A contract with written invoices cannot be deleted (409 `in_use`). The meter and the Belegung stay.
+  - Cells are red when the bill needs a missing value, yellow when a value is present but worth a check (contract not signed, reading not on the boundary date), green when complete. This is an exception to the DESIGN rule (2026-12-03) that missing data is grey, for this admin sheet only.
+  - `AbrechnungKopf` carries the landlord's `kundeId` for the grouping. Admin responses only.
+- **Consequences:** No schema change. Deleting a row leaves the meter without a contract; it disappears from the sheet and stays on the Projekt page. The sheet scrolls sideways on small screens.
+
+## Admin billing run modelled on the Abrechnungen sheets
+- **Date:** 2026-12-07
+- **Status:** Decided (approved by P1a6 in chat on 2026-12-07 in two question rounds, including the schema change and the formulas)
+- **Issue:** None (decided directly with the human)
+- **Context:** D4D runs the yearly Mieterstrom billing in the Google Sheets "Abrechnungen 2025" and "Abrechnungen 2026" (one row per Projekt, a "Mieter Daten" tab per Projekt with readings, consumption, PV / Netz split, costs, Saldo and new Abschlag). P1a6 wants the same in the admin portal: UI, API and schema.
+- **Decision:**
+  - Own admin navigation item "Abrechnung" with a year selector and one row per Projekt; a Projekt opens its per-contract calculation. Admins only (`requireRole("admin")` plus the Projekt guard).
+  - Migration `0007`: `zaehlerstand` (one reading per Zähler and day, manual or CSV import), `abrechnungslauf` (status, default Autarkie, Notiz, To-do per Projekt and year), `abrechnungslauf_zaehler` (Autarkie and paid Abschläge per Zähler when they differ), and on `abrechnung` the link to the run plus the inputs and cost lines.
+  - Formulas from the sheet, once in `packages/shared` (`berechneAbrechnungsposition`): Monate = days left in the first month / its days + full months + the last month's share (a full year is 12); Hochgerechnet = Verbrauch × 12 / Monate; PV = Verbrauch × Autarkie, Netz = the rest; Kosten = PV × PV-Arbeitspreis + Netz × Reststrompreis + Monate × Grundgebühr; Abschläge = monthly Abschlag × number paid; Saldo = Abschläge − Kosten (positive is a Gutschrift); Neuer Abschlag = the existing `berechneAbschlag` on the projected consumption.
+  - Differences from the sheet, accepted: cost lines are rounded to cents before they are added (one cent off in places); the new Abschlag is rounded up to whole euros like every Abschlag (38 instead of 37,33); the number of paid Abschläge defaults to the calendar months the period touches instead of a typed number, and can be overridden per Zähler.
+  - A contract counts from its `von` (signed or not) and is clipped to the year; only Mieterstrom meters are billed. Readings count within 31 days before the start and after the end. Where PV and Reststrom cost the same (Mischpreis), the Autarkie defaults to 100 %.
+  - Status `offen`, `in_bearbeitung`, `erstellt`, `verschickt`. Only "Abrechnungen erstellen" sets `erstellt`, once every position is free of open points; it writes one `abrechnung` row per position with the number `AR-YYYY-XXX-ZZZZ-NNN` (sequence across all Projekte, under an advisory lock) and locks Autarkie and overrides. Back to `in_bearbeitung` (never `offen`) allows a correction run with the next number.
+  - Landlords (`GET /projekte/:projektId/abrechnungen`) see imported invoices and those of a `verschickt` run, only the newest number of a corrected invoice, and none of the run's inputs or cost lines. Admins see every row.
+  - CSV template "Zählernummer;Datum;Zählerstand", parsed in the browser, matched by D4D or old meter number ignoring spaces and case, at most 500 rows per request (the 100 kB body limit).
+  - The Rechnung PDF per Mieter (issued in the landlord's name, sent by D4D) and sending follow in a second PR, which needs a PDF dependency approved first.
+- **Consequences:** `0007` must be applied on Supabase before the API code that uses it goes live (`docs/DATABASE.md` Section 10). Invoices imported from the sheet keep the new columns empty and have no run. The sheet's "Verantwortlich" and Herkunftsnachweis columns are not modelled. Readings are not locked after `erstellt`; the written invoice rows keep their own numbers.
+
 ## Read auth.users through two database functions, not direct grants
 - **Date:** 2026-12-04
 - **Status:** Decided (P1a6 agreed in chat on 2026-12-04 to build the function version after the direct grant failed)

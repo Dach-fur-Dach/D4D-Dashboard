@@ -11,7 +11,7 @@ import { createTokenVerifier, signLocalToken } from "../src/auth/token";
 import { loadConfig, type Config } from "../src/config";
 import { createDb, type Db } from "../src/db/client";
 import { DEMO_PERSONAS } from "../src/db/demo-personas";
-import { belegung, kunde, projekt, stromvertrag, wohnung, zaehler } from "../src/db/schema";
+import { belegung, kunde, projekt, stromvertrag, wohnung, zaehler, zaehlerstand } from "../src/db/schema";
 import { createIsolatedDatabase } from "./isolated-db";
 
 /*
@@ -68,6 +68,11 @@ async function newWohnung(projektId = ids.projektA): Promise<string> {
 
 async function newZaehler(projektId = ids.projektA): Promise<string> {
   const [row] = await db.insert(zaehler).values({ projektId, bezeichnung: unique("Matrix Zähler"), art: "allgemeinstrom" }).returning({ id: zaehler.id });
+  return row.id;
+}
+
+async function newZaehlerstand(): Promise<string> {
+  const [row] = await db.insert(zaehlerstand).values({ zaehlerId: await newZaehler(), datum: "2026-12-31", stand: 100 }).returning({ id: zaehlerstand.id });
   return row.id;
 }
 
@@ -188,6 +193,11 @@ const ROUTES: RouteCase[] = [
     call: async () => ({ path: A(`/stromvertraege/${await newStromvertrag()}`), body: { monatlicherAbschlag: 55 } }),
   },
   {
+    route: "DELETE /api/projekte/:projektId/stromvertraege/:vertragId",
+    expected: adminOnly(204),
+    call: async () => ({ path: A(`/stromvertraege/${await newStromvertrag()}`) }),
+  },
+  {
     route: "POST /api/projekte/:projektId/stromvertraege/:vertragId/anonymisieren",
     // The role check runs before the ownership check, so kunde B gets the same 403 as kunde A: nothing to probe.
     expected: adminOnly(200),
@@ -255,6 +265,46 @@ const ROUTES: RouteCase[] = [
     route: "GET /api/admin/projekte/:projektId/abrechnungsbereitschaft",
     expected: adminOnly(200),
     call: async () => ({ path: `/api/admin/projekte/${ids.projektA}/abrechnungsbereitschaft` }),
+  },
+  { route: "GET /api/admin/abrechnung", expected: adminOnly(200), call: async () => ({ path: "/api/admin/abrechnung?jahr=2026" }) },
+  {
+    route: "GET /api/admin/projekte/:projektId/abrechnung/:jahr",
+    expected: adminOnly(200),
+    call: async () => ({ path: `/api/admin/projekte/${ids.projektA}/abrechnung/2026` }),
+  },
+  {
+    route: "PATCH /api/admin/projekte/:projektId/abrechnung/:jahr",
+    expected: adminOnly(200),
+    call: async () => ({ path: `/api/admin/projekte/${ids.projektA}/abrechnung/2026`, body: { notiz: unique("Matrix Notiz") } }),
+  },
+  {
+    route: "PUT /api/admin/projekte/:projektId/abrechnung/:jahr/zaehler/:zaehlerId",
+    expected: adminOnly(200),
+    call: async () => ({
+      path: `/api/admin/projekte/${ids.projektA}/abrechnung/2026/zaehler/${await newZaehler()}`,
+      body: { autarkieProzent: 40, abschlaegeAnzahl: null },
+    }),
+  },
+  {
+    route: "POST /api/admin/projekte/:projektId/abrechnung/:jahr/erstellen",
+    // Projekt A has no contract in 2026, so even the admin is refused; the refusal must not leave the year's row behind.
+    expected: adminOnly(409),
+    call: async () => ({ path: `/api/admin/projekte/${ids.projektA}/abrechnung/2026/erstellen` }),
+  },
+  {
+    route: "POST /api/admin/projekte/:projektId/zaehlerstaende",
+    expected: adminOnly(201),
+    call: async () => ({ path: `/api/admin/projekte/${ids.projektA}/zaehlerstaende`, body: { zaehlerId: await newZaehler(), datum: "2026-01-01", stand: 12.5 } }),
+  },
+  {
+    route: "POST /api/admin/projekte/:projektId/zaehlerstaende/import",
+    expected: adminOnly(200),
+    call: async () => ({ path: `/api/admin/projekte/${ids.projektA}/zaehlerstaende/import`, body: { zeilen: [{ zaehlernummer: "UNBEKANNT", datum: "2026-01-01", stand: 1 }] } }),
+  },
+  {
+    route: "DELETE /api/admin/projekte/:projektId/zaehlerstaende/:standId",
+    expected: adminOnly(204),
+    call: async () => ({ path: `/api/admin/projekte/${ids.projektA}/zaehlerstaende/${await newZaehlerstand()}` }),
   },
   {
     route: "GET /api/admin/projekte/:projektId/audit",

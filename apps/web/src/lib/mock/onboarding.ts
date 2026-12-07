@@ -365,6 +365,17 @@ export const mockOnboarding: OnboardingApi = {
       return v;
     },
 
+    async remove(projektId, vertragId) {
+      await wait();
+      needAdmin();
+      const { s, db, p } = open(projektId);
+      vertragIn(db, projektId, vertragId);
+      if (db.abrechnungen.some((a) => a.stromvertragId === vertragId)) throw refuse(ONBOARDING_MESSAGES.vertragAbgerechnet);
+      db.stromvertraege = db.stromvertraege.filter((v) => v.id !== vertragId);
+      audit(db, s, projektId, "stromvertrag", "loeschen", []);
+      touch(db, p);
+    },
+
     async update(projektId, vertragId, input) {
       await wait();
       const { s, db, p } = open(projektId);

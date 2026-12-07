@@ -11,8 +11,16 @@ export const ONBOARDING_MESSAGES = {
   anonymisiert: "Die Daten dieses Mieters wurden anonymisiert und können nicht mehr geändert werden.",
   vertragLaeuft: "Für diesen Zähler läuft bereits ein Vertrag.",
   zaehlerInUse: "Der Zähler hat Mieter oder Verträge und kann deshalb nicht gelöscht werden.",
+  vertragAbgerechnet: "Für diesen Vertrag sind bereits Abrechnungen geschrieben. Er kann nicht gelöscht werden.",
   zeitraum: "Das Enddatum muss nach dem Beginn liegen. Bitte tragen Sie zuerst den Beginn ein.",
   ueberschneidung: "Der Zeitraum überschneidet sich mit einem anderen Eintrag dieses Zählers.",
+} as const;
+
+/** German messages for the billing run, shared by the mock and the HTTP client. */
+export const ABRECHNUNG_MESSAGES = {
+  erstellt: "Die Abrechnungen sind bereits erstellt. Setzen Sie den Status auf „In Bearbeitung“, um etwas zu ändern.",
+  nichtErstellt: "„Verschickt“ ist erst möglich, wenn die Abrechnungen erstellt sind.",
+  nichtBereit: "Die Abrechnungen können noch nicht erstellt werden. Bitte klären Sie zuerst die offenen Punkte.",
 } as const;
 
 export class ApiError extends Error {

@@ -693,7 +693,7 @@ export const ROLE_LABEL: Record<Role, string> = {
 };
 
 /** Mirrors the audit_entitaet and audit_aktion enums of the API. */
-export const AUDIT_ENTITAETEN = ["kunde", "projekt", "wohnung", "zaehler", "stromvertrag", "anmeldung", "belegung"] as const;
+export const AUDIT_ENTITAETEN = ["kunde", "projekt", "wohnung", "zaehler", "stromvertrag", "anmeldung", "belegung", "zaehlerstand", "abrechnung"] as const;
 export type AuditEntitaet = (typeof AUDIT_ENTITAETEN)[number];
 export const AUDIT_AKTIONEN = ["anlegen", "aendern", "loeschen", "anmelden"] as const;
 export type AuditAktion = (typeof AUDIT_AKTIONEN)[number];
@@ -706,6 +706,8 @@ const AUDIT_ENTITAET_LABEL: Record<AuditEntitaet, string> = {
   stromvertrag: "Stromvertrag",
   anmeldung: "Anmeldung",
   belegung: "Mieter",
+  zaehlerstand: "Zählerstand",
+  abrechnung: "Abrechnung",
 };
 
 const AUDIT_AKTION_LABEL: Record<AuditAktion, string> = {
@@ -942,3 +944,5 @@ export type ChatEvent =
   | { type: "status"; text: string }
   | { type: "retrieved"; chunks: ChatTrace["retrieved"] }
   | { type: "delta"; text: string };
+
+export * from "./abrechnung";

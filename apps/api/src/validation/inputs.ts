@@ -1,4 +1,11 @@
-import { INSTALLATION_TODOS, MIN_PASSWORD_LENGTH } from "@d4d/shared";
+import {
+  abrechnungslaufInputSchema,
+  abrechnungZaehlerInputSchema,
+  INSTALLATION_TODOS,
+  MIN_PASSWORD_LENGTH,
+  zaehlerstandImportSchema,
+  zaehlerstandInputSchema,
+} from "@d4d/shared";
 import { z } from "zod";
 import {
   installationStatus,
@@ -190,6 +197,17 @@ export type MieterwechselInput = z.infer<typeof mieterwechselInput>;
 
 /** "D4D benachrichtigen" carries nothing: the time is the server's. */
 export const installationMeldenInput = z.object({}).strict();
+export const abrechnungErstellenInput = z.object({}).strict();
 
 /** Query of GET /admin/audit next to limit and cursor, which pageRequestOf() reads. */
 export const auditListQuery = z.object({ actorRole: z.enum(userRole.enumValues).optional() });
+
+/* ---------- Abrechnung (admin only) ---------- */
+
+/** The billing year in the path, as in /admin/abrechnung/2026. */
+export const abrechnungsJahr = z.coerce.number().int().min(2000).max(2100);
+export const abrechnungUebersichtQuery = z.object({ jahr: abrechnungsJahr }).strict();
+export const abrechnungslaufInput = nonEmpty(abrechnungslaufInputSchema);
+export const abrechnungZaehlerInput = abrechnungZaehlerInputSchema;
+export const zaehlerstandCreateInput = zaehlerstandInputSchema.extend({ zaehlerId: uuid });
+export const zaehlerstandImportInput = zaehlerstandImportSchema;

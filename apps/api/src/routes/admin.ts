@@ -2,6 +2,16 @@ import { Router } from "express";
 import { principalOf, projektIdOf } from "../auth/principal";
 import type { Deps } from "../deps";
 import { notFound } from "../http/errors";
+import {
+  deleteZaehlerstand,
+  erstelleAbrechnungen,
+  getAbrechnungDetail,
+  getAbrechnungUebersicht,
+  importZaehlerstaende,
+  saveZaehlerstand,
+  setAbrechnungZaehler,
+  updateAbrechnungslauf,
+} from "../services/abrechnungslauf";
 import { getAbrechnungsbereitschaft, withBereitschaft } from "../services/abrechnungsbereitschaft";
 import { listAllAudit, listAuditForProjekt, pageAllAudit, pageAuditForProjekt } from "../services/audit";
 import { inviteKunde } from "../services/einladung";
@@ -9,11 +19,30 @@ import { createKunde, getKunde, listKunden, updateKunde } from "../services/kund
 import { createProjekt, deleteProjekt, listAllProjekte, pageAllProjekte } from "../services/projekt";
 import { getAdminUebersicht } from "../services/uebersicht";
 import { uuid } from "../validation/fields";
-import { auditListQuery, einladungInput, kundeCreateInput, kundeAdminUpdateInput, projektCreateInput } from "../validation/inputs";
+import {
+  abrechnungsJahr,
+  abrechnungslaufInput,
+  abrechnungUebersichtQuery,
+  abrechnungZaehlerInput,
+  abrechnungErstellenInput,
+  auditListQuery,
+  einladungInput,
+  kundeAdminUpdateInput,
+  kundeCreateInput,
+  projektCreateInput,
+  zaehlerstandCreateInput,
+  zaehlerstandImportInput,
+} from "../validation/inputs";
 import { pageRequestOf } from "../validation/pagination";
 
 function idParam(value: unknown): string {
   const parsed = uuid.safeParse(value);
+  if (!parsed.success) throw notFound();
+  return parsed.data;
+}
+
+function jahrParam(value: unknown): number {
+  const parsed = abrechnungsJahr.safeParse(value);
   if (!parsed.success) throw notFound();
   return parsed.data;
 }
@@ -83,6 +112,46 @@ export function adminRoutes({ config, db, guards, projektAccess }: Deps): Router
     const result = await getAbrechnungsbereitschaft(db, projektIdOf(req));
     if (!result) throw notFound();
     res.json(result);
+  });
+
+  /* ---------- Abrechnung ---------- */
+
+  router.get("/admin/abrechnung", requireRole("admin"), async (req, res) => {
+    res.json(await getAbrechnungUebersicht(db, abrechnungUebersichtQuery.parse(req.query).jahr));
+  });
+
+  const JAHR = "/admin/projekte/:projektId/abrechnung/:jahr";
+
+  router.get(JAHR, requireRole("admin"), projektAccess, async (req, res) => {
+    res.json(await getAbrechnungDetail(db, projektIdOf(req), jahrParam(req.params.jahr)));
+  });
+
+  router.patch(JAHR, requireRole("admin"), projektAccess, async (req, res) => {
+    const input = abrechnungslaufInput.parse(req.body);
+    res.json(await updateAbrechnungslauf(db, principalOf(req), projektIdOf(req), jahrParam(req.params.jahr), input));
+  });
+
+  router.put(`${JAHR}/zaehler/:zaehlerId`, requireRole("admin"), projektAccess, async (req, res) => {
+    const input = abrechnungZaehlerInput.parse(req.body);
+    res.json(await setAbrechnungZaehler(db, principalOf(req), projektIdOf(req), jahrParam(req.params.jahr), idParam(req.params.zaehlerId), input));
+  });
+
+  router.post(`${JAHR}/erstellen`, requireRole("admin"), projektAccess, async (req, res) => {
+    abrechnungErstellenInput.parse(req.body ?? {});
+    res.status(201).json(await erstelleAbrechnungen(db, principalOf(req), projektIdOf(req), jahrParam(req.params.jahr)));
+  });
+
+  router.post("/admin/projekte/:projektId/zaehlerstaende", requireRole("admin"), projektAccess, async (req, res) => {
+    res.status(201).json(await saveZaehlerstand(db, principalOf(req), projektIdOf(req), zaehlerstandCreateInput.parse(req.body)));
+  });
+
+  router.post("/admin/projekte/:projektId/zaehlerstaende/import", requireRole("admin"), projektAccess, async (req, res) => {
+    res.json(await importZaehlerstaende(db, principalOf(req), projektIdOf(req), zaehlerstandImportInput.parse(req.body)));
+  });
+
+  router.delete("/admin/projekte/:projektId/zaehlerstaende/:standId", requireRole("admin"), projektAccess, async (req, res) => {
+    await deleteZaehlerstand(db, principalOf(req), projektIdOf(req), idParam(req.params.standId));
+    res.status(204).end();
   });
 
   /* ---------- Protokoll ---------- */

@@ -12,7 +12,9 @@ import type {
   TeamMember,
   Termin,
   ZaehlerDaten,
+  Zaehlerstand,
 } from "@d4d/shared";
+import type { MockAbrechnung, MockAbrechnungEingabe, MockAbrechnungslauf } from "./abrechnung";
 import { BEISPIEL_MIETER, seedOnboarding } from "./seed-onboarding";
 
 /**
@@ -48,6 +50,11 @@ export interface MockDb {
   zaehler: ZaehlerDaten[];
   belegungen: Belegung[];
   stromvertraege: Stromvertrag[];
+  /** Billing run (decided 2026-12-07): readings, the year per Projekt, per-Zähler overrides and written invoices. */
+  zaehlerstaende: Zaehlerstand[];
+  abrechnungslaeufe: MockAbrechnungslauf[];
+  abrechnungEingaben: MockAbrechnungEingabe[];
+  abrechnungen: MockAbrechnung[];
   audit: AuditEntry[];
   outbox: OutboxMail[];
   invitations: Invitation[];
@@ -237,6 +244,22 @@ export function createSeed(): MockDb {
     },
   ];
 
-  const { zaehler, belegungen, stromvertraege } = onboarding;
-  return { users, kunden: [], projekte, zaehler, belegungen, stromvertraege, audit: [], outbox: [], invitations, termine: [], chat: {} };
+  const { zaehler, belegungen, stromvertraege, zaehlerstaende } = onboarding;
+  return {
+    users,
+    kunden: [],
+    projekte,
+    zaehler,
+    belegungen,
+    stromvertraege,
+    zaehlerstaende,
+    abrechnungslaeufe: [],
+    abrechnungEingaben: [],
+    abrechnungen: [],
+    audit: [],
+    outbox: [],
+    invitations,
+    termine: [],
+    chat: {},
+  };
 }

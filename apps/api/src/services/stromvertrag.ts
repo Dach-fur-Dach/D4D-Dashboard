@@ -152,6 +152,18 @@ export function updateStromvertrag(db: Db, actor: Principal, projektId: string, 
   });
 }
 
+/**
+ * Admin only: removes a contract entered by mistake. The Belegung stays (tenant history); a contract with written
+ * invoices is kept by the foreign key and answers 409 in_use.
+ */
+export function deleteStromvertrag(db: Db, actor: Principal, projektId: string, vertragId: string) {
+  return db.transaction(async (tx) => {
+    await findInProjekt(tx, projektId, vertragId);
+    await tx.delete(stromvertrag).where(eq(stromvertrag.id, vertragId));
+    await writeAudit(tx, actor, { entitaet: "stromvertrag", entitaetId: vertragId, projektId, aktion: "loeschen", changes: [] });
+  });
+}
+
 /** Ends the Zähler's running contract on `bis`, whoever the counterparty is. Null when none runs. */
 export async function endRunningStromvertrag(tx: DbOrTx, actor: Principal, projektId: string, zaehlerId: string, bis: string) {
   const [row] = await tx

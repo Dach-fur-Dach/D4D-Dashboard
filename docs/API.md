@@ -66,6 +66,7 @@ Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies ta
 | PATCH, DELETE | `/api/projekte/:projektId/zaehler/:zaehlerId` | kunde, admin | Change, delete. Same field rule as POST |
 | GET, POST | `/api/projekte/:projektId/stromvertraege` | kunde, admin | List, add. A contract belongs to a Zähler (`zaehlerId`, required) and optionally a Belegung of that Zähler (`belegungId`, null for an owner contract). Missing prices are copied from the standard conditions of the Projekt. The list carries `zaehlerBezeichnung`, `wohnungId` and the tenant as `mieter` (null without a Belegung) |
 | PATCH | `/api/projekte/:projektId/stromvertraege/:vertragId` | kunde, admin | Change `status`, prices, `verbrauchGeschaetztKwh`, `monatlicherAbschlag`, `abschlagManuell`, `preiseAbweichend`, end (`bis`). The tenant's name and address live on the Belegung |
+| DELETE | `/api/projekte/:projektId/stromvertraege/:vertragId` | admin | Delete a contract entered by mistake (Abrechnung sheet). The Belegung stays; `409 in_use` once invoices exist |
 | POST | `/api/projekte/:projektId/stromvertraege/:vertragId/anonymisieren` | admin | Anonymise the tenant (Belegung) of an ended contract |
 | GET | `/api/projekte/:projektId/belegungen` | kunde, admin | Tenant history of every Zähler (`belegung` rows, ended and anonymised ones included), by Zähler label and `von` |
 | POST | `/api/projekte/:projektId/zaehler/:zaehlerId/belegungen` | kunde, admin | First tenant of a Zähler: `vorname`, `nachname`, `von` required, `email` and `rechnungsadresse` optional (`""` clears). 409 `conflict` while a tenant lives there (use the Mieterwechsel). A running contract without counterparty and with status `nicht_erstellt` becomes this tenant's contract |
@@ -82,7 +83,7 @@ Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies ta
 - A PATCH changes only the fields that differ from the stored row, so a form may send every field.
 
 **Standard conditions and installation** go through PATCH of the Projekt: a kunde may set the three `...Default` prices, `installationTermin` and `installationTodos` (keys of `INSTALLATION_TODOS`); an admin also `pvAnteilPrognose` (0 to 1) and `installationStatus`.
-| GET | `/api/projekte/:projektId/abrechnungen` | kunde, admin | Annual invoices (empty until the billing run exists) |
+| GET | `/api/projekte/:projektId/abrechnungen` | kunde, admin | Annual invoices. Kunden get imported invoices and those of a sent billing run (`verschickt`), only the newest number of a corrected one, without the run's inputs and cost lines; admins get every row and column |
 
 **Kunde view of a Projekt** (`toKundeProjekt` in `apps/api/src/services/projekt.ts`): an allowlist of the `projekt` columns a landlord edits or needs (address, standard prices, `pvAnteilPrognose`, Reststrom, Netzbetreiber, note, the four `installation...` fields, timestamps) plus `schritt` (journey step 1 to 6, null while unset), `schrittLabel` and `portalFreigeschaltet` (true from Kundenportal on). The mapping is in `docs/DECISIONS.md` 2026-11-20. Not included: `vertragsstatus`, `strompreismodell`, `serviceModell`, `unterschriftAuftrag`, `messstellenbetreiber`, `gatewayTyp`, `gatewaySeriennummer`. A new column stays hidden from kunden until it is added there.
 
@@ -97,6 +98,14 @@ Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies ta
 | GET | `/api/admin/projekte` | All buildings with Kunde, account status, the Abrechnungsbereitschaft badge (`bereitschaft`) and `zuletztGeaendert` (newest audit entry in the Projekt log scope: date, actor email, actor role; null when none). Paginated with `limit` / `cursor` |
 | DELETE | `/api/admin/projekte/:projektId` | Delete a building with its Wohnungen and Zähler. 409 `in_use` while any Stromvertrag exists. The Kunde stays |
 | GET | `/api/admin/uebersicht` | Every Projekt with its Kunde, Wohnungen, Zähler, Stromverträge and Belegungen in one response (seven queries), for the admin overview. Each Projekt carries the `bereitschaft` badge and `zuletztGeaendert` as above |
+| GET | `/api/admin/abrechnung?jahr=2026` | Billing overview of one year: one row per Projekt with a Mieterstrom contract in the year or a saved billing year. Counts of positions, positions without problems, with both readings and with a signed contract, price model, Umsatzsteuer, `status`, `notiz` and `saldo` (Abschläge minus Kosten, positive is a Gutschrift) |
+| GET | `/api/admin/projekte/:projektId/abrechnung/:jahr` | One Projekt's billing year: a position per Stromvertrag computed with `baueAbrechnungspositionen` (`packages/shared/src/abrechnung.ts`), the readings around the year, the per-Zähler overrides and the invoices already written. Nothing is stored until "erstellen" |
+| PATCH | `/api/admin/projekte/:projektId/abrechnung/:jahr` | `status` (`offen`, `in_bearbeitung`, `verschickt`; `verschickt` only after `erstellen`), `notiz`, `todo`, `autarkieProzent` (0 to 100 or null). Creates the year's row on first use. `autarkieProzent` answers 409 `abrechnung_erstellt` once the invoices are written |
+| PUT | `/api/admin/projekte/:projektId/abrechnung/:jahr/zaehler/:zaehlerId` | `{ "autarkieProzent", "abschlaegeAnzahl" }` for one Zähler of the Projekt, each nullable; both null removes the override. 409 `abrechnung_erstellt` once written |
+| POST | `/api/admin/projekte/:projektId/abrechnung/:jahr/erstellen` | Writes one `abrechnung` row per position (number `AR-YYYY-XXX-ZZZZ-NNN`, next free sequence) and sets the year to `erstellt`. 409 `abrechnung_nicht_bereit` while a position has problems or the Projekt name has fewer than three letters, 409 `abrechnung_erstellt` when already written |
+| POST | `/api/admin/projekte/:projektId/zaehlerstaende` | `{ "zaehlerId", "datum", "stand" }` (kWh). One reading per Zähler and day: a second one replaces the first |
+| POST | `/api/admin/projekte/:projektId/zaehlerstaende/import` | `{ "zeilen": [{ "zaehlernummer", "datum", "stand" }] }`, at most 500 rows, from the CSV template. Matched by D4D or old meter number within the Projekt, ignoring spaces and case. Answers `gespeichert` and the unmatched `nichtGefunden` numbers |
+| DELETE | `/api/admin/projekte/:projektId/zaehlerstaende/:standId` | Deletes a reading of the Projekt |
 | GET | `/api/admin/projekte/:projektId/abrechnungsbereitschaft` | Billing readiness checklist computed from existing rows: each check with `key`, `label`, `status` (`ok`, `offen` for a failed blocker, `warnung`), `detail` and the admin `section` to fix it in, plus `status` (`bereit` or `offen`), `offeneBlocker` and `warnungen` |
 | GET | `/api/admin/projekte/:projektId/audit` | Changes to the Projekt, to its landlord's Kunde record and the landlord's sign-ins, newest first: the last 200, or paginated with `limit` / `cursor` |
 | GET | `/api/admin/audit` | Every audit entry across the portal, newest first: the last 200, or paginated. Optional `actorRole` (`kunde` or `admin`) |
@@ -147,6 +156,9 @@ Every error body is `{ "error": "<code>" }`, plus `issues` (an array of `{ path,
 | 409 | `kein_mieter` | Anonymising refused: the Stromvertrag is with the owner and has no Belegung. Mieterwechsel refused: no tenant lives behind the Zähler | None |
 | 409 | `bereits_beendet` | The Belegung has ended already | None |
 | 409 | `preise_gesperrt` | A contract price differs from the copied standard conditions while `preiseAbweichend` is false | None |
+| 409 | `abrechnung_erstellt` | The year's invoices are written: Autarkie and overrides are locked until the status goes back to `in_bearbeitung`, and `erstellen` is refused | None |
+| 409 | `abrechnung_nicht_erstellt` | `verschickt` needs written invoices | None |
+| 409 | `abrechnung_nicht_bereit` | `erstellen` refused: a position still has problems, or the Projekt name lacks three letters for the invoice number | None |
 | 409 | `bereits_registriert` | The Kunde or the login is already linked | None |
 | 409 | `konto_existiert` | Invitation refused: the Kunde is linked or Supabase already has a login for the email. The landlord uses "Passwort vergessen" | None |
 | 409 | `keine_email` | Invitation refused: the Kunde has no email | None |
@@ -180,6 +192,6 @@ Every request on the API router (`/api/v1` and `/api`) passes one in-process lim
 
 ## 5. Not built yet
 
-- Tenant data: consumption time series and the billing run that writes `abrechnung`.
+- Tenant data: consumption time series. The billing run writes `abrechnung` since 2026-12-07; the Rechnung PDF and sending it are not built.
 - File uploads, the invitation email (Supabase's invite email is the plan), BullMQ, Redis.
 - An `httpApi` in `apps/web` that replaces the mock.

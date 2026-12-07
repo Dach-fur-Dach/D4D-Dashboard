@@ -5,7 +5,7 @@ SELECT t.eq('rls: every public table has RLS enabled',
   $q$SELECT coalesce(string_agg(relname, ', '), 'none') FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' AND NOT relrowsecurity$q$,
   'none');
 SELECT t.eq('rls: no policies exist', $q$SELECT count(*)::text FROM pg_policies WHERE schemaname = 'public'$q$, '0');
-SELECT t.eq('rls: 9 tables are covered', $q$SELECT count(*)::text FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' AND relrowsecurity$q$, '9');
+SELECT t.eq('rls: 12 tables are covered', $q$SELECT count(*)::text FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' AND relrowsecurity$q$, '12');
 
 -- Layer 2: privileges are revoked. Read, write and call attempts as each API role.
 DO $$

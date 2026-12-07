@@ -50,6 +50,18 @@ export const schemas = {
   stromvertrag: row("Stromvertrag", "stromvertrag"),
   belegung: row("Belegung", "belegung"),
   abrechnung: row("Abrechnung", "abrechnung"),
+  zaehlerstand: row("Zaehlerstand", "zaehlerstand"),
+  abrechnungUebersichtZeile: z
+    .object({ projektId: id, jahr: z.number().int(), status: z.enum(["offen", "in_bearbeitung", "erstellt", "verschickt"]), positionen: z.number().int(), bereit: z.number().int(), saldo: z.number() })
+    .passthrough()
+    .openapi("AbrechnungUebersichtZeile", { description: "One Projekt's billing year in the overview; saldo is Abschläge minus Kosten (positive: Gutschrift)" }),
+  abrechnungDetail: z
+    .object({ projektId: id, jahr: z.number().int(), positionen: z.array(z.object({ vertragId: id, probleme: z.array(z.string()) }).passthrough()) })
+    .passthrough()
+    .openapi("AbrechnungDetail", { description: "A Projekt's billing year: positions computed per Stromvertrag (AbrechnungsPosition in packages/shared), readings, overrides and the invoices already written" }),
+  zaehlerstandImportErgebnis: z
+    .object({ gespeichert: z.number().int(), nichtGefunden: z.array(z.string()) })
+    .openapi("ZaehlerstandImportErgebnis", { description: "Saved readings and the meter numbers that matched no Zähler of the Projekt" }),
   mieterwechsel: z
     .object({
       beendet: z.object({ id }).passthrough(),
