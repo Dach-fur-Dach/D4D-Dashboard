@@ -6,7 +6,7 @@ import { rateLimit } from "../http/middleware";
 import { listAbrechnungen } from "../services/abrechnung";
 import { beendeBelegung, createBelegung, listBelegungen, mieterwechsel, updateBelegung } from "../services/belegung";
 import { getProjekt, meldeInstallation, toKundeProjekt, updateProjekt } from "../services/projekt";
-import { anonymiseStromvertrag, createStromvertrag, listStromvertraege, updateStromvertrag } from "../services/stromvertrag";
+import { anonymiseStromvertrag, createStromvertrag, deleteStromvertrag, listStromvertraege, updateStromvertrag } from "../services/stromvertrag";
 import { createWohnung, deleteWohnung, listWohnungen, updateWohnung } from "../services/wohnung";
 import { createZaehler, deleteZaehler, listZaehler, updateZaehler } from "../services/zaehler";
 import { uuid } from "../validation/fields";
@@ -122,6 +122,11 @@ export function projektRoutes({ db, guards, projektAccess }: Deps): Router {
     res.json(await updateStromvertrag(db, p, projektIdOf(req), id, input));
   });
 
+  router.delete(`${P}/stromvertraege/:vertragId`, requireRole("admin"), projektAccess, async (req, res) => {
+    await deleteStromvertrag(db, principalOf(req), projektIdOf(req), childId(req.params.vertragId));
+    res.sendStatus(204);
+  });
+
   router.post(`${P}/stromvertraege/:vertragId/anonymisieren`, requireRole("admin"), projektAccess, async (req, res) => {
     res.json(await anonymiseStromvertrag(db, principalOf(req), projektIdOf(req), childId(req.params.vertragId)));
   });
@@ -165,7 +170,7 @@ export function projektRoutes({ db, guards, projektAccess }: Deps): Router {
   /* ---------- Abrechnungen ---------- */
 
   router.get(`${P}/abrechnungen`, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
-    res.json(await listAbrechnungen(db, projektIdOf(req)));
+    res.json(await listAbrechnungen(db, projektIdOf(req), principalOf(req).role));
   });
 
   return router;

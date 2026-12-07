@@ -4,6 +4,7 @@ import {
   type Installation,
   type Stromvertrag,
   type StromvertragStatus,
+  type Zaehlerstand,
   type ZaehlerArtKey,
   type ZaehlerBauart,
   type ZaehlerDaten,
@@ -126,8 +127,9 @@ function fertigesGebaeude() {
     { wohnung: "1. OG links", vorname: "Hakan", nachname: "Aydin", verbrauch: 2600 },
     { wohnung: "2. OG rechts", vorname: "Ines", nachname: "Roth", verbrauch: 1700 },
   ];
-  const flats = mieter.map((m, i) => ({ m, z: meter("p-2", String(i + 1), m.wohnung, { einbaudatum: "2026-10-12" }) }));
-  const allgemein = meter("p-2", "as", "Allgemeinstrom", { art: "allgemeinstrom", einbaudatum: "2026-10-12" });
+  const d4d = (n: number) => `1EBZ01000${String(87000 + n)}`;
+  const flats = mieter.map((m, i) => ({ m, z: meter("p-2", String(i + 1), m.wohnung, { einbaudatum: "2026-10-12", zaehlernummerD4d: d4d(i + 1) }) }));
+  const allgemein = meter("p-2", "as", "Allgemeinstrom", { art: "allgemeinstrom", einbaudatum: "2026-10-12", zaehlernummerD4d: d4d(9) });
   const pv = meter("p-2", "pv", "PV-Erzeugung", { art: "pv_erzeugung", mieterstrom: false, einbaudatum: "2026-10-14" });
   const summe = meter("p-2", "sz", "Summenzähler", { art: "summenzaehler", mieterstrom: false, bauart: "drei_punkt", einbaudatum: "2026-10-14" });
 
@@ -143,7 +145,19 @@ function fertigesGebaeude() {
     gemeldetAt: "2026-10-15T09:30:00.000Z",
     status: "abgeschlossen",
   };
-  return { zaehler: [...flats.map((f) => f.z), allgemein, pv, summe], belegungen, vertraege, installation };
+  // Readings for the December 2026 bill. The end reading of 2. OG rechts is missing on purpose, so the billing page
+  // shows an open point.
+  const stand = (z: ZaehlerDaten, datum: string, wert: number): Zaehlerstand => ({ id: `zs-${z.id}-${datum}`, zaehlerId: z.id, datum, stand: wert, quelle: "import" });
+  const zaehlerstaende = [
+    stand(flats[0].z, "2026-12-01", 412.4),
+    stand(flats[0].z, "2027-01-03", 598.9),
+    stand(flats[1].z, "2026-12-01", 380.0),
+    stand(flats[1].z, "2026-12-31", 611.25),
+    stand(flats[2].z, "2026-12-01", 295.7),
+    stand(allgemein, "2026-12-01", 140.0),
+    stand(allgemein, "2026-12-31", 252.6),
+  ];
+  return { zaehler: [...flats.map((f) => f.z), allgemein, pv, summe], belegungen, vertraege, installation, zaehlerstaende };
 }
 
 export function seedOnboarding() {
@@ -153,6 +167,7 @@ export function seedOnboarding() {
     zaehler: [...beispiel.zaehler, ...fertig.zaehler],
     belegungen: [...beispiel.belegungen, ...fertig.belegungen],
     stromvertraege: [...beispiel.vertraege, ...fertig.vertraege],
+    zaehlerstaende: fertig.zaehlerstaende,
     /** Spread into the MockProjekt rows. Projekte without an entry have no PV share and no installation data yet. */
     projekte: {
       "p-1": { pvAnteilPrognose: PV_ANTEIL["p-1"], installation: beispiel.installation },

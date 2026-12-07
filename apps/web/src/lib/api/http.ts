@@ -35,7 +35,7 @@ import {
   type ZaehlerArt,
 } from "@d4d/shared";
 import { cookieAttributes, SESSION_COOKIE, type Session } from "@/lib/session";
-import { ApiError, ONBOARDING_MESSAGES, PROJEKT_IN_USE_MESSAGE } from "./errors";
+import { ABRECHNUNG_MESSAGES, ApiError, ONBOARDING_MESSAGES, PROJEKT_IN_USE_MESSAGE } from "./errors";
 import type { Api, LoginResult } from "./index";
 import { HTTP_DEMO_ACCOUNTS } from "./http-demo-accounts";
 import * as supabaseAuth from "./supabase-auth";
@@ -189,6 +189,9 @@ const CODE_MESSAGES: Record<string, string> = {
   kein_mieter: ONBOARDING_MESSAGES.keinMieter,
   bereits_beendet: ONBOARDING_MESSAGES.bereitsBeendet,
   anonymisiert: ONBOARDING_MESSAGES.anonymisiert,
+  abrechnung_erstellt: ABRECHNUNG_MESSAGES.erstellt,
+  abrechnung_nicht_erstellt: ABRECHNUNG_MESSAGES.nichtErstellt,
+  abrechnung_nicht_bereit: ABRECHNUNG_MESSAGES.nichtBereit,
 };
 
 /** Database rules behind a 400 `invalid` that a person can fix in the form. */
@@ -233,6 +236,7 @@ async function request<T>(method: string, path: string, body?: unknown, explicit
 const get = <T>(path: string) => request<T>("GET", path);
 const patch = <T>(path: string, body: unknown) => request<T>("PATCH", path, body);
 const post = <T>(path: string, body: unknown) => request<T>("POST", path, body);
+const put = <T>(path: string, body: unknown) => request<T>("PUT", path, body);
 
 /* ---------------- mapping: API to UI ---------------- */
 
@@ -888,6 +892,33 @@ export const httpApi: Api = {
   },
 
   /** Termine move to Calendly and the chat assistant was dropped: both are empty here. */
+  abrechnung: {
+    async uebersicht(jahr) {
+      return get(`/admin/abrechnung?jahr=${jahr}`);
+    },
+    async detail(projektId, jahr) {
+      return get(`/admin/projekte/${projektId}/abrechnung/${jahr}`);
+    },
+    async update(projektId, jahr, input) {
+      return patch(`/admin/projekte/${projektId}/abrechnung/${jahr}`, input);
+    },
+    async setZaehler(projektId, jahr, zaehlerId, input) {
+      return put(`/admin/projekte/${projektId}/abrechnung/${jahr}/zaehler/${zaehlerId}`, input);
+    },
+    async erstellen(projektId, jahr) {
+      return request("POST", `/admin/projekte/${projektId}/abrechnung/${jahr}/erstellen`);
+    },
+    async saveStand(projektId, input) {
+      return post(`/admin/projekte/${projektId}/zaehlerstaende`, input);
+    },
+    async importStaende(projektId, input) {
+      return post(`/admin/projekte/${projektId}/zaehlerstaende/import`, input);
+    },
+    async deleteStand(projektId, standId) {
+      await request("DELETE", `/admin/projekte/${projektId}/zaehlerstaende/${standId}`);
+    },
+  },
+
   termine: {
     team: async () => [],
     availability: async () => [],
@@ -993,6 +1024,9 @@ export const httpApi: Api = {
     },
     async update(projektId, vertragId, input) {
       return toStromvertrag(await patch<ApiVertragRow>(O(projektId, `/stromvertraege/${vertragId}`), vertragBody(input)));
+    },
+    async remove(projektId, vertragId) {
+      await explain409(request("DELETE", O(projektId, `/stromvertraege/${vertragId}`)), ONBOARDING_MESSAGES.vertragAbgerechnet);
     },
   },
 

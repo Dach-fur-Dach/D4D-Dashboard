@@ -1,5 +1,9 @@
 import type {
+  AbrechnungDetail,
+  AbrechnungslaufInput,
   Abrechnungsbereitschaft,
+  AbrechnungUebersichtZeile,
+  AbrechnungZaehlerInput,
   AnmeldeStatus,
   AuditEntry,
   AuditPage,
@@ -40,6 +44,10 @@ import type {
   ZaehlerAdminInput,
   ZaehlerDaten,
   ZaehlerKundeInput,
+  Zaehlerstand,
+  ZaehlerstandImport,
+  ZaehlerstandImportErgebnis,
+  ZaehlerstandInput,
 } from "@d4d/shared";
 import { mockApi } from "@/lib/mock/api";
 import { httpApi } from "./http";
@@ -116,6 +124,8 @@ export interface Api {
     list(projektId: string): Promise<Stromvertrag[]>;
     create(projektId: string, input: StromvertragAnlegen): Promise<Stromvertrag>;
     update(projektId: string, vertragId: string, input: Partial<StromvertragInput>): Promise<Stromvertrag>;
+    /** Admin only: removes a contract entered by mistake; refused once invoices exist. The tenant stays. */
+    remove(projektId: string, vertragId: string): Promise<void>;
   };
   /** Standard conditions of the Projekt. Only an admin may set pvAnteilPrognose. */
   konditionen: {
@@ -129,6 +139,19 @@ export interface Api {
     melden(projektId: string): Promise<Installation>;
     /** Admin only. */
     setStatus(projektId: string, status: InstallationStatus): Promise<Installation>;
+  };
+  /** Admin only: the annual billing run per Projekt and year (decided 2026-12-07). */
+  abrechnung: {
+    uebersicht(jahr: number): Promise<AbrechnungUebersichtZeile[]>;
+    detail(projektId: string, jahr: number): Promise<AbrechnungDetail>;
+    update(projektId: string, jahr: number, input: AbrechnungslaufInput): Promise<AbrechnungDetail>;
+    /** Both values null restores the defaults for the Zähler. */
+    setZaehler(projektId: string, jahr: number, zaehlerId: string, input: AbrechnungZaehlerInput): Promise<AbrechnungDetail>;
+    /** Writes one invoice per position and sets the year to "erstellt". */
+    erstellen(projektId: string, jahr: number): Promise<AbrechnungDetail>;
+    saveStand(projektId: string, input: ZaehlerstandInput): Promise<Zaehlerstand>;
+    importStaende(projektId: string, input: ZaehlerstandImport): Promise<ZaehlerstandImportErgebnis>;
+    deleteStand(projektId: string, standId: string): Promise<void>;
   };
   termine: {
     team(): Promise<TeamMember[]>;

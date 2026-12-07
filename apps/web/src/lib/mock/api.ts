@@ -31,6 +31,7 @@ import { cookieAttributes, SESSION_COOKIE, type Session } from "@/lib/session";
 import { ApiError, PROJEKT_IN_USE_MESSAGE } from "@/lib/api/errors";
 import type { Api, LoginResult } from "@/lib/api";
 import { accessible, need, needAdmin, wait } from "./access";
+import { mockAbrechnung } from "./abrechnung";
 import { mockOnboarding } from "./onboarding";
 import { loadDb, resetDb, saveDb } from "./store";
 import { DEMO_GOOGLE_EMAIL, DEMO_TEAM, type MockDb, type MockKunde, type MockProjekt, type MockUser } from "./seed";
@@ -788,6 +789,8 @@ export const mockApi: Api = {
   },
 
   ...mockOnboarding,
+
+  abrechnung: mockAbrechnung,
 
   dev: {
     async resetDemoData() {

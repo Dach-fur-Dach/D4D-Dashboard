@@ -36,5 +36,19 @@ export const installationStatus = pgEnum("installation_status", [
   "abgeschlossen",
 ]);
 
-export const auditEntitaet = pgEnum("audit_entitaet", ["kunde", "projekt", "wohnung", "zaehler", "stromvertrag", "anmeldung", "belegung"]);
+export const auditEntitaet = pgEnum("audit_entitaet", [
+  "kunde",
+  "projekt",
+  "wohnung",
+  "zaehler",
+  "stromvertrag",
+  "anmeldung",
+  "belegung",
+  "zaehlerstand",
+  "abrechnung",
+]);
 export const auditAktion = pgEnum("audit_aktion", ["anlegen", "aendern", "loeschen", "anmelden"]);
+
+/** A Projekt's billing year. "erstellt" is set only when the invoices are written; order follows the work. */
+export const abrechnungStatus = pgEnum("abrechnung_status", ["offen", "in_bearbeitung", "erstellt", "verschickt"]);
+export const zaehlerstandQuelle = pgEnum("zaehlerstand_quelle", ["manuell", "import"]);

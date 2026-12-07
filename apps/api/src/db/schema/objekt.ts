@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, date, foreignKey, index, integer, numeric, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, date, foreignKey, index, integer, numeric, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { createdAt, id, MAX_EUR_PER_KWH, updatedAt } from "./columns";
-import { serviceModell, stromvertragStatus, zaehlerArt, zaehlerBauart } from "./enums";
+import { abrechnungStatus, serviceModell, stromvertragStatus, zaehlerArt, zaehlerBauart, zaehlerstandQuelle } from "./enums";
 import { projekt } from "./projekt";
 
 /** A residential unit. Stable: tenants come and go on belegung (via the Wohnung's Zähler), the Wohnung stays. */
@@ -160,9 +160,82 @@ export const stromvertrag = pgTable(
   ],
 ).enableRLS();
 
+/** A meter reading in kWh. One per Zähler and day; the billing takes the readings next to each period boundary. */
+export const zaehlerstand = pgTable(
+  "zaehlerstand",
+  {
+    id: id(),
+    zaehlerId: uuid("zaehler_id")
+      .notNull()
+      .references(() => zaehler.id, { onDelete: "cascade" }),
+    datum: date("datum").notNull(),
+    stand: numeric("stand", { precision: 12, scale: 3, mode: "number" }).notNull(),
+    quelle: zaehlerstandQuelle("quelle").notNull().default("manuell"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("zaehlerstand_zaehler_datum_key").on(t.zaehlerId, t.datum),
+    check("zaehlerstand_stand_nonneg", sql`${t.stand} >= 0`),
+  ],
+).enableRLS();
+
 /**
- * One annual invoice per billing period of one stromvertrag. Stores results only (decided 2026-11-16):
- * line items and a net/gross split are not modelled yet. A correction is a new row with the next sequence number.
+ * A Projekt's billing year: status, notes and the default Autarkie, as in the sheet "Unterlagen Projekt-Check".
+ * Created on the first change; a year without a row is "offen" with no notes.
+ */
+export const abrechnungslauf = pgTable(
+  "abrechnungslauf",
+  {
+    id: id(),
+    projektId: uuid("projekt_id")
+      .notNull()
+      .references(() => projekt.id, { onDelete: "cascade" }),
+    jahr: integer("jahr").notNull(),
+    status: abrechnungStatus("status").notNull().default("offen"),
+    autarkieProzent: numeric("autarkie_prozent", { precision: 5, scale: 2, mode: "number" }),
+    notiz: text("notiz").notNull().default(""),
+    todo: text("todo").notNull().default(""),
+    erstelltAt: timestamp("erstellt_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("abrechnungslauf_projekt_jahr_key").on(t.projektId, t.jahr),
+    index("abrechnungslauf_jahr_idx").on(t.jahr),
+    check("abrechnungslauf_jahr_range", sql`${t.jahr} BETWEEN 2000 AND 2100`),
+    check("abrechnungslauf_autarkie_prozent", sql`${t.autarkieProzent} BETWEEN 0 AND 100`),
+    check("abrechnungslauf_texte", sql`char_length(${t.notiz}) <= 2000 AND char_length(${t.todo}) <= 2000`),
+  ],
+).enableRLS();
+
+/** Per-Zähler overrides of one billing year: a measured Autarkie and the number of Abschläge actually due. */
+export const abrechnungslaufZaehler = pgTable(
+  "abrechnungslauf_zaehler",
+  {
+    abrechnungslaufId: uuid("abrechnungslauf_id")
+      .notNull()
+      .references(() => abrechnungslauf.id, { onDelete: "cascade" }),
+    zaehlerId: uuid("zaehler_id")
+      .notNull()
+      .references(() => zaehler.id, { onDelete: "cascade" }),
+    autarkieProzent: numeric("autarkie_prozent", { precision: 5, scale: 2, mode: "number" }),
+    abschlaegeAnzahl: integer("abschlaege_anzahl"),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    primaryKey({ name: "abrechnungslauf_zaehler_pkey", columns: [t.abrechnungslaufId, t.zaehlerId] }),
+    index("abrechnungslauf_zaehler_zaehler_idx").on(t.zaehlerId),
+    check("abrechnungslauf_zaehler_autarkie_prozent", sql`${t.autarkieProzent} BETWEEN 0 AND 100`),
+    check("abrechnungslauf_zaehler_abschlaege", sql`${t.abschlaegeAnzahl} BETWEEN 0 AND 12`),
+  ],
+).enableRLS();
+
+/**
+ * One annual invoice per billing period of one stromvertrag. A correction is a new row with the next sequence number.
+ * Rows written by "Abrechnungen erstellen" (decided 2026-12-07) carry their lauf, the contract's prices and every line
+ * total; imported rows (2026-11-18) have results only, so those columns stay null there.
+ * gutschrift_nachzahlung is Abschläge minus Kosten: positive is a Gutschrift, negative a Nachzahlung, as in the sheet.
  */
 export const abrechnung = pgTable(
   "abrechnung",
@@ -171,6 +244,7 @@ export const abrechnung = pgTable(
     stromvertragId: uuid("stromvertrag_id")
       .notNull()
       .references(() => stromvertrag.id, { onDelete: "restrict" }),
+    abrechnungslaufId: uuid("abrechnungslauf_id").references(() => abrechnungslauf.id, { onDelete: "restrict" }),
     abrechnungsnummer: text("abrechnungsnummer").notNull().unique(),
     zeitraumVon: date("zeitraum_von").notNull(),
     zeitraumBis: date("zeitraum_bis").notNull(),
@@ -184,10 +258,22 @@ export const abrechnung = pgTable(
     autarkieQuote: numeric("autarkie_quote", { precision: 5, scale: 2, mode: "number" }),
     gutschriftNachzahlung: numeric("gutschrift_nachzahlung", { precision: 10, scale: 2, mode: "number" }).notNull(),
     neuerAbschlag: numeric("neuer_abschlag", { precision: 8, scale: 2, mode: "number" }),
+    monate: numeric("monate", { precision: 6, scale: 4, mode: "number" }),
+    grundgebuehr: numeric("grundgebuehr", { precision: 8, scale: 2, mode: "number" }),
+    pvArbeitspreis: numeric("pv_arbeitspreis", { precision: 8, scale: 5, mode: "number" }),
+    reststrompreis: numeric("reststrompreis", { precision: 8, scale: 5, mode: "number" }),
+    monatlicherAbschlag: numeric("monatlicher_abschlag", { precision: 8, scale: 2, mode: "number" }),
+    abschlaegeAnzahl: integer("abschlaege_anzahl"),
+    kostenPv: numeric("kosten_pv", { precision: 10, scale: 2, mode: "number" }),
+    kostenNetz: numeric("kosten_netz", { precision: 10, scale: 2, mode: "number" }),
+    kostenGrundgebuehr: numeric("kosten_grundgebuehr", { precision: 10, scale: 2, mode: "number" }),
+    kostenGesamt: numeric("kosten_gesamt", { precision: 10, scale: 2, mode: "number" }),
+    abschlaegeSumme: numeric("abschlaege_summe", { precision: 10, scale: 2, mode: "number" }),
     createdAt: createdAt(),
   },
   (t) => [
     index("abrechnung_stromvertrag_id_idx").on(t.stromvertragId),
+    index("abrechnung_abrechnungslauf_id_idx").on(t.abrechnungslaufId),
     // AR-YYYY-XXX-ZZZZ-NNN: year, first 3 letters of the Projekt (umlauts included), last 4 digits of the meter number, correction sequence.
     check("abrechnung_nummer_format", sql`${t.abrechnungsnummer} ~ '^AR-[0-9]{4}-[A-Za-zÄÖÜäöü]{3}-[0-9]{4}-[0-9]{3}$'`),
     check("abrechnung_zeitraum", sql`${t.zeitraumBis} > ${t.zeitraumVon}`),
@@ -197,5 +283,10 @@ export const abrechnung = pgTable(
     check("abrechnung_hochgerechnet_nonneg", sql`${t.verbrauchHochgerechnetKwh} >= 0`),
     check("abrechnung_autarkie_prozent", sql`${t.autarkieQuote} BETWEEN 0 AND 100`),
     check("abrechnung_neuer_abschlag_nonneg", sql`${t.neuerAbschlag} >= 0`),
+    check(
+      "abrechnung_betraege_nonneg",
+      sql`${t.kostenPv} >= 0 AND ${t.kostenNetz} >= 0 AND ${t.kostenGrundgebuehr} >= 0 AND ${t.kostenGesamt} >= 0 AND ${t.abschlaegeSumme} >= 0`,
+    ),
+    check("abrechnung_monate", sql`${t.monate} > 0 AND ${t.monate} <= 12`),
   ],
 ).enableRLS();
