@@ -113,7 +113,7 @@ export function SchrittInstallation({ projektId, installation, onChange, onRetry
       </StepSection>
 
       <StepSection title="Ablauf der Installation" actions={<Badge tone="muted">Status wird von Dach für Dach gepflegt</Badge>}>
-        <Ablauf status={current.status} />
+        <Ablauf status={current.status} sendungsnummer={current.sendungsnummer ?? null} />
       </StepSection>
     </>
   );
@@ -151,7 +151,7 @@ function phaseOf(stage: number, status: InstallationStatus | null): Phase {
   return stage === done + 1 && done >= 0 ? "in_arbeit" : "offen";
 }
 
-function Ablauf({ status }: { status: InstallationStatus | null }) {
+function Ablauf({ status, sendungsnummer }: { status: InstallationStatus | null; sendungsnummer: string | null }) {
   return (
     <ol className="divide-y divide-line border-y border-line">
       {INSTALLATION_STATUS.map((s, i) => {
@@ -179,6 +179,11 @@ function Ablauf({ status }: { status: InstallationStatus | null }) {
                     <Download className="size-4" aria-hidden /> {d.label}
                   </a>
                 ))}
+                {sendungsnummer && (
+                  <p className="basis-full text-[14px] leading-5 text-ink-soft">
+                    Sendungsnummer: <span className="font-medium tabular-nums text-ink [overflow-wrap:anywhere]">{sendungsnummer}</span>
+                  </p>
+                )}
               </div>
             )}
           </li>

@@ -82,6 +82,7 @@ export function useOnboarding(activeId: string | undefined) {
     projekt,
     projektError,
     zaehler,
+    vertraege,
     installation,
     states,
     setProjekt,

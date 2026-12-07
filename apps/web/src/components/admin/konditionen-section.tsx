@@ -6,10 +6,11 @@ import { berechneAbschlag, standardKonditionenAdminSchema, type StandardKonditio
 import { api } from "@/lib/api";
 import { useAsync } from "@/lib/hooks";
 import { Button } from "@/components/ui/button";
-import { NumberField } from "@/components/ui/fields";
+import { NumberField, SwitchField } from "@/components/ui/fields";
 import { useToast } from "@/components/ui/toast";
 import { ErrorState, LoadingBlocks } from "@/components/page-state";
 import { AdminPanel, NurIntern } from "./admin-panel";
+import { uebernommenText } from "@/components/vertraege/vertragsdaten";
 import { anteilFromProzent, centFromEur, eurFromCent, prozentFromAnteil } from "./preis-format";
 
 interface Werte {
@@ -72,28 +73,29 @@ function beispielAbschlag(w: Werte) {
 }
 
 /** Admin only: the standard conditions are D4D's recommendation from the Wirtschaftlichkeitsrechnung. */
-export function KonditionenSection({ projektId }: { projektId: string }) {
+export function KonditionenSection({ projektId, onChanged }: { projektId: string; onChanged: () => void }) {
   const { data, error, loading, reload } = useAsync(() => api.konditionen.get(projektId), [projektId]);
   return (
     <AdminPanel
       id="konditionen"
       icon={Calculator}
       title="Standardkonditionen"
-      description="Aus der Wirtschaftlichkeitsrechnung des Angebots. Sie sind die Empfehlung von Dach für Dach und die Vorgabe für neue Stromverträge. Bestehende Verträge behalten ihre Werte."
+      description="Aus der Wirtschaftlichkeitsrechnung des Angebots. Sie sind die Empfehlung von Dach für Dach und die Vorgabe für neue Stromverträge. Bestehende Verträge ändern sich nur, wenn Sie das beim Speichern wählen."
     >
       {loading && !data && <LoadingBlocks rows={1} />}
       {error && !data && <ErrorState message={error.message} onRetry={reload} />}
-      {data && <KonditionenForm projektId={projektId} konditionen={data} />}
+      {data && <KonditionenForm projektId={projektId} konditionen={data} onChanged={onChanged} />}
     </AdminPanel>
   );
 }
 
-function KonditionenForm({ projektId, konditionen }: { projektId: string; konditionen: StandardKonditionen }) {
+function KonditionenForm({ projektId, konditionen, onChanged }: { projektId: string; konditionen: StandardKonditionen; onChanged: () => void }) {
   const toast = useToast();
   const [gespeichert, setGespeichert] = useState(() => toWerte(konditionen));
   const [werte, setWerte] = useState(gespeichert);
   const [fehler, setFehler] = useState<Fehler>({});
   const [saving, setSaving] = useState(false);
+  const [fuerAlle, setFuerAlle] = useState(false);
 
   const dirty = JSON.stringify(werte) !== JSON.stringify(gespeichert);
   const beispiel = beispielAbschlag(werte);
@@ -120,7 +122,10 @@ function KonditionenForm({ projektId, konditionen }: { projektId: string; kondit
       const neu = toWerte(k);
       setGespeichert(neu);
       setWerte(neu);
-      toast.push({ tone: "success", title: "Standardkonditionen gespeichert" });
+      const uebernommen = fuerAlle ? await api.konditionen.uebernehmen(projektId) : undefined;
+      toast.push({ tone: "success", title: "Standardkonditionen gespeichert", description: uebernommenText(uebernommen) });
+      setFuerAlle(false);
+      onChanged();
     } catch (e) {
       toast.push({ tone: "danger", title: "Nicht gespeichert", description: e instanceof Error ? e.message : undefined });
     } finally {
@@ -151,13 +156,21 @@ function KonditionenForm({ projektId, konditionen }: { projektId: string; kondit
           hint={<NurIntern />}
         />
       </div>
+      <div className="mt-5">
+        <SwitchField
+          label="Für alle laufenden Verträge übernehmen"
+          description="Setzt die Preise in jedem laufenden Vertrag ohne abweichende Preise neu und berechnet den Abschlag neu, wenn er nicht von Hand eingetragen ist."
+          checked={fuerAlle}
+          onChange={setFuerAlle}
+        />
+      </div>
       <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-5">
         <p className="max-w-[80ch] text-[14px] leading-[22px] text-ink-muted" aria-live="polite">
           {beispiel === null
             ? "Sind alle vier Werte gesetzt, zeigt diese Zeile einen Beispiel-Abschlag."
             : `Beispiel: ${BEISPIEL_KWH.toLocaleString("de-DE")} kWh im Jahr ergeben einen Abschlag von ${beispiel} € pro Monat.`}
         </p>
-        <Button type="submit" variant="dark" loading={saving} disabled={!dirty}>
+        <Button type="submit" variant="dark" loading={saving} disabled={!dirty && !fuerAlle}>
           Speichern
         </Button>
       </div>

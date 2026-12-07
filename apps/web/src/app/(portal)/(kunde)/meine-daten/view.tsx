@@ -18,6 +18,7 @@ import { StepNav } from "@/components/ui/step-nav";
 import { Stepper, type StepState } from "@/components/ui/stepper";
 import { useToast } from "@/components/ui/toast";
 import { KICKOFF_BUCHEN_HREF, ONBOARDING_FAQ, ONBOARDING_SUBTITLE, ONBOARDING_TITLE } from "@/lib/onboarding-content";
+import { offenePunkte } from "@/lib/onboarding-stand";
 import { stepFromSlug, stepHref } from "@/lib/sections";
 
 const ICON: Record<OnboardingStepKey, LucideIcon> = {
@@ -79,6 +80,14 @@ function Onboarding({ activeId, step }: { activeId: string | undefined; step: On
           states={o.states}
           goTo={goTo}
           zaehlerBestaetigt={bestaetigung[0]}
+          offen={offenePunkte(step, {
+            basisdaten: o.projekt.basisdaten,
+            steuer: o.projekt.steuer,
+            zaehler: o.zaehler.data ?? [],
+            vertraege: o.vertraege.data ?? [],
+            installationStatus: o.installation.data?.status ?? null,
+            portalFreigeschaltet: o.projekt.portalFreigeschaltet,
+          })}
           body={<StepBody step={step} onboarding={o} projekt={o.projekt} onDirtyChange={onDirtyChange} goTo={goTo} bestaetigung={bestaetigung} />}
         />
       )}
@@ -95,9 +104,11 @@ function OnboardingSteps({
   goTo,
   body,
   zaehlerBestaetigt: bestaetigt,
+  offen,
 }: {
   step: OnboardingStepKey;
   states: StepStates;
+  offen: string[];
   goTo: (key: OnboardingStepKey) => void;
   body: React.ReactNode;
   zaehlerBestaetigt: boolean;
@@ -122,7 +133,7 @@ function OnboardingSteps({
           if (target) goTo(target);
         }}
       />
-      <StepCard number={index + 1} title={ONBOARDING_STEPS[index].label} state={states[step]} icon={ICON[step]}>
+      <StepCard number={index + 1} title={ONBOARDING_STEPS[index].label} state={states[step]} icon={ICON[step]} offen={offen}>
         {body}
       </StepCard>
       <div>
@@ -212,7 +223,7 @@ function StepBody({
         />
       );
     case "vertraege":
-      return <SchrittVertraege projekt={projekt} />;
+      return <SchrittVertraege projekt={projekt} onChanged={o.refreshVertraege} />;
     case "installation":
       return <SchrittInstallation projektId={projekt.id} installation={o.installation} onChange={o.setInstallation} onRetry={o.reload} />;
     case "portal":

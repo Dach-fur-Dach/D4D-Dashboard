@@ -78,3 +78,10 @@ export function formatLaufzeit(von: string | null, bis: string | null): string {
   if (!von && !bis) return "Noch offen";
   return `${von ? formatDate(von) : "offen"} bis ${bis ? formatDate(bis) : "heute"}`;
 }
+
+/** What "Für alle laufenden Verträge übernehmen" changed. */
+export function uebernommenText(r: { aktualisiert: number } | undefined) {
+  if (!r) return "Sie gelten für alle Verträge, die ab jetzt angelegt werden.";
+  if (r.aktualisiert === 0) return "Alle laufenden Verträge hatten diese Preise schon.";
+  return r.aktualisiert === 1 ? "Ein laufender Vertrag wurde angepasst." : `${r.aktualisiert} laufende Verträge wurden angepasst.`;
+}

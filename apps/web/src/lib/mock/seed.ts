@@ -3,6 +3,7 @@ import type {
   Belegung,
   ChatMessage,
   Installation,
+  Netzdaten,
   Invitation,
   NeuerKunde,
   OutboxMail,
@@ -40,7 +41,7 @@ export type MockKunde = NeuerKunde & { id: string };
  * label. The standard prices stay in `preise` (ct/kWh) like the API's `...Default` columns; the PV share and the
  * installation state of onboarding step 4 sit next to them.
  */
-export type MockProjekt = Projekt & { projektname?: string; pvAnteilPrognose?: number | null; installation?: Installation };
+export type MockProjekt = Projekt & { projektname?: string; pvAnteilPrognose?: number | null; installation?: Installation; netzdaten?: Netzdaten };
 
 export interface MockDb {
   users: MockUser[];

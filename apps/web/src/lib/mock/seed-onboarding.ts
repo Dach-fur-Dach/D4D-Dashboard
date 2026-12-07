@@ -42,7 +42,7 @@ const KONDITIONEN = { pvArbeitspreis: 0.27, reststrompreis: 0.31, grundgebuehr: 
 const PV_ANTEIL = { "p-1": 0.6, "p-2": 0.55 } as const;
 
 /** A Projekt whose landlord has not reached onboarding step 4 yet. */
-export const NO_INSTALLATION: Installation = { termin: null, todos: [], gemeldetAt: null, status: null };
+export const NO_INSTALLATION: Installation = { termin: null, todos: [], gemeldetAt: null, status: null, sendungsnummer: null };
 
 function meter(projektId: string, n: string, bezeichnung: string, extra: Partial<ZaehlerDaten> = {}): ZaehlerDaten {
   return {
@@ -116,7 +116,7 @@ function beispielGebaeude() {
     }),
   );
 
-  const installation: Installation = { termin: "2027-01-20", todos: ["anmeldung_pv_messkonzept"], gemeldetAt: null, status: null };
+  const installation: Installation = { termin: "2027-01-20", todos: ["anmeldung_pv_messkonzept"], gemeldetAt: null, status: null, sendungsnummer: null };
   return { zaehler: [...flats.map((f) => f.z), allgemein, waermepumpe], belegungen, vertraege, installation };
 }
 
@@ -144,6 +144,7 @@ function fertigesGebaeude() {
     todos: ["anmeldung_pv_messkonzept", "installation_pv", "fertigmeldung_pv", "hauptzaehler_z1", "hardware_installiert", "dokumentation"],
     gemeldetAt: "2026-10-15T09:30:00.000Z",
     status: "abgeschlossen",
+    sendungsnummer: "00340434161094042557",
   };
   // Readings for the December 2026 bill. The end reading of 2. OG rechts is missing on purpose, so the billing page
   // shows an open point.

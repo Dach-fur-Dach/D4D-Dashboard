@@ -5,11 +5,11 @@ import { standardKonditionenSchema, type StandardKonditionen } from "@d4d/shared
 import { api } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { NumberField } from "@/components/ui/fields";
+import { NumberField, SwitchField } from "@/components/ui/fields";
 import { StepSection } from "@/components/ui/step-section";
 import { useToast } from "@/components/ui/toast";
 import { Kennzahl } from "./kennzahl";
-import { formatCent, formatEuro, zuCent, zuEuro } from "./vertragsdaten";
+import { formatCent, formatEuro, uebernommenText, zuCent, zuEuro } from "./vertragsdaten";
 
 interface Entwurf {
   pvCent: number | null;
@@ -39,6 +39,7 @@ export function StandardKonditionenSection({
   const [entwurf, setEntwurf] = React.useState<Entwurf | null>(null);
   const [fehler, setFehler] = React.useState<Partial<Record<keyof Entwurf, string>>>({});
   const [speichert, setSpeichert] = React.useState(false);
+  const [fuerAlle, setFuerAlle] = React.useState(false);
   const leer = konditionen.pvArbeitspreis === null && konditionen.reststrompreis === null && konditionen.grundgebuehr === null;
 
   const speichern = async (e: React.FormEvent) => {
@@ -58,8 +59,10 @@ export function StandardKonditionenSection({
     setSpeichert(true);
     try {
       await api.konditionen.save(projektId, r.data);
-      push({ tone: "success", title: "Standardkonditionen gespeichert", description: "Sie gelten für alle Verträge, die Sie ab jetzt anlegen." });
+      const uebernommen = fuerAlle ? await api.konditionen.uebernehmen(projektId) : undefined;
+      push({ tone: "success", title: "Standardkonditionen gespeichert", description: uebernommenText(uebernommen) });
       setEntwurf(null);
+      setFuerAlle(false);
       onGespeichert();
     } catch (err) {
       push({ tone: "danger", title: "Nicht gespeichert", description: err instanceof Error ? err.message : undefined });
@@ -83,7 +86,7 @@ export function StandardKonditionenSection({
           </Badge>
           <p>
             Diese Preise hat Dach für Dach aus Ihrer Wirtschaftlichkeitsrechnung übernommen. Sie können sie so übernehmen oder anpassen. Neue Verträge
-            übernehmen die Werte beim Anlegen; bestehende Verträge ändern sich dadurch nicht.
+            übernehmen die Werte beim Anlegen. Bestehende Verträge ändern sich nur, wenn Sie das beim Speichern wählen.
           </p>
         </>
       }
@@ -102,11 +105,24 @@ export function StandardKonditionenSection({
             <NumberField label="Reststrompreis" suffix="ct/kWh" value={entwurf.restCent} onChange={(v) => setze("restCent", v)} error={fehler.restCent} />
             <NumberField label="Grundgebühr" suffix="€/Monat" value={entwurf.grundgebuehr} onChange={(v) => setze("grundgebuehr", v)} error={fehler.grundgebuehr} />
           </div>
+          <SwitchField
+            label="Für alle laufenden Verträge übernehmen"
+            description="Setzt die Preise in jedem laufenden Vertrag ohne abweichende Preise neu und berechnet den Abschlag neu, wenn er nicht von Hand eingetragen ist."
+            checked={fuerAlle}
+            onChange={setFuerAlle}
+          />
           <div className="flex flex-wrap gap-3">
             <Button type="submit" variant="dark" loading={speichert}>
               Speichern
             </Button>
-            <Button type="button" variant="quiet" onClick={() => setEntwurf(null)}>
+            <Button
+              type="button"
+              variant="quiet"
+              onClick={() => {
+                setEntwurf(null);
+                setFuerAlle(false);
+              }}
+            >
               Abbrechen
             </Button>
           </div>
