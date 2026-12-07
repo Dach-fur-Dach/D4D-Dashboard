@@ -10,8 +10,10 @@ Postgres on Supabase (Frankfurt, eu-central-1), accessed only by the Express API
 auth.users (Supabase) 1──1 profile (role)
 auth.users            1──0..1 kunde ──< projekt ──< wohnung
                                            └──< zaehler ──< belegung (tenant history)
-                                                   └────< stromvertrag ──< abrechnung
-                                                          (belegung_id null for an owner contract)
+                                                   ├────< stromvertrag ──< abrechnung >── abrechnungslauf
+                                                   │      (belegung_id null for an owner contract)
+                                                   └────< zaehlerstand
+projekt ──< abrechnungslauf (one per year) ──< abrechnungslauf_zaehler >── zaehler
 audit_log (no foreign keys, append-only)
 ```
 
@@ -24,7 +26,10 @@ audit_log (no foreign keys, append-only)
 | `zaehler` | meter | Has a `bezeichnung` the landlord gives it and a `mieterstrom` flag. Unterzähler belong to a Wohnung, other arts to the building. |
 | `belegung` | tenancy of a Zähler | Who lives behind the meter, from when to when. A Mieterwechsel ends one row and starts the next. |
 | `stromvertrag` | electricity contract per Zähler | V2 name (was Mietverhältnis). History per Zähler. With a tenant (`belegung_id`) or with the owner (null). Holds its own prices and the Abschlag. |
-| `abrechnung` | annual invoice per contract and period | Results only. A correction is a new row with the next sequence number. |
+| `abrechnung` | annual invoice per contract and period | Results plus, since `0007`, the inputs and cost lines it was computed from. A correction is a new row with the next sequence number. |
+| `zaehlerstand` | meter reading per Zähler and day | Manual or CSV import. A second reading on the same day replaces the first. |
+| `abrechnungslauf` | billing year of a Projekt | Status (`offen`, `in_bearbeitung`, `erstellt`, `verschickt`), default Autarkie, Notiz, To-do. |
+| `abrechnungslauf_zaehler` | override per billing year and Zähler | Autarkie and the number of paid Abschläge, when they differ from the defaults. |
 | `audit_log` | admin or kunde change | Append-only. Column names only, never values. |
 
 Removed on 2026-11-16: `termin` and `team_mitglied` (bookings go through Calendly) and `chat_nachricht` (chat assistant dropped).
@@ -282,6 +287,10 @@ Applied on Supabase on 2026-12-03 by P1a6. Findings on the way:
 ### Migration 0006: auth.users functions
 
 Adds `public.anmelde_login(text)` and `public.login_confirmed_email(uuid)`, both `SECURITY DEFINER` with an empty `search_path`. The API role cannot read Supabase's `auth` schema, and `GRANT USAGE ON SCHEMA auth` by `postgres` has no effect, so the login email check and account linking read `auth.users` through these functions. `EXECUTE` is revoked from `PUBLIC`, `anon`, `authenticated` and `service_role` and granted to `d4d_api` when that role exists. No tables change, so Step 4 (table grants) does not apply. After applying, run the check in `docs/RUNBOOK.md` 7.1a.
+
+### Migration 0007: billing run
+
+Adds the enums `abrechnung_status` and `zaehlerstand_quelle`, `zaehlerstand` and `abrechnung` to `audit_entitaet`, the tables `zaehlerstand`, `abrechnungslauf` and `abrechnungslauf_zaehler` (RLS on, `updated_at` triggers, revoked from `anon` and `authenticated`, granted to `d4d_api` when that role exists), and on `abrechnung` the nullable link `abrechnungslauf_id` plus the inputs and cost lines (`monate`, prices, Abschlag, `kosten_*`, `abschlaege_summe`). Imported invoices keep these new columns empty. Additive only, no data moves. The `DO` block grants the three new tables to `d4d_api`, so Step 4 should list no rows afterwards; run it anyway. `ALTER TYPE ... ADD VALUE` cannot run inside a transaction block on older Postgres versions; Supabase runs Postgres 15 or later, where it can.
 
 ### Automating it
 

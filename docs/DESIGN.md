@@ -6,7 +6,7 @@
 ## 1. Purpose and scope
 - The portal is the landlord's (Vermieter) self-service view of their Mieterstrom project: where the project stands, the data D4D needs from them, and answers to common questions.
 - D4D staff use the same app under `/admin` to see every Projekt, read and correct the landlord data, and set the Vertragsstatus.
-- Out of scope for v1: tenant (Mieter) access, invoices and consumption data from a billing run, in-app chat, in-app appointment booking (Calendly instead), Google sign-in.
+- Out of scope for v1: tenant (Mieter) access, invoices and consumption data from a billing run on the landlord pages (D4D staff run the billing in `/admin/abrechnung` since 2026-12-07, see `docs/DECISIONS.md`), in-app chat, in-app appointment booking (Calendly instead), Google sign-in.
 
 ## 2. Users and roles
 | Role | Who | Main goals |
@@ -68,7 +68,7 @@ Every text colour above keeps at least 4.5:1 on white and on its own tint. Progr
 - App shell (`components/shell.tsx`): from `lg` (1024 px) a white sidebar (288 px) on the left and one white content surface on the right. The shell grows with the screen up to 2400 px, so 1440 to 2560 px screens keep only a small outer margin. Below `lg` a top bar with icon navigation and the building switcher as its own surface.
 - The building switcher (`projekt-switcher.tsx`) selects the active Projekt; every customer page follows it.
 - Navigation for `kunde`: Dashboard, Immobilien, Wohneinheiten, Abrechnung, Zähler, Reststrom, Meine Daten, Fragen & Antworten, Konto. Immobilien to Reststrom are locked until the active Projekt reaches the portal step (`portalFreigeschaltet` from the API).
-- Navigation for `admin`: Projekte, Protokoll, Einladungen, Sicherheit (2FA), Konto.
+- Navigation for `admin`: Projekte, Abrechnung, Protokoll, Einladungen, Sicherheit (2FA), Konto.
 - Breakpoints: Tailwind defaults (`sm` 640, `md` 768, `lg` 1024, `xl` 1280, `2xl` 1536 px). Checked at 375, 1280, 1920 and 2560 px.
 
 ## 6. Pages
@@ -83,6 +83,8 @@ Every text colour above keeps at least 4.5:1 on white and on its own tint. Progr
 | `/fragen-antworten` | kunde | FAQ accordion | Built |
 | `/admin` | admin | Projekt list with landlord, Vertragsstatus, Abrechnungsbereitschaft badge ("Bereit" or "N offen"), progress, account status, last change (date, actor email, Vermieter or Dach für Dach) | Built |
 | `/admin/projekte/[id]` | admin | Projekt detail: Abrechnungsbereitschaft checklist with links to the section to fix, sections read-only with an edit button, Vertragsstatus, "Einladen" button that tells the landlord the access is ready, Änderungsprotokoll (changes to the Projekt and its Vermieter, the Vermieter's sign-ins) | Built |
+| `/admin/abrechnung` | admin | Readiness for billing: one row per landlord with their buildings and a coloured chip per year (current year and the two before): Bereit, Teilweise bereit, Daten fehlen, Erstellt, Verschickt, Keine Verträge, with "ready / positions". Ready landlords first; year pills set the Kennzahlen and sorting; search and a filter by state | Built |
+| `/admin/abrechnung/vermieter/[kundeId]` | admin | One landlord, each building with a fold-out row per year. An open year shows status, default Autarkie, Notiz, To-do and "Abrechnungen erstellen" above one editable sheet row per contract, like the "Mieter Daten" tab: Zähler, Vertragspartner, Vertrag, Anfangs- and Endstand, Verbrauch, Aufteilung, Preise, Abschläge, Ergebnis. Cells: red missing, yellow to check, green complete (exception to the grey rule, `docs/DECISIONS.md` 2026-12-07). New row and delete row per contract. Below: all readings with CSV import (template "Zählernummer;Datum;Zählerstand") and the written invoices. Locked after "erstellt" | Built. Rechnung PDF and sending: next PR |
 | `/admin/protokoll` | admin | Every change and sign-in across the portal, filter by role, loaded page by page | Built |
 | `/admin/einladungen` | admin | Invitations (mock only) | No backend. In http mode the "Einladen" button on the Projekt sends a notice that the access is ready |
 | `/admin/2fa` | admin | TOTP enrollment | Built |
