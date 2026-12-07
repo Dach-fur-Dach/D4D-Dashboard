@@ -82,10 +82,10 @@ export function VertraegeSection({ projektId, zaehler, belegungen, vertraege, on
             <TH>Zähler</TH>
             <TH>Vertragspartner</TH>
             <TH>Status</TH>
-            <TH>PV / Reststrom</TH>
-            <TH align="right">Grundgebühr</TH>
+            <TH className="@max-4xl:md:hidden">PV / Reststrom</TH>
+            <TH align="right" className="@max-4xl:md:hidden">Grundgebühr</TH>
             <TH align="right">Abschlag</TH>
-            <TH>Laufzeit</TH>
+            <TH className="@max-4xl:md:hidden">Laufzeit</TH>
             <TH />
           </THead>
           <TBody>
@@ -118,20 +118,20 @@ export function VertraegeSection({ projektId, zaehler, belegungen, vertraege, on
                           onChange={(s) => void setStatus(v, s)}
                           label={`Vertragsstatus ${z?.bezeichnung ?? ""}`}
                           disabled={beendet}
-                          className="min-w-[220px]"
+                          className="min-w-[190px] @4xl:min-w-[220px]"
                         />
                       </TCell>
-                      <TCell label="PV / Reststrom" className="tabular-nums">
+                      <TCell label="PV / Reststrom" className="tabular-nums @max-4xl:md:hidden">
                         <span className="block">{formatCent(v.pvArbeitspreis)}</span>
                         <span className="block text-[13px] text-ink-muted">{formatCent(v.reststrompreis)}</span>
                       </TCell>
-                      <TCell label="Grundgebühr" align="right" className="tabular-nums">
+                      <TCell label="Grundgebühr" align="right" className="tabular-nums @max-4xl:md:hidden">
                         {formatEuro(v.grundgebuehr)}
                       </TCell>
                       <TCell label="Abschlag" align="right" className="font-medium tabular-nums">
                         {formatEuro(v.monatlicherAbschlag)}
                       </TCell>
-                      <TCell label="Laufzeit" className="text-[14px]">
+                      <TCell label="Laufzeit" className="text-[14px] @max-4xl:md:hidden">
                         {formatLaufzeit(v.von, v.bis)}
                       </TCell>
                     </>

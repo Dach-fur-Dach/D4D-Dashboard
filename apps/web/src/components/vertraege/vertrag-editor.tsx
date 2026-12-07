@@ -211,7 +211,7 @@ export function VertragEditor({ projektId, zeile, konditionen, startStatus, onGe
   const preiseGesperrt = !werte.preiseAbweichend;
 
   return (
-    <form onSubmit={speichern} noValidate className="space-y-7">
+    <form onSubmit={speichern} noValidate className="@container space-y-7">
       {neu && (
         <Gruppe titel="Vertragspartner">
           <PartnerWahl value={werte.partner} onChange={(p) => setze("partner", p)} />
@@ -220,7 +220,7 @@ export function VertragEditor({ projektId, zeile, konditionen, startStatus, onGe
 
       {werte.partner === "mieter" && (
         <Gruppe titel="Mieter">
-          <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">
+          <div className="grid gap-4 @lg:grid-cols-2 @4xl:grid-cols-4">
             <TextField label="Vorname" value={werte.vorname} onChange={(v) => setze("vorname", v)} error={fehler.vorname} autoComplete="off" />
             <TextField label="Nachname" value={werte.nachname} onChange={(v) => setze("nachname", v)} error={fehler.nachname} autoComplete="off" />
             <TextField label="E-Mail (optional)" type="email" value={werte.email} onChange={(v) => setze("email", v)} error={fehler.email} autoComplete="off" />
@@ -230,7 +230,7 @@ export function VertragEditor({ projektId, zeile, konditionen, startStatus, onGe
       )}
 
       <Gruppe titel="Vertrag">
-        <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">
+        <div className="grid gap-4 @lg:grid-cols-2 @4xl:grid-cols-4">
           <TextField
             label="Vertragsbeginn"
             type="date"
@@ -265,7 +265,7 @@ export function VertragEditor({ projektId, zeile, konditionen, startStatus, onGe
           checked={werte.preiseAbweichend}
           onChange={abweichendUmschalten}
         />
-        <div className="mt-4 grid gap-4 sm:grid-cols-3 2xl:grid-cols-4">
+        <div className="mt-4 grid gap-4 @lg:grid-cols-3 @4xl:grid-cols-4">
           <NumberField label="PV-Arbeitspreis" suffix="ct/kWh" value={werte.pvCent} onChange={(v) => setze("pvCent", v)} error={fehler.pvCent} disabled={preiseGesperrt} />
           <NumberField label="Reststrompreis" suffix="ct/kWh" value={werte.restCent} onChange={(v) => setze("restCent", v)} error={fehler.restCent} disabled={preiseGesperrt} />
           <NumberField label="Grundgebühr" suffix="€/Monat" value={werte.grundgebuehr} onChange={(v) => setze("grundgebuehr", v)} error={fehler.grundgebuehr} disabled={preiseGesperrt} />
