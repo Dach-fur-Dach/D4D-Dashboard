@@ -85,6 +85,7 @@ export function toKundeProjekt(row: ProjektRow) {
     installationTodos: row.installationTodos,
     installationGemeldetAt: row.installationGemeldetAt,
     installationStatus: row.installationStatus,
+    installationSendungsnummer: row.installationSendungsnummer,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     ...journeyOf(row.vertragsstatus),

@@ -194,7 +194,8 @@ const ROUTES: RouteCase[] = [
   },
   {
     route: "DELETE /api/projekte/:projektId/stromvertraege/:vertragId",
-    expected: adminOnly(204),
+    // The matrix contract is signed: kunde A owns it but may delete only unsigned ones.
+    expected: { anonym: 401, kundeA: 409, kundeB: 404, adminAal1: "mfa_required", adminAal2: 204 },
     call: async () => ({ path: A(`/stromvertraege/${await newStromvertrag()}`) }),
   },
   {
@@ -225,6 +226,7 @@ const ROUTES: RouteCase[] = [
     expected: projektScoped(201),
     call: async () => ({ path: A(`/zaehler/${(await newMieter()).zaehlerId}/mieterwechsel`), body: { bis: "2026-02-28", neu: neuerMieter } }),
   },
+  { route: "POST /api/projekte/:projektId/konditionen/uebernehmen", expected: projektScoped(200), call: async () => ({ path: A("/konditionen/uebernehmen"), body: {} }) },
   { route: "POST /api/projekte/:projektId/installation/melden", expected: projektScoped(200), call: async () => ({ path: A("/installation/melden") }) },
 
   /* ---------- D4D staff ---------- */

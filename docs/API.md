@@ -65,8 +65,9 @@ Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies ta
 | GET, POST | `/api/projekte/:projektId/zaehler` | kunde, admin | List, add. `bezeichnung` is required, `mieterstrom` defaults to true. A kunde may not send `zaehlernummerD4d` or `melo` (400, bug #15) |
 | PATCH, DELETE | `/api/projekte/:projektId/zaehler/:zaehlerId` | kunde, admin | Change, delete. Same field rule as POST |
 | GET, POST | `/api/projekte/:projektId/stromvertraege` | kunde, admin | List, add. A contract belongs to a Zähler (`zaehlerId`, required) and optionally a Belegung of that Zähler (`belegungId`, null for an owner contract). Missing prices are copied from the standard conditions of the Projekt. The list carries `zaehlerBezeichnung`, `wohnungId` and the tenant as `mieter` (null without a Belegung) |
-| PATCH | `/api/projekte/:projektId/stromvertraege/:vertragId` | kunde, admin | Change `status`, prices, `verbrauchGeschaetztKwh`, `monatlicherAbschlag`, `abschlagManuell`, `preiseAbweichend`, end (`bis`). The tenant's name and address live on the Belegung |
-| DELETE | `/api/projekte/:projektId/stromvertraege/:vertragId` | admin | Delete a contract entered by mistake (Abrechnung sheet). The Belegung stays; `409 in_use` once invoices exist |
+| PATCH | `/api/projekte/:projektId/stromvertraege/:vertragId` | kunde, admin | Change `status`, prices, `verbrauchGeschaetztKwh`, `monatlicherAbschlag`, `abschlagManuell`, `preiseAbweichend`, end (`bis`). The tenant's name and address live on the Belegung. A kunde cannot change the `status` of a signed contract (`409 vertrag_unterschrieben`) |
+| DELETE | `/api/projekte/:projektId/stromvertraege/:vertragId` | kunde, admin | Delete a contract entered by mistake. The Belegung stays; `409 in_use` once invoices exist. A kunde may delete only a contract that is not signed yet (`409 vertrag_unterschrieben`) |
+| POST | `/api/projekte/:projektId/konditionen/uebernehmen` | kunde, admin | Copy the current standard conditions into every running contract without `preiseAbweichend`, recalculate each Abschlag not typed by hand, answer `{ aktualisiert }`. Empty strict body |
 | POST | `/api/projekte/:projektId/stromvertraege/:vertragId/anonymisieren` | admin | Anonymise the tenant (Belegung) of an ended contract |
 | GET | `/api/projekte/:projektId/belegungen` | kunde, admin | Tenant history of every Zähler (`belegung` rows, ended and anonymised ones included), by Zähler label and `von` |
 | POST | `/api/projekte/:projektId/zaehler/:zaehlerId/belegungen` | kunde, admin | First tenant of a Zähler: `vorname`, `nachname`, `von` required, `email` and `rechnungsadresse` optional (`""` clears). 409 `conflict` while a tenant lives there (use the Mieterwechsel). A running contract without counterparty and with status `nicht_erstellt` becomes this tenant's contract |
@@ -152,6 +153,7 @@ Every error body is `{ "error": "<code>" }`, plus `issues` (an array of `{ path,
 | 409 | `conflict` | Duplicate of a unique value (no detail, so existence cannot be probed) | None |
 | 409 | `in_use` | Still referenced by another row, or the referenced row does not exist | None |
 | 409 | `anonymisiert` | The tenant (Belegung) of the Stromvertrag is already anonymised | None |
+| 409 | `vertrag_unterschrieben` | A kunde tried to delete a signed Stromvertrag or change its status | None |
 | 409 | `vertrag_laeuft_noch` | Anonymising needs an ended Stromvertrag and an ended Belegung | None |
 | 409 | `kein_mieter` | Anonymising refused: the Stromvertrag is with the owner and has no Belegung. Mieterwechsel refused: no tenant lives behind the Zähler | None |
 | 409 | `bereits_beendet` | The Belegung has ended already | None |

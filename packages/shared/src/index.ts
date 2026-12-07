@@ -381,11 +381,12 @@ export const ZAEHLER_ART_KEYS = ["unterzaehler", "allgemeinstrom", "waermepumpe"
 export type ZaehlerArtKey = (typeof ZAEHLER_ART_KEYS)[number];
 
 /** Hardware type only, never the usage (briefing 2026-12-03). */
-export const ZAEHLER_BAUARTEN = ["ehz", "drei_punkt"] as const;
+export const ZAEHLER_BAUARTEN = ["ehz", "drei_punkt", "hutschiene"] as const;
 export type ZaehlerBauart = (typeof ZAEHLER_BAUARTEN)[number];
 export const ZAEHLER_BAUART_LABEL: Record<ZaehlerBauart, string> = {
   ehz: "eHZ (Stecktechnik)",
   drei_punkt: "3-Punkt",
+  hutschiene: "Hutschienenzähler",
 };
 
 /** One meter as the API returns it, to kunde and admin alike. The D4D number and MeLo are read-only for a kunde. */
@@ -629,6 +630,8 @@ export interface Installation {
   /** Set by "D4D benachrichtigen". */
   gemeldetAt: string | null;
   status: InstallationStatus | null;
+  /** Tracking number of the hardware parcel, set by D4D. */
+  sendungsnummer: string | null;
 }
 
 export const installationKundeSchema = z.object({
@@ -636,6 +639,43 @@ export const installationKundeSchema = z.object({
   todos: z.array(z.enum(INSTALLATION_TODO_KEYS)).refine((t) => new Set(t).size === t.length, "Jeden Punkt nur einmal angeben"),
 });
 export type InstallationKundeInput = z.infer<typeof installationKundeSchema>;
+
+export const sendungsnummerSchema = z.string().trim().max(100, "Höchstens 100 Zeichen");
+
+/* ---------- Netz, Messung und Reststrom (admin only) ---------- */
+
+export const MESSSTELLENBETREIBER_ARTEN = ["gmsb", "wmsb"] as const;
+export type MessstellenbetreiberArt = (typeof MESSSTELLENBETREIBER_ARTEN)[number];
+export const MESSSTELLENBETREIBER_LABEL: Record<MessstellenbetreiberArt, string> = {
+  gmsb: "Grundzuständig (gMSB)",
+  wmsb: "Wettbewerblich (wMSB)",
+};
+
+/** The Projekt fields the readiness checks "Netzbetreiber, …", "Reststromanbieter und Tarif" and "Unterschriebener Auftrag" read. */
+export interface Netzdaten {
+  netzbetreiber: string | null;
+  messstellenbetreiber: MessstellenbetreiberArt | null;
+  startdatum: string | null;
+  reststromAnbieter: string | null;
+  reststromTarif: string | null;
+  unterschriftAuftrag: boolean;
+}
+
+const kurztext = z
+  .string()
+  .trim()
+  .max(200, "Höchstens 200 Zeichen")
+  .nullable()
+  .transform((v) => (v === "" ? null : v));
+
+export const netzdatenSchema = z.object({
+  netzbetreiber: kurztext,
+  messstellenbetreiber: z.enum(MESSSTELLENBETREIBER_ARTEN).nullable(),
+  startdatum: isoDate.nullable(),
+  reststromAnbieter: kurztext,
+  reststromTarif: kurztext,
+  unterschriftAuftrag: z.boolean(),
+});
 
 /* ---------- Onboarding steps ---------- */
 

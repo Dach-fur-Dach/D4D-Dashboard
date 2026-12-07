@@ -6,7 +6,14 @@ import { rateLimit } from "../http/middleware";
 import { listAbrechnungen } from "../services/abrechnung";
 import { beendeBelegung, createBelegung, listBelegungen, mieterwechsel, updateBelegung } from "../services/belegung";
 import { getProjekt, meldeInstallation, toKundeProjekt, updateProjekt } from "../services/projekt";
-import { anonymiseStromvertrag, createStromvertrag, deleteStromvertrag, listStromvertraege, updateStromvertrag } from "../services/stromvertrag";
+import {
+  anonymiseStromvertrag,
+  createStromvertrag,
+  deleteStromvertrag,
+  listStromvertraege,
+  uebernehmeKonditionen,
+  updateStromvertrag,
+} from "../services/stromvertrag";
 import { createWohnung, deleteWohnung, listWohnungen, updateWohnung } from "../services/wohnung";
 import { createZaehler, deleteZaehler, listZaehler, updateZaehler } from "../services/zaehler";
 import { uuid } from "../validation/fields";
@@ -15,6 +22,7 @@ import {
   belegungCreateInput,
   belegungUpdateInput,
   installationMeldenInput,
+  konditionenUebernehmenInput,
   mieterwechselInput,
   projektAdminUpdateInput,
   projektKundeUpdateInput,
@@ -122,9 +130,14 @@ export function projektRoutes({ db, guards, projektAccess }: Deps): Router {
     res.json(await updateStromvertrag(db, p, projektIdOf(req), id, input));
   });
 
-  router.delete(`${P}/stromvertraege/:vertragId`, requireRole("admin"), projektAccess, async (req, res) => {
+  router.delete(`${P}/stromvertraege/:vertragId`, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
     await deleteStromvertrag(db, principalOf(req), projektIdOf(req), childId(req.params.vertragId));
     res.sendStatus(204);
+  });
+
+  router.post(`${P}/konditionen/uebernehmen`, requireRole("kunde", "admin"), projektAccess, async (req, res) => {
+    konditionenUebernehmenInput.parse(req.body);
+    res.json(await uebernehmeKonditionen(db, principalOf(req), projektIdOf(req)));
   });
 
   router.post(`${P}/stromvertraege/:vertragId/anonymisieren`, requireRole("admin"), projektAccess, async (req, res) => {

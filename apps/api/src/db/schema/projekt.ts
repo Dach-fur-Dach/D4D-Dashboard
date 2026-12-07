@@ -43,6 +43,8 @@ export const projekt = pgTable(
     installationTodos: text("installation_todos").array().notNull().default(sql`'{}'::text[]`),
     installationGemeldetAt: timestamp("installation_gemeldet_at", { withTimezone: true }),
     installationStatus: installationStatus("installation_status"),
+    // Tracking number of the hardware parcel, set by D4D, shown to the landlord next to the Lieferschein.
+    installationSendungsnummer: text("installation_sendungsnummer"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -60,5 +62,6 @@ export const projekt = pgTable(
       sql`${t.pvArbeitspreisDefault} BETWEEN 0 AND ${sql.raw(String(MAX_EUR_PER_KWH))} AND ${t.reststrompreisDefault} BETWEEN 0 AND ${sql.raw(String(MAX_EUR_PER_KWH))}`,
     ),
     check("projekt_kunde_notiz_length", sql`char_length(${t.kundeNotiz}) <= 2000`),
+    check("projekt_installation_sendungsnummer_length", sql`char_length(${t.installationSendungsnummer}) <= 100`),
   ],
 ).enableRLS();

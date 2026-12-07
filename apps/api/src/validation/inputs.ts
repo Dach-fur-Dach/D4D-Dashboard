@@ -100,6 +100,7 @@ const projektAdminShape = projektKundeShape.extend({
   gatewaySeriennummer: optionalText(),
   pvAnteilPrognose: z.number().min(0).max(1).nullable().optional(),
   installationStatus: z.enum(installationStatus.enumValues).nullable().optional(),
+  installationSendungsnummer: optionalText(100),
 });
 
 export const projektKundeUpdateInput = nonEmpty(projektKundeShape);
@@ -197,6 +198,7 @@ export type MieterwechselInput = z.infer<typeof mieterwechselInput>;
 
 /** "D4D benachrichtigen" carries nothing: the time is the server's. */
 export const installationMeldenInput = z.object({}).strict();
+export const konditionenUebernehmenInput = z.object({}).strict();
 export const abrechnungErstellenInput = z.object({}).strict();
 
 /** Query of GET /admin/audit next to limit and cursor, which pageRequestOf() reads. */
