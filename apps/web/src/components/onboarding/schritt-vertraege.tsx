@@ -16,9 +16,16 @@ const MUSTER = [
   { href: "/downloads/muster-anschreiben.txt", label: "Muster-Anschreiben" },
 ];
 
-/** Onboarding step 3 "Mieterstromverträge aufsetzen": standard conditions, document templates, one contract per meter. */
-export function SchrittVertraege({ projekt }: { projekt: KundeProjekt }) {
+/**
+ * Onboarding step 3 "Mieterstromverträge aufsetzen": standard conditions, document templates, one contract per meter.
+ * `onChanged` lets the stepper re-read the contracts, so the step turns "erledigt" right after the last signature is saved.
+ */
+export function SchrittVertraege({ projekt, onChanged }: { projekt: KundeProjekt; onChanged: () => void }) {
   const { data, error, loading, reload } = useVertragsdaten(projekt.id);
+  const geaendert = () => {
+    reload();
+    onChanged();
+  };
 
   if (!data) {
     if (error) return <ErrorState message={error.message} onRetry={reload} />;
@@ -27,7 +34,7 @@ export function SchrittVertraege({ projekt }: { projekt: KundeProjekt }) {
 
   return (
     <>
-      <StandardKonditionenSection projektId={projekt.id} konditionen={data.konditionen} onGespeichert={reload} />
+      <StandardKonditionenSection projektId={projekt.id} konditionen={data.konditionen} onGespeichert={geaendert} />
 
       <StepSection
         title="Mieterstromvertrag mit Ihren Mietparteien abschließen"
@@ -51,7 +58,7 @@ export function SchrittVertraege({ projekt }: { projekt: KundeProjekt }) {
           projektId={projekt.id}
           zeilen={data.zeilen.filter((z) => z.zaehler.mieterstrom)}
           konditionen={data.konditionen}
-          onGeaendert={reload}
+          onGeaendert={geaendert}
         />
       </StepSection>
     </>

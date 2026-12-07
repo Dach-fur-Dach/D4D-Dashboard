@@ -6,7 +6,8 @@ import { INSTALLATION_STATUS, INSTALLATION_STATUS_LABEL, INSTALLATION_TODOS, typ
 import { api } from "@/lib/api";
 import { cn, formatDate, formatDateTime } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
-import { SelectField } from "@/components/ui/fields";
+import { Button } from "@/components/ui/button";
+import { SelectField, TextField } from "@/components/ui/fields";
 import { useToast } from "@/components/ui/toast";
 import { AdminPanel } from "./admin-panel";
 
@@ -20,17 +21,22 @@ interface Props {
 export function InstallationSection({ projektId, installation, onChanged }: Props) {
   const toast = useToast();
   const [saving, setSaving] = useState(false);
+  const statusLabel = installation.status ? INSTALLATION_STATUS_LABEL[installation.status] : "";
+  const sendungsnummer = installation.sendungsnummer ?? "";
+  const [statusEntwurf, setStatusEntwurf] = useState(statusLabel);
+  const [nummerEntwurf, setNummerEntwurf] = useState(sendungsnummer);
+  const dirty = statusEntwurf !== statusLabel || nummerEntwurf.trim() !== sendungsnummer;
 
-  async function setStatus(label: string) {
-    const status = INSTALLATION_STATUS.find((s) => INSTALLATION_STATUS_LABEL[s] === label);
-    if (!status || status === installation.status) return;
+  async function speichern() {
+    const status = INSTALLATION_STATUS.find((s) => INSTALLATION_STATUS_LABEL[s] === statusEntwurf);
     setSaving(true);
     try {
-      await api.installation.setStatus(projektId, status);
-      toast.push({ tone: "success", title: "Installationsstatus geändert", description: INSTALLATION_STATUS_LABEL[status] });
+      if (status && status !== installation.status) await api.installation.setStatus(projektId, status);
+      if (nummerEntwurf.trim() !== sendungsnummer) await api.installation.setSendungsnummer(projektId, nummerEntwurf.trim());
+      toast.push({ tone: "success", title: "Installation gespeichert" });
       onChanged();
     } catch (e) {
-      toast.push({ tone: "danger", title: "Status nicht geändert", description: e instanceof Error ? e.message : undefined });
+      toast.push({ tone: "danger", title: "Nicht gespeichert", description: e instanceof Error ? e.message : undefined });
     } finally {
       setSaving(false);
     }
@@ -77,17 +83,36 @@ export function InstallationSection({ projektId, installation, onChanged }: Prop
           </div>
         </div>
 
-        <div className="space-y-5">
+        <form
+          noValidate
+          className="space-y-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void speichern();
+          }}
+        >
           <SelectField
             label="Ablauf der Installation"
-            value={installation.status ? INSTALLATION_STATUS_LABEL[installation.status] : ""}
-            onChange={(label) => void setStatus(label)}
+            value={statusEntwurf}
+            onChange={setStatusEntwurf}
             options={INSTALLATION_STATUS.map((s) => INSTALLATION_STATUS_LABEL[s])}
             placeholder={installation.status ? undefined : "Noch nicht begonnen"}
-            hint={saving ? "Wird gespeichert …" : "Der Vermieter sieht diesen Stand in Schritt 4."}
+            hint="Der Vermieter sieht diesen Stand in Schritt 4."
           />
+          <TextField
+            label="Sendungsnummer der Hardware"
+            value={nummerEntwurf}
+            onChange={setNummerEntwurf}
+            maxLength={100}
+            hint="Der Vermieter sieht sie in Schritt 4 neben dem Lieferschein."
+          />
+          <div className="flex justify-end">
+            <Button type="submit" variant="dark" loading={saving} disabled={!dirty}>
+              Speichern
+            </Button>
+          </div>
           <Ablauf status={installation.status} />
-        </div>
+        </form>
       </div>
     </AdminPanel>
   );

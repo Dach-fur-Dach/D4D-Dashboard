@@ -292,6 +292,10 @@ Adds `public.anmelde_login(text)` and `public.login_confirmed_email(uuid)`, both
 
 Adds the enums `abrechnung_status` and `zaehlerstand_quelle`, `zaehlerstand` and `abrechnung` to `audit_entitaet`, the tables `zaehlerstand`, `abrechnungslauf` and `abrechnungslauf_zaehler` (RLS on, `updated_at` triggers, revoked from `anon` and `authenticated`, granted to `d4d_api` when that role exists), and on `abrechnung` the nullable link `abrechnungslauf_id` plus the inputs and cost lines (`monate`, prices, Abschlag, `kosten_*`, `abschlaege_summe`). Imported invoices keep these new columns empty. Additive only, no data moves. The `DO` block grants the three new tables to `d4d_api`, so Step 4 should list no rows afterwards; run it anyway. `ALTER TYPE ... ADD VALUE` cannot run inside a transaction block on older Postgres versions; Supabase runs Postgres 15 or later, where it can.
 
+### Migration 0008: Hutschienenzähler and Sendungsnummer
+
+Adds `hutschiene` to `zaehler_bauart` and the nullable column `projekt.installation_sendungsnummer` (at most 100 characters, check `projekt_installation_sendungsnummer_length`). Admins set it, landlords read it in onboarding step 4. Additive only, no data moves, no new table, so Step 4 should list no rows.
+
 ### Automating it
 
 - **Docker Compose (Hetzner):** the one-shot `migrate` service (`apps/api/Dockerfile` target `migrate`) runs `npx drizzle-kit migrate` and exits; `api` starts only after it succeeded. It reads the owner connection string from its own `.env.migrate`, so the owner credentials never reach the `api` container. Without that file it fails, and `api` does not start on an unmigrated database. See `docs/DOCKER.md`.

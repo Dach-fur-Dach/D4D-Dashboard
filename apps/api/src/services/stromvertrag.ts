@@ -131,6 +131,7 @@ export function updateStromvertrag(db: Db, actor: Principal, projektId: string, 
     const current = await findInProjekt(tx, projektId, vertragId);
     const { pvAnteil, standard } = await konditionenFor(tx, projektId, current.zaehlerId);
     const changes = realChanges(current, input);
+    assertKundeBehaeltUnterschrift(actor, current, changes);
 
     const preiseAbweichend = changes.preiseAbweichend ?? current.preiseAbweichend;
     const zurueckZumStandard = current.preiseAbweichend && !preiseAbweichend;
@@ -152,15 +153,62 @@ export function updateStromvertrag(db: Db, actor: Principal, projektId: string, 
   });
 }
 
+/** A signed contract is set back or deleted only by D4D, so a kunde cannot downgrade it first and then delete it. */
+function assertKundeBehaeltUnterschrift(actor: Principal, current: VertragRow, changes: Partial<VertragRow>) {
+  if (actor.role === "kunde" && current.status === "unterschrieben" && changes.status !== undefined) throw conflict("vertrag_unterschrieben");
+}
+
 /**
- * Admin only: removes a contract entered by mistake. The Belegung stays (tenant history); a contract with written
- * invoices is kept by the foreign key and answers 409 in_use.
+ * Removes a contract entered by mistake. A kunde may remove only a contract that is not signed yet (and cannot unsign one, see above). The Belegung stays
+ * (tenant history); a contract with written invoices is kept by the foreign key and answers 409 in_use.
  */
 export function deleteStromvertrag(db: Db, actor: Principal, projektId: string, vertragId: string) {
   return db.transaction(async (tx) => {
-    await findInProjekt(tx, projektId, vertragId);
+    const current = await findInProjekt(tx, projektId, vertragId);
+    if (actor.role === "kunde" && current.status === "unterschrieben") throw conflict("vertrag_unterschrieben");
     await tx.delete(stromvertrag).where(eq(stromvertrag.id, vertragId));
     await writeAudit(tx, actor, { entitaet: "stromvertrag", entitaetId: vertragId, projektId, aktion: "loeschen", changes: [] });
+  });
+}
+
+/**
+ * Copies the current standard conditions into every running contract without preiseAbweichend ("für alle übernehmen")
+ * and recalculates each Abschlag that was not typed by hand. Returns how many contracts changed.
+ */
+export function uebernehmeKonditionen(db: Db, actor: Principal, projektId: string) {
+  return db.transaction(async (tx) => {
+    const [standard] = await tx
+      .select({
+        grundgebuehr: projekt.grundgebuehrDefault,
+        pvArbeitspreis: projekt.pvArbeitspreisDefault,
+        reststrompreis: projekt.reststrompreisDefault,
+        pvAnteil: projekt.pvAnteilPrognose,
+      })
+      .from(projekt)
+      .where(eq(projekt.id, projektId))
+      .for("update");
+    if (!standard) throw notFound();
+    const { pvAnteil, ...preise } = standard;
+    const vertraege = await tx
+      .select(getTableColumns(stromvertrag))
+      .from(stromvertrag)
+      .innerJoin(zaehler, eq(zaehler.id, stromvertrag.zaehlerId))
+      .where(and(eq(zaehler.projektId, projektId), isNull(stromvertrag.bis), eq(stromvertrag.preiseAbweichend, false)))
+      .for("update", { of: stromvertrag });
+
+    let aktualisiert = 0;
+    for (const current of vertraege) {
+      const changes: Partial<VertragRow> = Object.fromEntries(PREIS_FELDER.filter((k) => current[k] !== preise[k]).map((k) => [k, preise[k]]));
+      if (!current.abschlagManuell) {
+        const abschlag = abschlagAus({ ...current, ...changes }, pvAnteil);
+        if (abschlag !== current.monatlicherAbschlag) changes.monatlicherAbschlag = abschlag;
+      }
+      if (Object.keys(changes).length === 0) continue;
+      await tx.update(stromvertrag).set(changes).where(eq(stromvertrag.id, current.id));
+      await writeAudit(tx, actor, { entitaet: "stromvertrag", entitaetId: current.id, projektId, aktion: "aendern", changes: changedFields(changes) });
+      aktualisiert++;
+    }
+    return { aktualisiert };
   });
 }
 

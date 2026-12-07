@@ -9,6 +9,7 @@ import {
   type BereitschaftCheckKey,
   type Projekt,
 } from "@d4d/shared";
+import type { MockProjekt } from "./seed";
 
 /**
  * DEMO ONLY. The mock's version of the API check (apps/api/src/services/abrechnungsbereitschaft.ts), reduced to what the
@@ -35,7 +36,7 @@ function duplicates(p: Projekt): Outcome {
   return labels.length ? { ok: false, detail: `Mehrfach vorhanden: ${labels.join(", ")}.` } : { ok: true, detail: "Keine doppelten Bezeichnungen." };
 }
 
-const RULES: Record<BereitschaftCheckKey, (p: Projekt) => Outcome> = {
+const RULES: Record<BereitschaftCheckKey, (p: MockProjekt) => Outcome> = {
   vertragsstatus: (p) =>
     p.vertragsstatus && isPortalUnlocked(p.vertragsstatus)
       ? { ok: true, detail: `Status „${VERTRAGSSTATUS_LABEL[p.vertragsstatus]}“.` }
@@ -46,12 +47,12 @@ const RULES: Record<BereitschaftCheckKey, (p: Projekt) => Outcome> = {
       ...(p.preise.arbeitspreisPv === null ? ["PV-Arbeitspreis"] : []),
       ...(p.preise.arbeitspreisReststrom === null ? ["Reststrompreis"] : []),
     ]),
-  reststrom: (p) => (p.steuer.reststromtarif ? { ok: true, detail: "Tarifdatei hinterlegt." } : { ok: false, detail: "Fehlt: Reststromtarif." }),
-  netz: (p) => missing(p.preise.startdatum ? [] : ["Startdatum"]),
-  unterschrift: (p) =>
-    p.vertragsstatus !== null && p.vertragsstatus !== "beauftragung"
-      ? { ok: true, detail: "Auftrag unterschrieben." }
-      : { ok: false, detail: "Unterschrift unter dem Auftrag fehlt." },
+  reststrom: ({ netzdaten: n }) =>
+    missing([...(n?.reststromAnbieter ? [] : ["Reststromanbieter"]), ...(n?.reststromTarif ? [] : ["Reststromtarif"])]),
+  netz: ({ netzdaten: n }) =>
+    missing([...(n?.netzbetreiber ? [] : ["Netzbetreiber"]), ...(n?.messstellenbetreiber ? [] : ["Messstellenbetreiber"]), ...(n?.startdatum ? [] : ["Startdatum"])]),
+  unterschrift: ({ netzdaten: n }) =>
+    n?.unterschriftAuftrag ? { ok: true, detail: "Auftrag unterschrieben." } : { ok: false, detail: "Unterschrift unter dem Auftrag fehlt." },
   summenzaehler: (p) =>
     p.weitereZaehler.some((z) => z.art === "Summenzähler") ? { ok: true, detail: "Summenzähler vorhanden." } : { ok: false, detail: "Kein Summenzähler angelegt." },
   wohnungZaehler: (p) => perWohnung(p, (m) => Boolean(m.zaehler.nummerAlt || m.zaehler.nummerNeu), "Zähler mit Zählernummer"),
@@ -63,7 +64,7 @@ const RULES: Record<BereitschaftCheckKey, (p: Projekt) => Outcome> = {
     p.steuer.umsatzsteuerpflichtig && !p.steuer.ustId.trim() ? { ok: false, detail: "USt-ID fehlt." } : { ok: true, detail: "Angaben vollständig." },
 };
 
-export function mockBereitschaft(p: Projekt): Abrechnungsbereitschaft {
+export function mockBereitschaft(p: MockProjekt): Abrechnungsbereitschaft {
   const checks: BereitschaftCheck[] = BEREITSCHAFT_CHECK_KEYS.map((key) => {
     const { label, blocker, section } = BEREITSCHAFT_CHECKS[key];
     const { ok, detail } = RULES[key](p);

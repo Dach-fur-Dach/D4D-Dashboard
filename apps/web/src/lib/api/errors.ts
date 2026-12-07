@@ -12,6 +12,7 @@ export const ONBOARDING_MESSAGES = {
   vertragLaeuft: "Für diesen Zähler läuft bereits ein Vertrag.",
   zaehlerInUse: "Der Zähler hat Mieter oder Verträge und kann deshalb nicht gelöscht werden.",
   vertragAbgerechnet: "Für diesen Vertrag sind bereits Abrechnungen geschrieben. Er kann nicht gelöscht werden.",
+  vertragUnterschrieben: "Einen unterschriebenen Vertrag kann nur Dach für Dach zurücksetzen oder löschen. Bitte wenden Sie sich an uns.",
   zeitraum: "Das Enddatum muss nach dem Beginn liegen. Bitte tragen Sie zuerst den Beginn ein.",
   ueberschneidung: "Der Zeitraum überschneidet sich mit einem anderen Eintrag dieses Zählers.",
 } as const;

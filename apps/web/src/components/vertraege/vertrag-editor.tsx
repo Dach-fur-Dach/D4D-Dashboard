@@ -113,18 +113,38 @@ interface VertragEditorProps {
   onGeaendert: () => void;
   /** Called after a complete save, and by "Abbrechen". */
   onSchliessen?: () => void;
+  /** Admins may delete a signed contract too; the API refuses that for a kunde. */
+  unterschriebeneLoeschbar?: boolean;
 }
 
 /**
  * Creates or edits the contract of one meter, with its tenant. Used in onboarding step 3, under Abrechnung and under
  * Wohneinheiten, so every place edits a contract the same way.
  */
-export function VertragEditor({ projektId, zeile, konditionen, startStatus, onGeaendert, onSchliessen }: VertragEditorProps) {
+export function VertragEditor({ projektId, zeile, konditionen, startStatus, onGeaendert, onSchliessen, unterschriebeneLoeschbar = false }: VertragEditorProps) {
   const { push } = useToast();
   const [werte, setWerte] = React.useState(() => startwerte(zeile, konditionen));
   const [fehler, setFehler] = React.useState<Record<string, string>>({});
   const [speichert, setSpeichert] = React.useState(false);
+  const [loescht, setLoescht] = React.useState(false);
   const neu = zeile.vertrag === null;
+  const loeschbar = zeile.vertrag !== null && (unterschriebeneLoeschbar || zeile.vertrag.status !== "unterschrieben");
+
+  const loeschen = async () => {
+    if (!zeile.vertrag) return;
+    if (!window.confirm(`Den Vertrag für ${zeile.zaehler.bezeichnung} löschen? Der Mieter bleibt erfasst.`)) return;
+    setLoescht(true);
+    try {
+      await api.stromvertraege.remove(projektId, zeile.vertrag.id);
+      push({ tone: "success", title: "Vertrag gelöscht" });
+      onGeaendert();
+      onSchliessen?.();
+    } catch (err) {
+      push({ tone: "danger", title: "Nicht gelöscht", description: err instanceof Error ? err.message : undefined });
+    } finally {
+      setLoescht(false);
+    }
+  };
   const berechnet = berechne(werte, konditionen.pvAnteilPrognose);
   const abschlag = werte.abschlagManuell ? werte.abschlag : berechnet;
 
@@ -298,6 +318,11 @@ export function VertragEditor({ projektId, zeile, konditionen, startStatus, onGe
         {onSchliessen && (
           <Button type="button" variant="quiet" onClick={onSchliessen}>
             Abbrechen
+          </Button>
+        )}
+        {loeschbar && (
+          <Button type="button" variant="ghost" className="ml-auto text-danger" loading={loescht} onClick={() => void loeschen()}>
+            Vertrag löschen
           </Button>
         )}
       </div>

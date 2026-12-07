@@ -6,6 +6,7 @@ Earlier entries from the pre-monorepo Portal repository are not carried over. Th
 
 | Date | Entry | Human | Agent | Status | Review needed |
 |---|---|---|---|---|---|
+| 2026-12-07 | [feedback-fixes](ai-docs/2026-12-07_1437_feedback-fixes.md) | P1a6 | Claude Code (Opus 5.5) | Partially done | Yes: migration 0008 (approved), kunde may delete unsigned contracts, new route to apply prices to running contracts; Zählerfreunde URL and invoice fields open; not checked in http mode |
 | 2026-12-07 | [abrechnung-admin](ai-docs/2026-12-07_1120_abrechnung-admin.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: migration 0007 (approved), schema files written without the permission prompt, invoice numbering under a lock, editable sheet with a new contract delete route; not applied on Supabase, not checked in http mode |
 | 2026-12-07 | [admin-tables-fit-card](ai-docs/2026-12-07_1100_admin-tables-fit-card.md) | P1a6 | Claude Code (Sonnet 5.5) | Done | Yes: shared Table gets a scroll wrapper; narrow-card column hiding; real data not checked |
 | 2026-12-04 | [auth-users-functions](ai-docs/2026-12-04_1300_auth-users-functions.md) | P1a6 | Claude Code (Sonnet 5.5) | Done | Yes: migration 0006 with two security definer functions, replaces direct auth.users reads; not applied on Supabase yet |

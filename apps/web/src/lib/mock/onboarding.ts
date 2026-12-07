@@ -5,6 +5,8 @@ import {
   INSTALLATION_STATUS,
   installationKundeSchema,
   mieterwechselSchema,
+  netzdatenSchema,
+  sendungsnummerSchema,
   standardKonditionenAdminSchema,
   standardKonditionenSchema,
   stromvertragAnlegenSchema,
@@ -15,6 +17,7 @@ import {
   type AuditAktion,
   type Belegung,
   type BelegungInput,
+  type Netzdaten,
   type StandardKonditionen,
   type StandardKonditionenAdminInput,
   type StandardKonditionenInput,
@@ -37,7 +40,7 @@ import { loadDb, saveDb } from "./store";
  * berechneAbschlag unless typed by hand, tenant history kept on a Mieterwechsel.
  */
 
-type OnboardingApi = Pick<Api, "zaehler" | "belegungen" | "stromvertraege" | "konditionen" | "installation">;
+type OnboardingApi = Pick<Api, "zaehler" | "belegungen" | "stromvertraege" | "konditionen" | "netzdaten" | "installation">;
 
 /* ---------------- helpers ---------------- */
 
@@ -95,6 +98,15 @@ const runningBelegung = (db: MockDb, zaehlerId: string) => db.belegungen.find((b
 function assertPeriod(row: { von: string | null; bis: string | null }) {
   if (row.bis !== null && (row.von === null || row.bis < row.von)) throw refuse(ONBOARDING_MESSAGES.zeitraum);
 }
+
+const NO_NETZDATEN: Netzdaten = {
+  netzbetreiber: null,
+  messstellenbetreiber: null,
+  startdatum: null,
+  reststromAnbieter: null,
+  reststromTarif: null,
+  unterschriftAuftrag: false,
+};
 
 /* ---------------- standard conditions and Abschlag ---------------- */
 
@@ -367,9 +379,9 @@ export const mockOnboarding: OnboardingApi = {
 
     async remove(projektId, vertragId) {
       await wait();
-      needAdmin();
       const { s, db, p } = open(projektId);
-      vertragIn(db, projektId, vertragId);
+      const v = vertragIn(db, projektId, vertragId);
+      if (s.role === "kunde" && v.status === "unterschrieben") throw refuse(ONBOARDING_MESSAGES.vertragUnterschrieben);
       if (db.abrechnungen.some((a) => a.stromvertragId === vertragId)) throw refuse(ONBOARDING_MESSAGES.vertragAbgerechnet);
       db.stromvertraege = db.stromvertraege.filter((v) => v.id !== vertragId);
       audit(db, s, projektId, "stromvertrag", "loeschen", []);
@@ -387,6 +399,9 @@ export const mockOnboarding: OnboardingApi = {
       const k = konditionenOf(p);
       const preiseAbweichend = changes.preiseAbweichend ?? current.preiseAbweichend;
       const zurueckZumStandard = current.preiseAbweichend && !preiseAbweichend;
+      if (s.role === "kunde" && current.status === "unterschrieben" && changes.status !== undefined) {
+        throw refuse(ONBOARDING_MESSAGES.vertragUnterschrieben);
+      }
       if (!preiseAbweichend) assertPreiseGesperrt(changes, zurueckZumStandard ? standardPreise(k) : current);
       if (zurueckZumStandard) Object.assign(changes, standardPreise(k));
 
@@ -426,6 +441,43 @@ export const mockOnboarding: OnboardingApi = {
       touch(db, p);
       return konditionenOf(p);
     },
+
+    async uebernehmen(projektId) {
+      await wait();
+      const { s, db, p } = open(projektId);
+      const k = konditionenOf(p);
+      const ids = inProjekt(db, projektId);
+      let aktualisiert = 0;
+      for (const v of db.stromvertraege.filter((x) => ids.has(x.zaehlerId) && x.bis === null && !x.preiseAbweichend)) {
+        const neu = { ...v, ...standardPreise(k) };
+        if (!v.abschlagManuell) neu.monatlicherAbschlag = abschlagAus(neu, k.pvAnteilPrognose);
+        const changes = (Object.keys(neu) as (keyof Stromvertrag)[]).filter((f) => neu[f] !== v[f]);
+        if (changes.length === 0) continue;
+        Object.assign(v, neu);
+        audit(db, s, projektId, "stromvertrag", "aendern", changes);
+        aktualisiert++;
+      }
+      touch(db, p);
+      return { aktualisiert };
+    },
+  },
+
+  netzdaten: {
+    async get(projektId) {
+      await wait(100);
+      needAdmin();
+      return open(projektId).p.netzdaten ?? NO_NETZDATEN;
+    },
+
+    async save(projektId, input) {
+      await wait();
+      const s = needAdmin();
+      const { db, p } = open(projektId);
+      p.netzdaten = parse(netzdatenSchema.strict(), input);
+      audit(db, s, projektId, "projekt", "aendern", Object.keys(p.netzdaten));
+      touch(db, p);
+      return p.netzdaten;
+    },
   },
 
   installation: {
@@ -460,6 +512,16 @@ export const mockOnboarding: OnboardingApi = {
       if (!INSTALLATION_STATUS.includes(status)) throw refuse("Unbekannter Installationsstatus.");
       p.installation = { ...(p.installation ?? NO_INSTALLATION), status };
       audit(db, s, projektId, "projekt", "aendern", ["installationStatus"]);
+      touch(db, p);
+      return p.installation;
+    },
+
+    async setSendungsnummer(projektId, sendungsnummer) {
+      await wait();
+      const s = needAdmin();
+      const { db, p } = open(projektId);
+      p.installation = { ...(p.installation ?? NO_INSTALLATION), sendungsnummer: nullIfEmpty(parse(sendungsnummerSchema, sendungsnummer)) ?? null };
+      audit(db, s, projektId, "projekt", "aendern", ["installationSendungsnummer"]);
       touch(db, p);
       return p.installation;
     },

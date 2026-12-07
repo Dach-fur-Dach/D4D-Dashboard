@@ -16,6 +16,7 @@ import type {
   Installation,
   InstallationKundeInput,
   InstallationStatus,
+  Netzdaten,
   Invitation,
   InvitationInput,
   InvitationPreview,
@@ -124,13 +125,20 @@ export interface Api {
     list(projektId: string): Promise<Stromvertrag[]>;
     create(projektId: string, input: StromvertragAnlegen): Promise<Stromvertrag>;
     update(projektId: string, vertragId: string, input: Partial<StromvertragInput>): Promise<Stromvertrag>;
-    /** Admin only: removes a contract entered by mistake; refused once invoices exist. The tenant stays. */
+    /** Removes a contract entered by mistake; refused once invoices exist, and for a kunde once signed. The tenant stays. */
     remove(projektId: string, vertragId: string): Promise<void>;
   };
   /** Standard conditions of the Projekt. Only an admin may set pvAnteilPrognose. */
   konditionen: {
     get(projektId: string): Promise<StandardKonditionen>;
     save(projektId: string, input: StandardKonditionenInput | StandardKonditionenAdminInput): Promise<StandardKonditionen>;
+    /** Copies the standard conditions into every running contract without abweichende Preise. */
+    uebernehmen(projektId: string): Promise<{ aktualisiert: number }>;
+  };
+  /** Admin only: network, metering and Reststrom data the readiness check reads. */
+  netzdaten: {
+    get(projektId: string): Promise<Netzdaten>;
+    save(projektId: string, input: Netzdaten): Promise<Netzdaten>;
   };
   /** Onboarding step 4. The landlord keeps the date and to-dos and reports completion; D4D sets the status. */
   installation: {
@@ -139,6 +147,8 @@ export interface Api {
     melden(projektId: string): Promise<Installation>;
     /** Admin only. */
     setStatus(projektId: string, status: InstallationStatus): Promise<Installation>;
+    /** Admin only. An empty string clears it. */
+    setSendungsnummer(projektId: string, sendungsnummer: string): Promise<Installation>;
   };
   /** Admin only: the annual billing run per Projekt and year (decided 2026-12-07). */
   abrechnung: {

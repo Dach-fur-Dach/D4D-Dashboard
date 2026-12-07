@@ -23,7 +23,7 @@ export const zaehlerArt = pgEnum("zaehler_art", [
   "pv_erzeugung",
   "summenzaehler",
 ]);
-export const zaehlerBauart = pgEnum("zaehler_bauart", ["ehz", "drei_punkt"]);
+export const zaehlerBauart = pgEnum("zaehler_bauart", ["ehz", "drei_punkt", "hutschiene"]);
 
 /** Order follows the contract's life, so "unterschrieben or later" stays a plain >= if a status is added at the end. */
 export const stromvertragStatus = pgEnum("stromvertrag_status", ["nicht_erstellt", "wartet_auf_unterschrift", "unterschrieben"]);

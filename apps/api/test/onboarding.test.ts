@@ -279,3 +279,67 @@ describe("installation", () => {
     assert.equal((await call("GET", P(), mueller)).body.installationStatus, "pruefung");
   });
 });
+
+describe("feedback round 2026-12-07", () => {
+  test("only an admin sets the Sendungsnummer; the kunde reads it", async () => {
+    assert.equal((await call("PATCH", P(), mueller, { installationSendungsnummer: "00340434161094042557" })).status, 400);
+    assert.equal((await call("PATCH", P(), admin, { installationSendungsnummer: "x".repeat(101) })).status, 400);
+    assert.equal((await call("PATCH", P(), admin, { installationSendungsnummer: "00340434161094042557" })).status, 200);
+    assert.equal((await call("GET", P(), mueller)).body.installationSendungsnummer, "00340434161094042557");
+  });
+
+  test("a Zähler can be a Hutschienenzähler", async () => {
+    const id = await newZaehler({ bauart: "hutschiene" });
+    const list = (await call("GET", P("/zaehler"), mueller)).body as Json[];
+    assert.equal(list.find((z) => z.id === id)!.bauart, "hutschiene");
+  });
+
+  test("a kunde deletes an unsigned contract but not a signed one; the tenant stays", async () => {
+    const zaehlerId = await newZaehler();
+    const tenant = await call("POST", P(`/zaehler/${zaehlerId}/belegungen`), mueller, mieter("2026-05-01"));
+    assert.equal(tenant.status, 201, JSON.stringify(tenant.body));
+    const draft = await newVertrag({ zaehlerId, belegungId: tenant.body.id, status: "wartet_auf_unterschrift" });
+    assert.equal((await call("DELETE", P(`/stromvertraege/${draft.id}`), mueller)).status, 204);
+    assert.equal(((await call("GET", P("/belegungen"), mueller)).body as Json[]).some((b) => b.id === tenant.body.id), true);
+
+    const signed = await newVertrag({ zaehlerId: await newZaehler(), status: "unterschrieben", von: "2026-06-01" });
+    const refused = await call("DELETE", P(`/stromvertraege/${signed.id}`), mueller);
+    assert.deepEqual([refused.status, refused.body.error], [409, "vertrag_unterschrieben"]);
+    assert.equal((await call("DELETE", P(`/stromvertraege/${signed.id}`), admin)).status, 204);
+  });
+
+  test("a kunde cannot unsign a signed contract to delete it afterwards; the admin can", async () => {
+    const signed = await newVertrag({ zaehlerId: await newZaehler(), status: "unterschrieben", von: "2026-06-01" });
+    const downgrade = await call("PATCH", P(`/stromvertraege/${signed.id}`), mueller, { status: "wartet_auf_unterschrift" });
+    assert.deepEqual([downgrade.status, downgrade.body.error], [409, "vertrag_unterschrieben"]);
+    assert.equal((await call("DELETE", P(`/stromvertraege/${signed.id}`), mueller)).status, 409);
+    assert.equal((await call("PATCH", P(`/stromvertraege/${signed.id}`), mueller, { verbrauchGeschaetztKwh: 2500 })).status, 200);
+    assert.equal((await call("PATCH", P(`/stromvertraege/${signed.id}`), admin, { status: "wartet_auf_unterschrift" })).status, 200);
+  });
+
+  test("applying the standard conditions updates running contracts without abweichende Preise and keeps manual Abschläge", async () => {
+    await call("PATCH", P(), admin, { pvArbeitspreisDefault: 0.24, reststrompreisDefault: 0.32, grundgebuehrDefault: 9, pvAnteilPrognose: 0.6 });
+    const formel = await newVertrag({ zaehlerId: await newZaehler(), verbrauchGeschaetztKwh: 2000 });
+    const manuell = await newVertrag({ zaehlerId: await newZaehler(), verbrauchGeschaetztKwh: 2000, monatlicherAbschlag: 99 });
+    const abweichend = await newVertrag({ zaehlerId: await newZaehler(), preiseAbweichend: true, pvArbeitspreis: 0.2, reststrompreis: 0.3, grundgebuehr: 5 });
+    const beendet = await newVertrag({ zaehlerId: await newZaehler(), von: "2025-01-01", bis: "2025-12-31" });
+
+    assert.equal((await call("PATCH", P(), mueller, { pvArbeitspreisDefault: 0.26, grundgebuehrDefault: 11 })).status, 200);
+    assert.equal((await call("POST", P("/konditionen/uebernehmen"), mueller, { alle: true })).status, 400);
+    const res = await call("POST", P("/konditionen/uebernehmen"), mueller, {});
+    assert.equal(res.status, 200);
+    assert.ok(res.body.aktualisiert >= 2);
+
+    const byId = new Map(((await call("GET", P("/stromvertraege"), mueller)).body as Json[]).map((v) => [v.id, v]));
+    const f = byId.get(formel.id)!;
+    assert.deepEqual([f.pvArbeitspreis, f.grundgebuehr], [0.26, 11]);
+    assert.equal(f.monatlicherAbschlag, berechneAbschlag({ ...(await standard()), verbrauchKwh: 2000 }));
+    const m = byId.get(manuell.id)!;
+    assert.deepEqual([m.pvArbeitspreis, m.monatlicherAbschlag], [0.26, 99]);
+    assert.equal(byId.get(abweichend.id)!.pvArbeitspreis, 0.2);
+    assert.equal(byId.get(beendet.id)!.pvArbeitspreis, beendet.pvArbeitspreis);
+
+    const again = await call("POST", P("/konditionen/uebernehmen"), mueller, {});
+    assert.equal(again.body.aktualisiert, 0);
+  });
+});

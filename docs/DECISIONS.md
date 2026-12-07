@@ -18,6 +18,19 @@ Every entry here should trace back to a GitHub issue labeled `needs-decision` wh
 
 ---
 
+## Feedback round: explicit Speichern, apply prices to running contracts, landlords delete unsigned contracts
+- **Date:** 2026-12-07
+- **Status:** Decided (P1a6 in chat on 2026-12-07 in a question round: new branch after committing the billing work, both schema changes, landlord delete for unsigned contracts, landlord Zählernummer skipped)
+- **Issue:** None (team feedback from two testers, decided directly with the human)
+- **Context:** Testers reported that readiness checks never turned green, that the onboarding step stayed "offen" after saving, that a status select saved on its own, and asked for a Hutschienenzähler, a tracking number for the hardware, a way to apply new standard prices to existing contracts and a way to delete contracts.
+- **Decision:**
+  - Five readiness inputs had no form anywhere (Netzbetreiber, Messstellenbetreiber, Startdatum, Reststromanbieter and Tarif, Unterschriebener Auftrag). The admin Projekt page gets the panel "Netz, Messung und Reststrom" for them, through the existing admin `PATCH /projekte/:projektId`. Every save on that page reloads the checklist, and the checklist lists open points first with the fulfilled ones folded.
+  - Contract and installation status selects keep a draft and save only with "Speichern". The onboarding step re-reads its contracts after every save in step 3 and shows "Noch zu erledigen" with what keeps the step open.
+  - Saving the standard conditions offers "Für alle laufenden Verträge übernehmen" (off by default). New route `POST /projekte/:projektId/konditionen/uebernehmen` (kunde and admin) copies the prices into every running contract without `preiseAbweichend`, signed ones included, and recalculates each Abschlag not typed by hand. This supersedes "changing the standard conditions alone never touches a contract" of the 2026-12-03 entry only when the user asks for it.
+  - `DELETE /projekte/:projektId/stromvertraege/:vertragId` is open to kunden for contracts that are not `unterschrieben` (409 `vertrag_unterschrieben` otherwise). So the rule holds, a kunde can no longer change the status of a signed contract either (same 409); only an admin sets it back. Admins may delete any contract without invoices, as before.
+  - Migration `0008`: `hutschiene` in `zaehler_bauart`, `projekt.installation_sendungsnummer` (admin writes, kunde reads).
+- **Consequences:** `0008` must be applied on Supabase before the API code goes live. Landlords still cannot set the D4D Zählernummer (2026-11-20 entry stands). The invoice fields the testers listed (Abrechnungszeitraum, Anfangs- and Endzählerstand, Verbrauch, geschätzter Jahresverbrauch, PV-Anteil, Reststromanteil) belong to the Rechnung PDF of the billing run's second PR. The link to the Zählerfreunde site waits for the URL.
+
 ## Billing as an editable sheet per landlord, red, yellow and green cells
 - **Date:** 2026-12-07
 - **Status:** Decided (approved by P1a6 in chat on 2026-12-07 after a whiteboard sketch, in a question round). Changes the page layout of "Admin billing run modelled on the Abrechnungen sheets" (same day)

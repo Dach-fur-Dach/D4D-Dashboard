@@ -75,22 +75,30 @@ interface VertragZeileProps {
 
 function VertragZeile({ projektId, zeile, konditionen, offen, startStatus, onOeffnen, onSchliessen, onGeaendert }: VertragZeileProps) {
   const { push } = useToast();
-  const [status, setStatus] = React.useState<StromvertragStatus | null>(null);
+  /** A status picked in the row stays a draft until "Speichern", so a slip of the select changes nothing. */
+  const [entwurf, setEntwurf] = React.useState<StromvertragStatus | null>(null);
+  const [speichert, setSpeichert] = React.useState(false);
   const name = zeile.zaehler.bezeichnung;
+  const gespeichert = vertragStatus(zeile);
+  const geaendert = entwurf !== null && entwurf !== gespeichert;
 
-  const statusAendern = async (neu: StromvertragStatus) => {
-    if (!zeile.vertrag) {
-      onOeffnen(neu);
-      return;
-    }
-    setStatus(neu);
+  const statusWaehlen = (neu: StromvertragStatus) => {
+    if (zeile.vertrag) setEntwurf(neu);
+    else onOeffnen(neu);
+  };
+
+  const statusSpeichern = async () => {
+    if (!zeile.vertrag || entwurf === null) return;
+    setSpeichert(true);
     try {
-      await api.stromvertraege.update(projektId, zeile.vertrag.id, { status: neu });
+      await api.stromvertraege.update(projektId, zeile.vertrag.id, { status: entwurf });
+      push({ tone: "success", title: "Status gespeichert" });
+      setEntwurf(null);
       onGeaendert();
     } catch (err) {
       push({ tone: "danger", title: "Status nicht gespeichert", description: err instanceof Error ? err.message : undefined });
     } finally {
-      setStatus(null);
+      setSpeichert(false);
     }
   };
 
@@ -111,14 +119,23 @@ function VertragZeile({ projektId, zeile, konditionen, offen, startStatus, onOef
           <TCell label="Status">
             <StatusSelect
               label={`Vertragsstatus ${name}`}
-              value={offen && !zeile.vertrag && startStatus ? startStatus : (status ?? vertragStatus(zeile))}
-              onChange={statusAendern}
-              disabled={status !== null}
+              value={offen && !zeile.vertrag && startStatus ? startStatus : (entwurf ?? gespeichert)}
+              onChange={statusWaehlen}
+              disabled={speichert || zeile.vertrag?.status === "unterschrieben"}
               className="md:min-w-[240px]"
             />
           </TCell>
           <TCell label="Aktion" align="right">
-            {zeile.vertrag ? (
+            {geaendert ? (
+              <div className="flex justify-end gap-2">
+                <Button variant="dark" size="sm" loading={speichert} onClick={() => void statusSpeichern()}>
+                  Speichern
+                </Button>
+                <Button variant="quiet" size="sm" onClick={() => setEntwurf(null)} disabled={speichert}>
+                  Abbrechen
+                </Button>
+              </div>
+            ) : zeile.vertrag ? (
               <Button variant="ghost" size="sm" onClick={() => (offen ? onSchliessen() : onOeffnen())}>
                 Details
               </Button>

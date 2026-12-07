@@ -82,7 +82,7 @@ Every text colour above keeps at least 4.5:1 on white and on its own tint. Progr
 | `/abrechnung`, `/reststrom` | kunde | Prices, Abschlag, Reststromtarif | Built from existing data only, no invoices or consumption yet |
 | `/fragen-antworten` | kunde | FAQ accordion | Built |
 | `/admin` | admin | Projekt list with landlord, Vertragsstatus, Abrechnungsbereitschaft badge ("Bereit" or "N offen"), progress, account status, last change (date, actor email, Vermieter or Dach für Dach) | Built |
-| `/admin/projekte/[id]` | admin | Projekt detail: Abrechnungsbereitschaft checklist with links to the section to fix, sections read-only with an edit button, Vertragsstatus, "Einladen" button that tells the landlord the access is ready, Änderungsprotokoll (changes to the Projekt and its Vermieter, the Vermieter's sign-ins) | Built |
+| `/admin/projekte/[id]` | admin | Projekt detail: onboarding stepper whose steps jump to their panel, Abrechnungsbereitschaft checklist (open points first, fulfilled ones folded) with links to the panel to fix, panel "Netz, Messung und Reststrom", sections read-only with an edit button, Vertragsstatus, "Einladen" button that tells the landlord the access is ready, Änderungsprotokoll (changes to the Projekt and its Vermieter, the Vermieter's sign-ins) | Built |
 | `/admin/abrechnung` | admin | Readiness for billing: one row per landlord with their buildings and a coloured chip per year (current year and the two before): Bereit, Teilweise bereit, Daten fehlen, Erstellt, Verschickt, Keine Verträge, with "ready / positions". Ready landlords first; year pills set the Kennzahlen and sorting; search and a filter by state | Built |
 | `/admin/abrechnung/vermieter/[kundeId]` | admin | One landlord, each building with a fold-out row per year. An open year shows status, default Autarkie, Notiz, To-do and "Abrechnungen erstellen" above one editable sheet row per contract, like the "Mieter Daten" tab: Zähler, Vertragspartner, Vertrag, Anfangs- and Endstand, Verbrauch, Aufteilung, Preise, Abschläge, Ergebnis. Cells: red missing, yellow to check, green complete (exception to the grey rule, `docs/DECISIONS.md` 2026-12-07). New row and delete row per contract. Below: all readings with CSV import (template "Zählernummer;Datum;Zählerstand") and the written invoices. Locked after "erstellt" | Built. Rechnung PDF and sending: next PR |
 | `/admin/protokoll` | admin | Every change and sign-in across the portal, filter by role, loaded page by page | Built |
@@ -115,7 +115,9 @@ Built for the 5-step onboarding (Basisdaten, Zähler, Verträge, Installation, P
 | `StepNav` | `ui/step-nav.tsx` | "Zurück / Schritt N von 5 / Weiter" under the step card |
 | `StatusSelect` | `ui/status-select.tsx` | Compact select for the contract status: "Vertrag noch nicht erstellt", "Wartet auf Unterschrift", "Unterschrieben" |
 
-Page layout for a step: `Stepper`, then `StepCard` with `StepSection`s, then `StepNav`, then `FaqBlock`.
+Page layout for a step: `Stepper`, then `StepCard` with `StepSection`s, then `StepNav`, then `FaqBlock`. An open `StepCard` lists under its heading what keeps the step open ("Noch zu erledigen", warning tint).
+
+Saving: every form saves with an explicit "Speichern" button. A status select in a table row keeps a draft and shows "Speichern" and "Abbrechen" next to it (feedback 2026-12-07). The billing sheet's cells under `/admin/abrechnung` are the exception: they save on Enter or leaving the cell, like the spreadsheet they replace.
 
 ## 8. States and feedback
 - Loading: grey placeholder blocks, not spinners, for page content. Buttons show a spinner while saving.

@@ -54,10 +54,12 @@ export function VertraegeSection({ projektId, zaehler, belegungen, vertraege, on
   async function setStatus(v: Stromvertrag, status: StromvertragStatus) {
     try {
       await api.stromvertraege.update(projektId, v.id, { status });
-      toast.push({ tone: "success", title: "Vertragsstatus geändert", description: STROMVERTRAG_STATUS_LABEL[status] });
+      toast.push({ tone: "success", title: "Vertragsstatus gespeichert", description: STROMVERTRAG_STATUS_LABEL[status] });
       onChanged();
+      return true;
     } catch (e) {
-      toast.push({ tone: "danger", title: "Status nicht geändert", description: e instanceof Error ? e.message : undefined });
+      toast.push({ tone: "danger", title: "Status nicht gespeichert", description: e instanceof Error ? e.message : undefined });
+      return false;
     }
   }
 
@@ -113,12 +115,11 @@ export function VertraegeSection({ projektId, zaehler, belegungen, vertraege, on
                       </TCell>
                       <TCell label="Vertragspartner">{v.belegungId === null ? "Eigentümer (Vermieter)" : mieter ? mieterName(mieter) : "Mieter"}</TCell>
                       <TCell label="Status">
-                        <StatusSelect
-                          value={v.status}
-                          onChange={(s) => void setStatus(v, s)}
+                        <StatusZelle
+                          status={v.status}
+                          onSpeichern={(s) => setStatus(v, s)}
                           label={`Vertragsstatus ${z?.bezeichnung ?? ""}`}
                           disabled={beendet}
-                          className="min-w-[190px] @4xl:min-w-[220px]"
                         />
                       </TCell>
                       <TCell label="PV / Reststrom" className="tabular-nums @max-4xl:md:hidden">
@@ -144,6 +145,7 @@ export function VertraegeSection({ projektId, zaehler, belegungen, vertraege, on
                       konditionen={konditionen.data}
                       onGeaendert={onChanged}
                       onSchliessen={() => setOffen(null)}
+                      unterschriebeneLoeschbar
                     />
                   ) : (
                     <VertragDetails vertrag={v} mieter={mieter} />
@@ -252,5 +254,46 @@ function VertragDetails({ vertrag: v, mieter }: { vertrag: Stromvertrag; mieter?
         </div>
       ))}
     </dl>
+  );
+}
+
+/** The status select keeps a draft; "Speichern" writes it, so a slip of the select changes nothing. */
+function StatusZelle({
+  status,
+  onSpeichern,
+  label,
+  disabled,
+}: {
+  status: StromvertragStatus;
+  onSpeichern: (s: StromvertragStatus) => Promise<boolean>;
+  label: string;
+  disabled: boolean;
+}) {
+  const [entwurf, setEntwurf] = useState<StromvertragStatus | null>(null);
+  const [speichert, setSpeichert] = useState(false);
+  const geaendert = entwurf !== null && entwurf !== status;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <StatusSelect value={entwurf ?? status} onChange={setEntwurf} label={label} disabled={disabled || speichert} className="min-w-[190px] @4xl:min-w-[220px]" />
+      {geaendert && (
+        <>
+          <Button
+            variant="dark"
+            size="sm"
+            loading={speichert}
+            onClick={async () => {
+              setSpeichert(true);
+              if (await onSpeichern(entwurf)) setEntwurf(null);
+              setSpeichert(false);
+            }}
+          >
+            Speichern
+          </Button>
+          <Button variant="quiet" size="sm" onClick={() => setEntwurf(null)} disabled={speichert}>
+            Abbrechen
+          </Button>
+        </>
+      )}
+    </div>
   );
 }

@@ -17,6 +17,7 @@ import { useToast } from "@/components/ui/toast";
 import { AdminSections } from "@/components/meine-daten/admin-sections";
 import { InstallationSection } from "@/components/admin/installation-section";
 import { KonditionenSection } from "@/components/admin/konditionen-section";
+import { NetzdatenSection } from "@/components/admin/netzdaten-section";
 import { OnboardingPanel } from "@/components/admin/onboarding-panel";
 import { VertraegeSection } from "@/components/admin/vertraege-section";
 import { ZaehlerSection } from "@/components/admin/zaehler-section";
@@ -27,6 +28,7 @@ const SPRUNGMARKEN: [href: string, label: string][] = [
   ["#onboarding", "Onboarding"],
   ["#bereitschaft", "Abrechnungsbereitschaft"],
   ["#konditionen", "Standardkonditionen"],
+  ["#netzdaten", "Netz, Messung und Reststrom"],
   ["#zaehler", "Zähler"],
   ["#vertraege", "Stromverträge"],
   ["#installation", "Installation"],
@@ -217,7 +219,8 @@ function OnboardingBereich({ projekt, version, onChanged }: { projekt: Projekt; 
     <>
       {bereit && <OnboardingPanel states={onboardingStates(projekt, daten.data!)} />}
       <BereitschaftCard projektId={projekt.id} version={version} />
-      <KonditionenSection projektId={projekt.id} />
+      <KonditionenSection projektId={projekt.id} onChanged={geaendert} />
+      <NetzdatenSection projektId={projekt.id} onChanged={onChanged} />
       {!bereit && !fehler && <LoadingBlocks rows={2} />}
       {fehler && !bereit && (
         <ErrorState

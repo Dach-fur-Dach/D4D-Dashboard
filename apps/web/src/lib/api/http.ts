@@ -8,6 +8,7 @@ import {
   VERTRAGSSTATUS,
   ZAEHLER_ARTEN,
   type AuditEntry,
+  type Netzdaten,
   type AuditPage,
   type Belegung,
   type BelegungInput,
@@ -89,6 +90,13 @@ interface ApiProjekt {
   installationTodos: InstallationTodoKey[];
   installationGemeldetAt: string | null;
   installationStatus: InstallationStatus | null;
+  installationSendungsnummer: string | null;
+  /** Admins only. */
+  netzbetreiber?: string | null;
+  messstellenbetreiber?: Netzdaten["messstellenbetreiber"];
+  reststromAnbieter?: string | null;
+  reststromTarif?: string | null;
+  unterschriftAuftrag?: boolean | null;
   updatedAt: string;
 }
 
@@ -186,6 +194,7 @@ const CODE_MESSAGES: Record<string, string> = {
   passwort_nicht_konfiguriert: "Das Ändern des Passworts ist auf diesem Server noch nicht eingerichtet. Bitte wenden Sie sich an Dach für Dach.",
   passwort_fehlgeschlagen: "Das Passwort konnte nicht geändert werden. Bitte versuchen Sie es erneut.",
   preise_gesperrt: ONBOARDING_MESSAGES.preiseGesperrt,
+  vertrag_unterschrieben: ONBOARDING_MESSAGES.vertragUnterschrieben,
   kein_mieter: ONBOARDING_MESSAGES.keinMieter,
   bereits_beendet: ONBOARDING_MESSAGES.bereitsBeendet,
   anonymisiert: ONBOARDING_MESSAGES.anonymisiert,
@@ -742,6 +751,16 @@ const toInstallation = (p: ApiProjekt): Installation => ({
   todos: p.installationTodos,
   gemeldetAt: p.installationGemeldetAt,
   status: p.installationStatus,
+  sendungsnummer: p.installationSendungsnummer,
+});
+
+const toNetzdaten = (p: ApiProjekt): Netzdaten => ({
+  netzbetreiber: p.netzbetreiber ?? null,
+  messstellenbetreiber: p.messstellenbetreiber ?? null,
+  startdatum: p.startdatum,
+  reststromAnbieter: p.reststromAnbieter ?? null,
+  reststromTarif: p.reststromTarif ?? null,
+  unterschriftAuftrag: p.unterschriftAuftrag === true,
 });
 
 /** The forms send "" for an unset date; the API wants null. Empty text fields it clears itself. */
@@ -1044,6 +1063,18 @@ export const httpApi: Api = {
       };
       return toKonditionen(await patch<ApiProjekt>(O(projektId), body));
     },
+    async uebernehmen(projektId) {
+      return post<{ aktualisiert: number }>(O(projektId, "/konditionen/uebernehmen"), {});
+    },
+  },
+
+  netzdaten: {
+    async get(projektId) {
+      return toNetzdaten(await get<ApiProjekt>(O(projektId)));
+    },
+    async save(projektId, input) {
+      return toNetzdaten(await patch<ApiProjekt>(O(projektId), input));
+    },
   },
 
   installation: {
@@ -1058,6 +1089,9 @@ export const httpApi: Api = {
     },
     async setStatus(projektId, status) {
       return toInstallation(await patch<ApiProjekt>(O(projektId), { installationStatus: status }));
+    },
+    async setSendungsnummer(projektId, sendungsnummer) {
+      return toInstallation(await patch<ApiProjekt>(O(projektId), { installationSendungsnummer: nullIfEmpty(sendungsnummer) }));
     },
   },
 
