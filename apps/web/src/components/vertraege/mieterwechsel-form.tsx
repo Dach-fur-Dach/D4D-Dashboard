@@ -67,7 +67,7 @@ export function MieterwechselForm({
   };
 
   return (
-    <form onSubmit={absenden} noValidate className="space-y-6">
+    <form onSubmit={absenden} noValidate className="@container space-y-6">
       <div>
         <p className="text-[15px] font-medium leading-6">Mieterwechsel</p>
         <p className="mt-1 max-w-[80ch] text-[14px] leading-[22px] text-ink-muted">
@@ -76,7 +76,7 @@ export function MieterwechselForm({
           übernimmt die Standardkonditionen von Dach für Dach; Verbrauch und Abschlag prüfen Sie danach.
         </p>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-5">
+      <div className="grid gap-4 @lg:grid-cols-2 @4xl:grid-cols-5">
         <TextField label="Auszug bisheriger Mieter" type="date" value={werte.bis} onChange={setze("bis")} error={fehler.bis} />
         <TextField label="Vorname neuer Mieter" value={werte.vorname} onChange={setze("vorname")} error={fehler.vorname} autoComplete="off" />
         <TextField label="Nachname neuer Mieter" value={werte.nachname} onChange={setze("nachname")} error={fehler.nachname} autoComplete="off" />

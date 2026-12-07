@@ -121,10 +121,10 @@ export function ZaehlerSection({ projektId, zaehler, belegungen, onChanged }: Pr
           <THead>
             <TH>Bezeichnung</TH>
             <TH>Mieter</TH>
-            <TH>Bauart</TH>
-            <TH>Zählernummer alt</TH>
+            <TH className="@max-4xl:md:hidden">Bauart</TH>
+            <TH className="@max-4xl:md:hidden">Zählernummer alt</TH>
             <TH>D4D-Nummer</TH>
-            <TH>Art (intern)</TH>
+            <TH className="@max-4xl:md:hidden">Art (intern)</TH>
             <TH>Mieterstrom</TH>
             <TH />
           </THead>
@@ -142,10 +142,10 @@ export function ZaehlerSection({ projektId, zaehler, belegungen, onChanged }: Pr
                     <>
                       <TCell className="font-medium">{z.bezeichnung}</TCell>
                       <TCell label="Mieter">{mieter ? mieterName(mieter) : <span className="text-ink-muted">Kein Mieter</span>}</TCell>
-                      <TCell label="Bauart">{z.bauart ? ZAEHLER_BAUART_LABEL[z.bauart] : <span className="text-ink-muted">–</span>}</TCell>
-                      <TCell label="Zählernummer alt" className="tabular-nums">{z.zaehlernummerAlt ?? <span className="text-ink-muted">–</span>}</TCell>
+                      <TCell label="Bauart" className="@max-4xl:md:hidden">{z.bauart ? ZAEHLER_BAUART_LABEL[z.bauart] : <span className="text-ink-muted">–</span>}</TCell>
+                      <TCell label="Zählernummer alt" className="tabular-nums @max-4xl:md:hidden">{z.zaehlernummerAlt ?? <span className="text-ink-muted">–</span>}</TCell>
                       <TCell label="D4D-Nummer" className="tabular-nums">{z.zaehlernummerD4d ?? <span className="text-ink-muted">–</span>}</TCell>
-                      <TCell label="Art (intern)">{z.art ? ZAEHLER_ART_LABEL[z.art] : <span className="text-ink-muted">–</span>}</TCell>
+                      <TCell label="Art (intern)" className="@max-4xl:md:hidden">{z.art ? ZAEHLER_ART_LABEL[z.art] : <span className="text-ink-muted">–</span>}</TCell>
                       <TCell label="Mieterstrom">{z.mieterstrom ? <Badge tone="success">Ja</Badge> : <Badge tone="muted">Nein</Badge>}</TCell>
                     </>
                   }
@@ -221,9 +221,9 @@ function ZaehlerFormular({ projektId, zaehlerId, start, onDone, onCancel }: Form
         e.preventDefault();
         void save();
       }}
-      className="space-y-6"
+      className="@container space-y-6"
     >
-      <fieldset className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+      <fieldset className="grid gap-5 @lg:grid-cols-2 @4xl:grid-cols-4">
         <legend className="mb-3 text-[12px] font-medium uppercase tracking-[0.08em] text-brand-ink">Angaben des Vermieters</legend>
         <TextField label="Bezeichnung" value={f.bezeichnung} onChange={(v) => set("bezeichnung", v)} error={fehler.bezeichnung} placeholder="z. B. Whg 1, Allgemeinstrom" />
         <SelectField
@@ -240,9 +240,9 @@ function ZaehlerFormular({ projektId, zaehlerId, start, onDone, onCancel }: Form
         </label>
       </fieldset>
 
-      <fieldset className="grid gap-5 border-t border-line pt-5 sm:grid-cols-2 xl:grid-cols-3">
+      <fieldset className="grid gap-5 border-t border-line pt-5 @lg:grid-cols-2 @4xl:grid-cols-3">
         <legend className="sr-only">Interne Angaben</legend>
-        <div className="sm:col-span-2 xl:col-span-3">
+        <div className="@lg:col-span-2 @4xl:col-span-3">
           <NurIntern />
         </div>
         <SelectField

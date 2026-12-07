@@ -14,10 +14,12 @@ type Align = "left" | "right";
 
 export function Table({ children, className, caption }: { children: React.ReactNode; className?: string; caption?: string }) {
   return (
-    <table className={cn("block w-full border-collapse text-left text-[15px] leading-[22px] md:table", className)}>
-      {caption && <caption className="sr-only">{caption}</caption>}
-      {children}
-    </table>
+    <div className="@container max-w-full overflow-x-auto">
+      <table className={cn("block w-full border-collapse text-left text-[15px] leading-[22px] md:table", className)}>
+        {caption && <caption className="sr-only">{caption}</caption>}
+        {children}
+      </table>
+    </div>
   );
 }
 
