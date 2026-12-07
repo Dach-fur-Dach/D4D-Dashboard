@@ -176,7 +176,7 @@ function ShellFrame({ session, children }: { session: Session; children: React.R
 
         {session.role === "kunde" && <ProjektSwitcher className="glass-strong rounded-lg p-3 lg:hidden" />}
 
-        <main className="glass-panel min-w-0 flex-1 rounded-xl p-4 sm:p-6 lg:overflow-y-auto lg:p-8 xl:p-10 2xl:px-14 2xl:py-12">{children}</main>
+        <main className="glass-panel relative min-w-0 flex-1 rounded-xl p-4 sm:p-6 lg:overflow-y-auto lg:p-8 xl:p-10 2xl:px-14 2xl:py-12">{children}</main>
       </div>
       {session.role === "kunde" && pathname !== "/fragen-antworten" && (
         <Link
