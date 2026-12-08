@@ -16,7 +16,7 @@ import { getAbrechnungsbereitschaft, withBereitschaft } from "../services/abrech
 import { listAllAudit, listAuditForProjekt, pageAllAudit, pageAuditForProjekt } from "../services/audit";
 import { inviteKunde } from "../services/einladung";
 import { createKunde, getKunde, listKunden, updateKunde } from "../services/kunde";
-import { createProjekt, deleteProjekt, listAllProjekte, pageAllProjekte } from "../services/projekt";
+import { createProjekt, createProjektMitKunde, deleteProjekt, listAllProjekte, pageAllProjekte } from "../services/projekt";
 import { getAdminUebersicht } from "../services/uebersicht";
 import { uuid } from "../validation/fields";
 import {
@@ -30,6 +30,7 @@ import {
   kundeAdminUpdateInput,
   kundeCreateInput,
   projektCreateInput,
+  projektMitKundeCreateInput,
   zaehlerstandCreateInput,
   zaehlerstandImportInput,
 } from "../validation/inputs";
@@ -78,11 +79,14 @@ export function adminRoutes({ config, db, guards, projektAccess }: Deps): Router
 
   router.post("/admin/kunden/:kundeId/projekte", requireRole("admin"), async (req, res) => {
     const kundeId = idParam(req.params.kundeId);
-    await getKunde(db, kundeId);
     res.status(201).json(await createProjekt(db, principalOf(req), kundeId, projektCreateInput.parse(req.body)));
   });
 
   /* ---------- Projekte ---------- */
+
+  router.post("/admin/projekte", requireRole("admin"), async (req, res) => {
+    res.status(201).json(await createProjektMitKunde(db, principalOf(req), projektMitKundeCreateInput.parse(req.body)));
+  });
 
   router.get("/admin/projekte", requireRole("admin"), async (req, res) => {
     const page = pageRequestOf(req.query);

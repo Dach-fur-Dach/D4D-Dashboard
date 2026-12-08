@@ -50,6 +50,9 @@ import type {
   ZaehlerstandImportErgebnis,
   ZaehlerstandInput,
 } from "@d4d/shared";
+/** Who a new building belongs to: a landlord from the list, or one created together with it. */
+export type NeuerVermieter = { kundeId: string } | { neu: NeuerKunde };
+
 import { mockApi } from "@/lib/mock/api";
 import { httpApi } from "./http";
 
@@ -99,8 +102,11 @@ export interface Api {
     audit(id: string): Promise<AuditEntry[]>;
     /** Admin only: the billing readiness checklist of one Projekt. */
     bereitschaft(id: string): Promise<Abrechnungsbereitschaft>;
-    /** Admin: registers a building for an existing landlord. */
-    create(kundeId: string, input: NeuesProjekt): Promise<{ id: string }>;
+    /**
+     * Admin: registers a building for an existing landlord, or a new landlord with their first building in one step.
+     * Field errors come back as `issues` with paths under `kunde.` or `projekt.`, named as in the form.
+     */
+    create(vermieter: NeuerVermieter, input: NeuesProjekt): Promise<{ id: string }>;
     /** Admin: fails while the building still has Mieter (Stromverträge). */
     remove(id: string): Promise<void>;
   };
@@ -179,7 +185,6 @@ export interface Api {
   };
   admin: {
     kunden(): Promise<KundeOption[]>;
-    createKunde(input: NeuerKunde): Promise<KundeOption>;
     outbox(): Promise<OutboxMail[]>;
     invitations(): Promise<Invitation[]>;
     /** Sends a new invitation, or a fresh link when one is already open for the projekt. */

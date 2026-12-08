@@ -1,5 +1,11 @@
 export type ApiErrorCode = "unauthorized" | "forbidden" | "notfound" | "validation" | "invalid_credentials" | "invalid_code";
 
+/** Field messages of "Projekt anlegen", shared by the mock and the HTTP client. */
+export const PROJEKT_ANLEGEN_MESSAGES = {
+  doppelt: "Für diesen Vermieter gibt es schon ein Projekt an dieser Adresse.",
+  emailVergeben: "Diese E-Mail-Adresse ist schon vergeben. Wählen Sie den Vermieter unter „Bestehender Vermieter“.",
+} as const;
+
 export const PROJEKT_IN_USE_MESSAGE = "Das Projekt hat noch Mieter mit Stromvertrag. Entfernen Sie zuerst die Mieter, dann können Sie das Projekt löschen.";
 
 /** German messages for the onboarding rules, shared by the mock and the HTTP client so both modes say the same. */

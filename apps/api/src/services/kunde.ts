@@ -1,7 +1,7 @@
 import { and, asc, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 import type { Principal } from "../auth/principal";
 import type { TokenClaims } from "../auth/token";
-import type { Db } from "../db/client";
+import type { Db, Tx } from "../db/client";
 import { kunde, profile, projekt } from "../db/schema";
 import { conflict, forbidden, notFound } from "../http/errors";
 import { changedFields } from "../validation/fields";
@@ -30,12 +30,15 @@ export function listKunden(db: Db) {
     .orderBy(asc(kunde.nachname), asc(kunde.vorname));
 }
 
+/** Inside the caller's transaction, so a Kunde can be created together with their first Projekt. */
+export async function insertKunde(tx: Tx, actor: Principal, input: KundeCreateInput) {
+  const [row] = await tx.insert(kunde).values(input).returning(kundeColumns);
+  await writeAudit(tx, actor, { entitaet: "kunde", entitaetId: row.id, projektId: null, aktion: "anlegen", changes: changedFields(input) });
+  return row;
+}
+
 export function createKunde(db: Db, actor: Principal, input: KundeCreateInput) {
-  return db.transaction(async (tx) => {
-    const [row] = await tx.insert(kunde).values(input).returning(kundeColumns);
-    await writeAudit(tx, actor, { entitaet: "kunde", entitaetId: row.id, projektId: null, aktion: "anlegen", changes: changedFields(input) });
-    return row;
-  });
+  return db.transaction((tx) => insertKunde(tx, actor, input));
 }
 
 export function updateKunde(db: Db, actor: Principal, kundeId: string, input: KundeUpdateInput) {

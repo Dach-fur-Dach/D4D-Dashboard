@@ -152,6 +152,9 @@ export function TextareaField({
   );
 }
 
+/** An option whose shown label may repeat, for example two landlords with the same name. */
+export type SelectOption = { value: string; label: string };
+
 export function SelectField({
   label,
   value,
@@ -161,7 +164,7 @@ export function SelectField({
   className,
   options,
   placeholder,
-}: BaseProps & { value: string; onChange: (v: string) => void; options: readonly string[]; placeholder?: string }) {
+}: BaseProps & { value: string; onChange: (v: string) => void; options: readonly (string | SelectOption)[]; placeholder?: string }) {
   const id = React.useId();
   return (
     <Field label={label} htmlFor={id} hint={hint} error={error} className={className}>
@@ -175,11 +178,14 @@ export function SelectField({
           className={cn(control, "appearance-none pr-10")}
         >
           {placeholder && <option value="">{placeholder}</option>}
-          {options.map((o) => (
-            <option key={o} value={o}>
-              {o}
-            </option>
-          ))}
+          {options.map((o) => {
+            const { value: v, label: l } = typeof o === "string" ? { value: o, label: o } : o;
+            return (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            );
+          })}
         </select>
         <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-ink-soft" aria-hidden />
       </div>

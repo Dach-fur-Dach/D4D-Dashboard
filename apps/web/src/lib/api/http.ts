@@ -27,6 +27,7 @@ import {
   type KundeOption,
   type KundeProjekt,
   type Mieter,
+  type NeuerKunde,
   type Projekt,
   type ProjektListItem,
   type SectionKey,
@@ -36,7 +37,7 @@ import {
   type ZaehlerArt,
 } from "@d4d/shared";
 import { cookieAttributes, SESSION_COOKIE, type Session } from "@/lib/session";
-import { ABRECHNUNG_MESSAGES, ApiError, ONBOARDING_MESSAGES, PROJEKT_IN_USE_MESSAGE } from "./errors";
+import { ABRECHNUNG_MESSAGES, ApiError, ONBOARDING_MESSAGES, PROJEKT_ANLEGEN_MESSAGES, PROJEKT_IN_USE_MESSAGE } from "./errors";
 import type { Api, LoginResult } from "./index";
 import { HTTP_DEMO_ACCOUNTS } from "./http-demo-accounts";
 import * as supabaseAuth from "./supabase-auth";
@@ -773,6 +774,39 @@ function withDates<T extends Record<string, unknown>>(input: T, keys: (keyof T)[
 const zaehlerBody = (input: Partial<ZaehlerAdminInput>) => withDates(input, ["einbaudatum"]);
 const vertragBody = (input: Partial<StromvertragInput>) => withDates(input, ["von", "bis"]);
 
+const neuerKundeBody = (k: NeuerKunde) => ({
+  vorname: k.vorname,
+  nachname: k.nachname,
+  email: k.email,
+  firma: nullIfEmpty(k.firma),
+  telefon: nullIfEmpty(k.telefon),
+});
+
+const FORM_FELD: Record<string, string> = { objektStrasse: "strasse", objektHausnummer: "hausnummer", objektPlz: "plz", objektOrt: "ort" };
+
+/** Field path of the form for an API issue path: the old route sends Projekt fields bare, the new one under `kunde.` or `projekt.`. */
+function formPfad(path: (string | number)[]): (string | number)[] {
+  const [first, ...rest] = path;
+  if (first === "kunde") return path;
+  const feld = first === "projekt" ? rest : path;
+  return ["projekt", ...feld.map((p) => FORM_FELD[p] ?? p)];
+}
+
+/**
+ * A 409 here is one rule per route: a second building at the same address for an existing landlord,
+ * or a used email for a new one (a new landlord has no buildings yet).
+ */
+function projektAnlegenFehler(e: unknown, konflikt: "projekt" | "kunde"): unknown {
+  if (!(e instanceof ApiError)) return e;
+  if (e.status === 409) {
+    const [path, message] =
+      konflikt === "projekt" ? [["projekt", "strasse"], PROJEKT_ANLEGEN_MESSAGES.doppelt] : [["kunde", "email"], PROJEKT_ANLEGEN_MESSAGES.emailVergeben];
+    return new ApiError("validation", message, [{ path, message }], 409);
+  }
+  if (!e.issues) return e;
+  return new ApiError(e.code, e.message, e.issues.map((i) => ({ ...i, path: formPfad(i.path) })), e.status);
+}
+
 /** A 409 with the generic code means one specific rule on this call; the caller names it. */
 async function explain409<T>(call: Promise<T>, message: string): Promise<T> {
   try {
@@ -888,16 +922,24 @@ export const httpApi: Api = {
     async bereitschaft(id) {
       return abrechnungsbereitschaftSchema.parse(await get<unknown>(`/admin/projekte/${id}/abrechnungsbereitschaft`));
     },
-    async create(kundeId, input) {
-      const created = await post<ApiProjekt>(`/admin/kunden/${kundeId}/projekte`, {
+    async create(vermieter, input) {
+      const projekt = {
         projektname: nullIfEmpty(input.projektname),
         objektStrasse: nullIfEmpty(input.strasse),
         objektHausnummer: nullIfEmpty(input.hausnummer),
         objektPlz: nullIfEmpty(input.plz),
         objektOrt: nullIfEmpty(input.ort),
         vertragsstatus: input.vertragsstatus,
-      });
-      return { id: created.id };
+      };
+      const call =
+        "kundeId" in vermieter
+          ? post<ApiProjekt>(`/admin/kunden/${vermieter.kundeId}/projekte`, projekt)
+          : post<ApiProjekt>("/admin/projekte", { kunde: neuerKundeBody(vermieter.neu), projekt });
+      try {
+        return { id: (await call).id };
+      } catch (e) {
+        throw projektAnlegenFehler(e, "kundeId" in vermieter ? "projekt" : "kunde");
+      }
     },
     async remove(id) {
       try {
@@ -970,16 +1012,6 @@ export const httpApi: Api = {
   admin: {
     async kunden() {
       return (await get<ApiKunde[]>("/admin/kunden")).map(toKundeOption);
-    },
-    async createKunde(input) {
-      const created = await post<ApiKunde>("/admin/kunden", {
-        vorname: input.vorname,
-        nachname: input.nachname,
-        email: input.email,
-        firma: nullIfEmpty(input.firma),
-        telefon: nullIfEmpty(input.telefon),
-      });
-      return toKundeOption(created);
     },
     outbox: async () => [],
     async invitations() {

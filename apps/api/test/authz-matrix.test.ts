@@ -258,6 +258,14 @@ const ROUTES: RouteCase[] = [
   },
   { route: "GET /api/admin/projekte", expected: adminOnly(200), call: async () => ({ path: "/api/admin/projekte" }) },
   {
+    route: "POST /api/admin/projekte",
+    expected: adminOnly(201),
+    call: async () => ({
+      path: "/api/admin/projekte",
+      body: { kunde: { vorname: "Matrix", nachname: "Kunde", email: `${unique("matrix").replace(/\W/g, "")}@example.test` }, projekt: { projektname: unique("Matrix Projekt") } },
+    }),
+  },
+  {
     route: "DELETE /api/admin/projekte/:projektId",
     expected: adminOnly(204),
     call: async () => ({ path: `/api/admin/projekte/${await newProjekt()}` }),

@@ -1,13 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Plus } from "lucide-react";
 import {
   neuerKundeSchema,
   neuesProjektSchema,
-  VERTRAGSSTATUS,
+  VERTRAGSSTATUS_BEI_ANLAGE,
   VERTRAGSSTATUS_LABEL,
   type KundeOption,
   type NeuerKunde,
@@ -27,7 +27,7 @@ type Errors = Record<string, string>;
 const EMPTY_KUNDE: NeuerKunde = { vorname: "", nachname: "", email: "", firma: "", telefon: "" };
 const EMPTY_PROJEKT: NeuesProjekt = { projektname: "", strasse: "", hausnummer: "", plz: "", ort: "", vertragsstatus: "beauftragung" };
 
-const kundeLabel = (k: KundeOption) => (k.email ? `${k.name} (${k.email})` : k.name);
+const kundeOption = (k: KundeOption) => ({ value: k.id, label: `${k.name} (${k.email ?? "ohne E-Mail"})` });
 
 function issuesOf(result: { success: false; error: { issues: { path: (string | number)[]; message: string }[] } }, prefix: string): Errors {
   return Object.fromEntries(result.error.issues.map((i) => [`${prefix}.${i.path.join(".")}`, i.message]));
@@ -44,8 +44,7 @@ export function NeuesProjektForm() {
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState(false);
 
-  const byLabel = useMemo(() => new Map((kunden.data ?? []).map((k) => [kundeLabel(k), k])), [kunden.data]);
-  const selectedLabel = [...byLabel].find(([, k]) => k.id === kundeId)?.[0] ?? "";
+  const ohneEmail = art === "bestehend" && kunden.data?.find((k) => k.id === kundeId)?.email === null;
 
   const setKundeField = (key: keyof NeuerKunde) => (v: string) => setKunde((k) => ({ ...k, [key]: v }));
   const setProjektField = (key: keyof NeuesProjekt) => (v: string) => setProjekt((p) => ({ ...p, [key]: v }));
@@ -66,16 +65,6 @@ export function NeuesProjektForm() {
     return found;
   }
 
-  /** A new Kunde is created first and then kept selected, so a failed Projekt step can be retried without a duplicate. */
-  async function ensureKunde(): Promise<string> {
-    if (art === "bestehend") return kundeId;
-    const created = await api.admin.createKunde(neuerKundeSchema.parse(kunde));
-    setKundeId(created.id);
-    setArt("bestehend");
-    kunden.reload();
-    return created.id;
-  }
-
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const found = validate();
@@ -83,11 +72,16 @@ export function NeuesProjektForm() {
     if (Object.keys(found).length > 0) return;
     setBusy(true);
     try {
-      const { id } = await api.projekte.create(await ensureKunde(), neuesProjektSchema.parse(projekt));
-      toast.push({ tone: "success", title: "Projekt angelegt" });
+      const vermieter = art === "bestehend" ? { kundeId } : { neu: neuerKundeSchema.parse(kunde) };
+      const { id } = await api.projekte.create(vermieter, neuesProjektSchema.parse(projekt));
+      toast.push({
+        tone: "success",
+        title: "Projekt angelegt",
+        description: "Tragen Sie jetzt Zähler, Konditionen und Verträge ein und laden Sie den Vermieter ein, sobald er starten kann.",
+      });
       router.push(`/admin/projekte/${id}`);
     } catch (err) {
-      if (err instanceof ApiError && err.issues) setErrors(Object.fromEntries(err.issues.map((i) => [`kunde.${i.path.join(".")}`, i.message])));
+      if (err instanceof ApiError && err.issues) setErrors(Object.fromEntries(err.issues.map((i) => [i.path.join("."), i.message])));
       toast.push({ tone: "danger", title: "Projekt konnte nicht angelegt werden", description: err instanceof Error ? err.message : undefined });
     } finally {
       setBusy(false);
@@ -126,11 +120,16 @@ export function NeuesProjektForm() {
             {art === "bestehend" ? (
               <SelectField
                 label="Vermieter"
-                value={selectedLabel}
-                onChange={(label) => setKundeId(byLabel.get(label)?.id ?? "")}
-                options={[...byLabel.keys()]}
+                value={kundeId}
+                onChange={setKundeId}
+                options={kunden.data.map(kundeOption)}
                 placeholder="Vermieter wählen"
                 error={errors["kunde.id"]}
+                hint={
+                  ohneEmail
+                    ? "Für diesen Vermieter ist keine E-Mail-Adresse hinterlegt. Er kann sich erst anmelden, wenn Sie sie auf der Projektseite in den Basisdaten eintragen."
+                    : undefined
+                }
               />
             ) : (
               <div className="grid gap-4 sm:grid-cols-2">
@@ -170,12 +169,13 @@ export function NeuesProjektForm() {
             </div>
             <SelectField
               label="Vertragsstatus"
-              value={VERTRAGSSTATUS_LABEL[projekt.vertragsstatus]}
-              onChange={(label) => {
-                const s = VERTRAGSSTATUS.find((x) => VERTRAGSSTATUS_LABEL[x] === label);
+              value={projekt.vertragsstatus}
+              onChange={(v) => {
+                const s = VERTRAGSSTATUS_BEI_ANLAGE.find((x) => x === v);
                 if (s) setProjekt((p) => ({ ...p, vertragsstatus: s }));
               }}
-              options={VERTRAGSSTATUS.map((s) => VERTRAGSSTATUS_LABEL[s])}
+              options={VERTRAGSSTATUS_BEI_ANLAGE.map((s) => ({ value: s, label: VERTRAGSSTATUS_LABEL[s] }))}
+              hint="Kundenportal und Jahresabrechnung setzen Sie auf der Projektseite, sobald Zähler und Verträge eingetragen sind."
             />
           </section>
 

@@ -844,6 +844,21 @@ export const neuerKundeSchema = z.object({
 });
 export type NeuerKunde = z.infer<typeof neuerKundeSchema>;
 
+/** A new building starts before the portal step: Kundenportal and Jahresabrechnung unlock pages that need meters and contracts first. */
+export const VERTRAGSSTATUS_BEI_ANLAGE = ["beauftragung", "kickoff", "mieterstromvertraege", "installation"] as const satisfies readonly Vertragsstatus[];
+
+const adressTeil = (v: string | null | undefined) =>
+  (v ?? "")
+    .toLowerCase()
+    .replace(/stra(ß|ss)e|str\./g, "str")
+    .replace(/[\s.-]/g, "");
+
+/** Compares the buildings of one landlord: case, spaces and "Straße" / "Str." spelling ignored. Null without a street. */
+export function adressSchluessel(strasse: string | null | undefined, hausnummer: string | null | undefined): string | null {
+  const s = adressTeil(strasse);
+  return s ? `${s}|${adressTeil(hausnummer)}` : null;
+}
+
 /** Deliberately loose (2026-11-25): every field but a name for the building is optional until the data entry is settled. */
 export const neuesProjektSchema = z
   .object({
@@ -852,7 +867,7 @@ export const neuesProjektSchema = z
     hausnummer: z.string().trim().max(20),
     plz: z.string().trim().refine((v) => v === "" || /^\d{5}$/.test(v), "Fünfstellige PLZ angeben"),
     ort: z.string().trim().max(200),
-    vertragsstatus: z.enum(VERTRAGSSTATUS),
+    vertragsstatus: z.enum(VERTRAGSSTATUS_BEI_ANLAGE),
   })
   .refine((p) => p.projektname !== "" || p.strasse !== "", { path: ["projektname"], message: "Projektname oder Straße angeben" });
 export type NeuesProjekt = z.infer<typeof neuesProjektSchema>;

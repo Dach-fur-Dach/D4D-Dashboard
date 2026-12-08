@@ -95,7 +95,8 @@ Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies ta
 | GET, POST | `/api/admin/kunden` | List with account status, create |
 | GET, PATCH | `/api/admin/kunden/:kundeId` | Read, change |
 | POST | `/api/admin/kunden/:kundeId/einladen` | Invitation email through Supabase Auth to the Kunde's stored email (empty body, strict rate limit). Answers `{ "email" }`. Needs `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `WEB_URL`, else 503. Writes an audit row (`kunde`, `aendern`, `["einladung"]`) |
-| POST | `/api/admin/kunden/:kundeId/projekte` | New building for a Kunde |
+| POST | `/api/admin/kunden/:kundeId/projekte` | New building for a Kunde. Needs `projektname` or `objektStrasse`; `vertragsstatus` at most `installation`. 409 `projekt_doppelt` when the Kunde has a building at the same street and number (case, spaces and "Straße" / "Str." ignored) |
+| POST | `/api/admin/projekte` | New Kunde with their first building in one transaction: body `{ "kunde": {...}, "projekt": {...} }`, same rules as the route above. A used email is 409 `conflict` and stores nothing |
 | GET | `/api/admin/projekte` | All buildings with Kunde, account status, the Abrechnungsbereitschaft badge (`bereitschaft`) and `zuletztGeaendert` (newest audit entry in the Projekt log scope: date, actor email, actor role; null when none). Paginated with `limit` / `cursor` |
 | DELETE | `/api/admin/projekte/:projektId` | Delete a building with its Wohnungen and Zähler. 409 `in_use` while any Stromvertrag exists. The Kunde stays |
 | GET | `/api/admin/uebersicht` | Every Projekt with its Kunde, Wohnungen, Zähler, Stromverträge and Belegungen in one response (seven queries), for the admin overview. Each Projekt carries the `bereitschaft` badge and `zuletztGeaendert` as above |
@@ -153,6 +154,7 @@ Every error body is `{ "error": "<code>" }`, plus `issues` (an array of `{ path,
 | 409 | `conflict` | Duplicate of a unique value (no detail, so existence cannot be probed) | None |
 | 409 | `in_use` | Still referenced by another row, or the referenced row does not exist | None |
 | 409 | `anonymisiert` | The tenant (Belegung) of the Stromvertrag is already anonymised | None |
+| 409 | `projekt_doppelt` | The Kunde already has a building at this street and number | None |
 | 409 | `vertrag_unterschrieben` | A kunde tried to delete a signed Stromvertrag or change its status | None |
 | 409 | `vertrag_laeuft_noch` | Anonymising needs an ended Stromvertrag and an ended Belegung | None |
 | 409 | `kein_mieter` | Anonymising refused: the Stromvertrag is with the owner and has no Belegung. Mieterwechsel refused: no tenant lives behind the Zähler | None |
