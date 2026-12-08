@@ -6,6 +6,7 @@ Earlier entries from the pre-monorepo Portal repository are not carried over. Th
 
 | Date | Entry | Human | Agent | Status | Review needed |
 |---|---|---|---|---|---|
+| 2026-12-08 | [mock-audit-gaps](ai-docs/2026-12-08_1112_mock-audit-gaps.md) | P1a6 | Claude Code (Opus 5.5, four Sonnet 5.5 test agents) | Done | Yes: mock audit entries mirror the API, Reststrom link removed; minor test findings left open |
 | 2026-12-08 | [projekt-anlegen-gaps](ai-docs/2026-12-08_1040_projekt-anlegen-gaps.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: new admin route creating Kunde and Projekt in one transaction, start status at most Installation (agent's choice), duplicate address check; not checked in http mode |
 | 2026-12-07 | [feedback-fixes](ai-docs/2026-12-07_1437_feedback-fixes.md) | P1a6 | Claude Code (Opus 5.5) | Partially done | Yes: migration 0008 (approved), kunde may delete unsigned contracts, new route to apply prices to running contracts; Zählerfreunde URL and invoice fields open; not checked in http mode |
 | 2026-12-07 | [abrechnung-admin](ai-docs/2026-12-07_1120_abrechnung-admin.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: migration 0007 (approved), schema files written without the permission prompt, invoice numbering under a lock, editable sheet with a new contract delete route; not applied on Supabase, not checked in http mode |
