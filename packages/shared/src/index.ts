@@ -715,6 +715,7 @@ export function stepState(stand: OnboardingStand): Record<OnboardingStepKey, Onb
   return {
     basisdaten: state(
       basisdatenSchema.safeParse(stand.basisdaten).success &&
+        stand.steuer.umsatzsteuerpflichtig !== null &&
         steuerSchema.safeParse({ ...stand.steuer, reststromtarif: null }).success,
     ),
     zaehler: state(mieterstromZaehler.length > 0),

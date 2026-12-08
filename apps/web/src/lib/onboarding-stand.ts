@@ -76,7 +76,7 @@ export function offenePunkte(
     case "basisdaten": {
       const basis = basisdatenSchema.safeParse(stand.basisdaten);
       const teile = basis.success ? [] : [...new Set(basis.error.issues.map((i) => BASISDATEN_TEIL[String(i.path[0])]).filter(Boolean))];
-      const steuerOk = steuerSchema.safeParse({ ...stand.steuer, reststromtarif: null }).success;
+      const steuerOk = stand.steuer.umsatzsteuerpflichtig !== null && steuerSchema.safeParse({ ...stand.steuer, reststromtarif: null }).success;
       return [...(teile.length ? [`Bitte vervollständigen: ${teile.join(", ")}.`] : []), ...(steuerOk ? [] : ["Bitte ergänzen Sie die steuerlichen Angaben."])];
     }
     case "zaehler":
