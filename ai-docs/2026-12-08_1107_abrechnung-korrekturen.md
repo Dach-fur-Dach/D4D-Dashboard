@@ -25,13 +25,14 @@ Four billing correctness fixes. Periods that meet now share one reading, so no k
 | `apps/web/src/lib/api/http.ts` | modified | no longer maps null to false |
 | `apps/web/src/lib/mock/onboarding.ts`, `abrechnung.ts`, `api.ts`, `bereitschaft.ts` | modified | mock follows the API rules |
 | `apps/web/src/lib/onboarding-content.ts` | modified | help text matches the select |
+| `apps/web/src/lib/onboarding-stand.ts`, `packages/shared/src/index.ts` (`stepState`), `apps/api/test/abschlag.test.ts` | modified | Basisdaten step stays open until the VAT question is answered (found by the security review) |
 | `docs/DECISIONS.md` | modified | new entry |
 
 ## 3. How it was implemented
 - Finding 1: the start reading is `standZumEnde(day before start) ?? standZumStart(start)`. The previous period ends on the earliest reading on or after its last day, so the next one starts on the same reading.
 - Finding 4: `zeitraumImJahr` returns the year from 1 January for a signed contract with `von` null; `problemeFuer` adds `vertragsbeginn_fehlt`, which `erstellbar` already treats as blocking.
 - Finding 2: one condition `abschlag !== null` in the service; `?? v.monatlicherAbschlag` in the mock.
-- Finding 3: nullable shared schema, a three-way select, mock readiness says "Umsatzsteuerpflicht nicht angegeben." like the API.
+- Finding 3: nullable shared schema, a three-way select, mock readiness says "Umsatzsteuerpflicht nicht angegeben." like the API. The security review then found that null passed the onboarding step check; `stepState` and `offenePunkte` now require an answer.
 
 ## 4. Decisions and alternatives
 | Decision | Alternatives considered | Why this one |
@@ -52,7 +53,7 @@ None. `docs/DECISIONS.md` has the new rules.
 
 ## 7. How to test / verify
 - `npm run typecheck`, `bash scripts/check-routes.sh`
-- `TEST_DB_PORT=55433 npm test -w @d4d/api`: 843 pass
+- `TEST_DB_PORT=55433 npm test -w @d4d/api`: 844 pass
 - Mock (port 3001): admin project page, "Steuerliche Angaben" > Bearbeiten, choose "Bitte wählen", save: shows "Nicht angegeben" and readiness "Umsatzsteuerpflicht nicht angegeben."
 
 ## 8. Open questions and TODOs
