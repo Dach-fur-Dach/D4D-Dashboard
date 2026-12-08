@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { id } from "./columns";
-import { auditAktion, auditEntitaet, userRole } from "./enums";
+import { auditAktion, auditEntitaet, auditSource, userRole } from "./enums";
 
 /**
  * Append-only (trigger blocks UPDATE, DELETE, TRUNCATE). No foreign keys on purpose: entries must outlive the rows they describe,
@@ -20,6 +20,7 @@ export const auditLog = pgTable(
     actorEmail: text("actor_email").notNull(),
     actorRole: userRole("actor_role").notNull(),
     changes: text("changes").array().notNull().default(sql`'{}'::text[]`),
+    source: auditSource("source").notNull().default("web"),
   },
   (t) => [
     index("audit_log_entitaet_idx").on(t.entitaet, t.entitaetId, t.at.desc()),

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { and, desc, eq, getTableColumns, gt, or, sql, type SQL } from "drizzle-orm";
 import type { Principal, Role } from "../auth/principal";
 import type { Db, DbOrTx } from "../db/client";
@@ -7,6 +8,13 @@ import { olderThan, sortKeyOf, toPage } from "./page";
 
 type AuditEntry = Pick<typeof auditLog.$inferInsert, "entitaet" | "entitaetId" | "projektId" | "aktion" | "changes">;
 
+const claudeContext = new AsyncLocalStorage<true>();
+
+/** Runs a change from the Claude connection: every audit entry written inside it gets source "claude", with no service signature changed. */
+export function asClaude<T>(run: () => Promise<T>): Promise<T> {
+  return claudeContext.run(true, run);
+}
+
 /** Call inside the same transaction as the change, so a change is never stored without its entry. */
 export async function writeAudit(tx: DbOrTx, actor: Principal, entry: AuditEntry): Promise<void> {
   await tx.insert(auditLog).values({
@@ -14,6 +22,7 @@ export async function writeAudit(tx: DbOrTx, actor: Principal, entry: AuditEntry
     actorUserId: actor.userId,
     actorEmail: actor.email ?? "unbekannt",
     actorRole: actor.role,
+    source: claudeContext.getStore() ? "claude" : "web",
   });
 }
 
