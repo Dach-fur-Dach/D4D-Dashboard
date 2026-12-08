@@ -105,6 +105,10 @@ describe("stepState", () => {
     assert.equal(stepState({ ...fertig, steuer: { umsatzsteuerpflichtig: true, ustId: "DE123456789" } }).basisdaten, "erledigt");
   });
 
+  test("Basisdaten stay open until the VAT question is answered", () => {
+    assert.equal(stepState({ ...fertig, steuer: { umsatzsteuerpflichtig: null, ustId: "" } }).basisdaten, "offen");
+  });
+
   test("Zähler are done with one Mieterstrom meter; a PV meter alone does not count", () => {
     assert.equal(stepState({ ...fertig, zaehler: [{ id: "pv", mieterstrom: false }] }).zaehler, "offen");
   });

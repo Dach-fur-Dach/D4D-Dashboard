@@ -133,7 +133,8 @@ export type Reststromtarif = z.infer<typeof reststromtarifSchema>;
 
 export const steuerSchema = z
   .object({
-    umsatzsteuerpflichtig: z.boolean(),
+    /** Null: not stated yet. Billing readiness stays open until it is. */
+    umsatzsteuerpflichtig: z.boolean().nullable(),
     ustId: z.string().trim(),
     reststromtarif: reststromtarifSchema.nullable(),
   })
@@ -714,6 +715,7 @@ export function stepState(stand: OnboardingStand): Record<OnboardingStepKey, Onb
   return {
     basisdaten: state(
       basisdatenSchema.safeParse(stand.basisdaten).success &&
+        stand.steuer.umsatzsteuerpflichtig !== null &&
         steuerSchema.safeParse({ ...stand.steuer, reststromtarif: null }).success,
     ),
     zaehler: state(mieterstromZaehler.length > 0),

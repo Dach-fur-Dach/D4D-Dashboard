@@ -91,7 +91,7 @@ function SteuerSummary({ projekt }: { projekt: Projekt }) {
   return (
     <Facts
       items={[
-        ["Umsatzsteuerpflichtig", s.umsatzsteuerpflichtig ? "Ja" : "Nein"],
+        ["Umsatzsteuerpflichtig", s.umsatzsteuerpflichtig === null ? "Nicht angegeben" : s.umsatzsteuerpflichtig ? "Ja" : "Nein"],
         ...(s.umsatzsteuerpflichtig ? [["USt-ID", show(s.ustId)] as [string, React.ReactNode]] : []),
         [
           "Reststromtarif",

@@ -19,7 +19,8 @@ import {
 import { api } from "@/lib/api";
 import { useSectionForm } from "@/lib/hooks";
 import { Button } from "@/components/ui/button";
-import { SwitchField, TextField, TextareaField } from "@/components/ui/fields";
+import { UmsatzsteuerField } from "@/components/meine-daten/sections";
+import { TextField, TextareaField } from "@/components/ui/fields";
 import { PrefilledTextField } from "@/components/ui/prefilled-field";
 import { StepSection } from "@/components/ui/step-section";
 import { useToast } from "@/components/ui/toast";
@@ -137,10 +138,11 @@ export function SchrittBasisdaten({ projekt, onSaved, onDirtyChange }: Props) {
 
       <StepSection title="Steuerliche Angaben machen" description="Angabe, ob Sie umsatzsteuerpflichtig sind, gegebenenfalls Ihre USt-ID.">
         <div className="flex flex-wrap items-start gap-x-10 gap-y-5">
-          <SwitchField
-            label="Kleinunternehmerregelung (nicht umsatzsteuerpflichtig)"
-            checked={!steuer.values.umsatzsteuerpflichtig}
-            onChange={(klein) => steuer.set(["umsatzsteuerpflichtig"], !klein)}
+          <UmsatzsteuerField
+            className="w-full max-w-sm"
+            label="Umsatzsteuerpflichtig *"
+            value={steuer.values.umsatzsteuerpflichtig}
+            onChange={(v) => steuer.set(["umsatzsteuerpflichtig"], v)}
           />
           {steuer.values.umsatzsteuerpflichtig && (
             <TextField className="w-full max-w-sm" label="USt-ID *" placeholder="DE123456789" autoComplete="off" {...steuer.field(["ustId"])} />

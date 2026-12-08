@@ -38,7 +38,7 @@ import {
 } from "@d4d/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { NumberField, SelectField, SwitchField, TextField, TextareaField } from "@/components/ui/fields";
+import { NumberField, SelectField, TextField, TextareaField } from "@/components/ui/fields";
 import { useToast } from "@/components/ui/toast";
 import { useSectionForm, type SectionForm } from "@/lib/hooks";
 import { formatBytes, uid, type Path } from "@/lib/utils";
@@ -329,12 +329,7 @@ export function SteuerSectionForm({ projekt, onSave, onCancel }: Props) {
       onSave={() => run(form as never, toast)}
       onCancel={onCancel}
     >
-      <SwitchField
-        label="Umsatzsteuerpflichtig"
-        description="Schalten Sie ein, wenn Sie umsatzsteuerpflichtig sind."
-        checked={form.values.umsatzsteuerpflichtig}
-        onChange={(v) => form.set(["umsatzsteuerpflichtig"], v)}
-      />
+      <UmsatzsteuerField className="max-w-sm" value={form.values.umsatzsteuerpflichtig} onChange={(v) => form.set(["umsatzsteuerpflichtig"], v)} />
       {form.values.umsatzsteuerpflichtig && (
         <TextField className="max-w-sm" label="USt-ID" placeholder="DE123456789" autoComplete="off" {...form.field(["ustId"])} />
       )}
@@ -414,4 +409,31 @@ const SECTION_FORMS: Record<SectionKey, (props: Props) => React.JSX.Element> = {
 export function SingleSection({ sectionKey, ...props }: Props & { sectionKey: SectionKey }) {
   const Form = SECTION_FORMS[sectionKey];
   return <Form {...props} />;
+}
+
+/** Three answers, so an unanswered question never reads as "Nein". */
+export function UmsatzsteuerField({
+  value,
+  onChange,
+  className,
+  label = "Umsatzsteuerpflichtig",
+}: {
+  value: boolean | null;
+  onChange: (v: boolean | null) => void;
+  className?: string;
+  label?: string;
+}) {
+  return (
+    <SelectField
+      className={className}
+      label={label}
+      value={value === null ? "" : value ? "ja" : "nein"}
+      onChange={(v) => onChange(v === "" ? null : v === "ja")}
+      placeholder="Bitte wählen"
+      options={[
+        { value: "ja", label: "Ja, umsatzsteuerpflichtig" },
+        { value: "nein", label: "Nein, Kleinunternehmerregelung" },
+      ]}
+    />
+  );
 }
