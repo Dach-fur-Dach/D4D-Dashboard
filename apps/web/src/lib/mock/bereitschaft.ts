@@ -60,8 +60,12 @@ const RULES: Record<BereitschaftCheckKey, (p: MockProjekt) => Outcome> = {
   doppelteWohnungen: duplicates,
   meloMalo: () => NOT_MODELLED,
   abrechnungsluecken: () => NOT_MODELLED,
-  steuer: (p) =>
-    p.steuer.umsatzsteuerpflichtig && !p.steuer.ustId.trim() ? { ok: false, detail: "USt-ID fehlt." } : { ok: true, detail: "Angaben vollständig." },
+  steuer: ({ steuer: s }) =>
+    s.umsatzsteuerpflichtig === null
+      ? { ok: false, detail: "Umsatzsteuerpflicht nicht angegeben." }
+      : s.umsatzsteuerpflichtig && !s.ustId.trim()
+        ? { ok: false, detail: "USt-ID fehlt." }
+        : { ok: true, detail: "Angaben vollständig." },
 };
 
 export function mockBereitschaft(p: MockProjekt): Abrechnungsbereitschaft {

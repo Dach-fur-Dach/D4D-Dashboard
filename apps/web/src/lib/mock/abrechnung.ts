@@ -93,7 +93,7 @@ function kopfVon(db: MockDb, p: MockProjekt, jahr: number): AbrechnungKopf {
     vermieter: vermieterName(p),
     jahr,
     status: lauf?.status ?? "offen",
-    umsatzsteuer: p.steuer.umsatzsteuerpflichtig,
+    umsatzsteuer: p.steuer.umsatzsteuerpflichtig === true,
     notiz: lauf?.notiz ?? "",
   };
 }
