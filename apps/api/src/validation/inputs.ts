@@ -3,6 +3,7 @@ import {
   abrechnungZaehlerInputSchema,
   INSTALLATION_TODOS,
   MIN_PASSWORD_LENGTH,
+  VERTRAGSSTATUS_BEI_ANLAGE,
   zaehlerstandImportSchema,
   zaehlerstandInputSchema,
 } from "@d4d/shared";
@@ -105,7 +106,13 @@ const projektAdminShape = projektKundeShape.extend({
 
 export const projektKundeUpdateInput = nonEmpty(projektKundeShape);
 export const projektAdminUpdateInput = nonEmpty(projektAdminShape);
-export const projektCreateInput = projektAdminShape.strict();
+export const projektCreateInput = projektAdminShape
+  .extend({ vertragsstatus: z.enum(VERTRAGSSTATUS_BEI_ANLAGE).optional() })
+  .strict()
+  .refine((p) => Boolean(p.projektname || p.objektStrasse), { path: ["projektname"], message: "Projektname oder Straße angeben" });
+/** A new landlord and their first building in one transaction, so a failed building leaves no Kunde behind. */
+export const projektMitKundeCreateInput = z.object({ kunde: kundeCreateInput, projekt: projektCreateInput }).strict();
+export type ProjektMitKundeCreateInput = z.infer<typeof projektMitKundeCreateInput>;
 export type ProjektUpdateInput = z.infer<typeof projektAdminUpdateInput>;
 export type ProjektCreateInput = z.infer<typeof projektCreateInput>;
 

@@ -1,13 +1,14 @@
+import { adressSchluessel } from "@d4d/shared";
 import { asc, desc, eq, sql } from "drizzle-orm";
 import type { Principal } from "../auth/principal";
-import type { Db } from "../db/client";
+import type { Db, Tx } from "../db/client";
 import { belegung, kunde, projekt, stromvertrag, vertragsstatus, wohnung, zaehler } from "../db/schema";
 import { conflict, notFound } from "../http/errors";
 import { changedFields } from "../validation/fields";
-import type { ProjektCreateInput, ProjektUpdateInput } from "../validation/inputs";
+import type { ProjektCreateInput, ProjektMitKundeCreateInput, ProjektUpdateInput } from "../validation/inputs";
 import type { PageRequest } from "../validation/pagination";
 import { lastChangeOfProjekt, writeAudit } from "./audit";
-import { kontoStatus } from "./kunde";
+import { insertKunde, kontoStatus } from "./kunde";
 import { olderThan, sortKeyOf, toPage } from "./page";
 
 // ${projekt}.id, not ${projekt.id}: without a join Drizzle renders the column as a bare "id",
@@ -126,11 +127,31 @@ export async function getProjekt(db: Db, projektId: string) {
   return row;
 }
 
-export async function createProjekt(db: Db, actor: Principal, kundeId: string, input: ProjektCreateInput) {
+/** Refuses a second building at the same address for the same landlord. The Kunde row lock serialises concurrent creates. */
+async function insertProjekt(tx: Tx, actor: Principal, kundeId: string, input: ProjektCreateInput) {
+  const [owner] = await tx.select({ id: kunde.id }).from(kunde).where(eq(kunde.id, kundeId)).for("no key update");
+  if (!owner) throw notFound();
+  const adresse = adressSchluessel(input.objektStrasse, input.objektHausnummer);
+  if (adresse) {
+    const vorhandene = await tx
+      .select({ strasse: projekt.objektStrasse, hausnummer: projekt.objektHausnummer })
+      .from(projekt)
+      .where(eq(projekt.kundeId, kundeId));
+    if (vorhandene.some((p) => adressSchluessel(p.strasse, p.hausnummer) === adresse)) throw conflict("projekt_doppelt");
+  }
+  const [row] = await tx.insert(projekt).values({ ...input, kundeId }).returning();
+  await writeAudit(tx, actor, { entitaet: "projekt", entitaetId: row.id, projektId: row.id, aktion: "anlegen", changes: changedFields(input) });
+  return row;
+}
+
+export function createProjekt(db: Db, actor: Principal, kundeId: string, input: ProjektCreateInput) {
+  return db.transaction((tx) => insertProjekt(tx, actor, kundeId, input));
+}
+
+export function createProjektMitKunde(db: Db, actor: Principal, input: ProjektMitKundeCreateInput) {
   return db.transaction(async (tx) => {
-    const [row] = await tx.insert(projekt).values({ ...input, kundeId }).returning();
-    await writeAudit(tx, actor, { entitaet: "projekt", entitaetId: row.id, projektId: row.id, aktion: "anlegen", changes: changedFields(input) });
-    return row;
+    const neu = await insertKunde(tx, actor, input.kunde);
+    return insertProjekt(tx, actor, neu.id, input.projekt);
   });
 }
 

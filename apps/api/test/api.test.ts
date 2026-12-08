@@ -343,6 +343,66 @@ describe("Zähler numbers that are unique across landlords", () => {
   });
 });
 
+describe("registering a building", () => {
+  const neuerKunde = () => ({ vorname: "Ida", nachname: "Anlage", email: `anlage-${randomUUID().slice(0, 8)}@example.test` });
+  const kundenCount = async () => (await pool.query<{ n: number }>("select count(*)::int as n from kunde")).rows[0].n;
+
+  test("a new Kunde and the building are created together", async () => {
+    const res = await call("POST", "/admin/projekte", admin, { kunde: neuerKunde(), projekt: { objektStrasse: "Lindenweg", objektHausnummer: "4" } });
+    assert.equal(res.status, 201);
+    const owner = await pool.query("select email from kunde where id = $1", [res.body.kundeId]);
+    assert.match(owner.rows[0].email, /^anlage-/);
+  });
+
+  test("a refused building leaves no new Kunde behind", async () => {
+    const before = await kundenCount();
+    const res = await call("POST", "/admin/projekte", admin, { kunde: neuerKunde(), projekt: { objektPlz: "123" } });
+    assert.equal(res.status, 400);
+    assert.equal(await kundenCount(), before);
+  });
+
+  test("a used email is 409 and stores nothing", async () => {
+    const kunde = neuerKunde();
+    assert.equal((await call("POST", "/admin/projekte", admin, { kunde, projekt: { projektname: "Erstes" } })).status, 201);
+    const before = await kundenCount();
+    const again = await call("POST", "/admin/projekte", admin, { kunde: { ...kunde, email: kunde.email.toUpperCase() }, projekt: { projektname: "Zweites" } });
+    assert.equal(again.status, 409);
+    assert.equal(await kundenCount(), before);
+  });
+
+  test("a building needs a name or a street on both routes", async () => {
+    assert.equal((await call("POST", "/admin/projekte", admin, { kunde: neuerKunde(), projekt: {} })).status, 400);
+    const kundeId = (await call("POST", "/admin/kunden", admin, neuerKunde())).body.id;
+    const res = await call("POST", `/admin/kunden/${kundeId}/projekte`, admin, { projektname: "", objektOrt: "Berlin" });
+    assert.equal(res.status, 400);
+    assert.deepEqual(res.body.issues.map((i: { path: string }) => i.path), ["projektname"]);
+  });
+
+  test("a building cannot start at Kundenportal or later", async () => {
+    const kundeId = (await call("POST", "/admin/kunden", admin, neuerKunde())).body.id;
+    for (const vertragsstatus of ["kundenportal", "jahresabrechnung"]) {
+      assert.equal((await call("POST", `/admin/kunden/${kundeId}/projekte`, admin, { projektname: "Zu früh", vertragsstatus })).status, 400);
+    }
+    assert.equal((await call("POST", `/admin/kunden/${kundeId}/projekte`, admin, { projektname: "Start", vertragsstatus: "installation" })).status, 201);
+  });
+
+  test("the same address twice for one landlord is 409 projekt_doppelt, for another landlord it is fine", async () => {
+    const kundeId = (await call("POST", "/admin/kunden", admin, neuerKunde())).body.id;
+    const path = `/admin/kunden/${kundeId}/projekte`;
+    assert.equal((await call("POST", path, admin, { objektStrasse: "Hauptstraße", objektHausnummer: "12 a" })).status, 201);
+    const again = await call("POST", path, admin, { objektStrasse: "hauptstr.", objektHausnummer: "12A" });
+    assert.equal(again.status, 409);
+    assert.equal(again.body.error, "projekt_doppelt");
+    assert.equal((await call("POST", path, admin, { objektStrasse: "Hauptstraße", objektHausnummer: "14" })).status, 201);
+    const other = (await call("POST", "/admin/kunden", admin, neuerKunde())).body.id;
+    assert.equal((await call("POST", `/admin/kunden/${other}/projekte`, admin, { objektStrasse: "Hauptstraße", objektHausnummer: "12a" })).status, 201);
+  });
+
+  test("an unknown Kunde is 404", async () => {
+    assert.equal((await call("POST", `/admin/kunden/${randomUUID()}/projekte`, admin, { projektname: "Niemand" })).status, 404);
+  });
+});
+
 describe("account linking", () => {
   const email = `neu-${randomUUID().slice(0, 8)}@example.test`;
   const userId = randomUUID();

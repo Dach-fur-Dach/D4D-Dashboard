@@ -18,6 +18,18 @@ Every entry here should trace back to a GitHub issue labeled `needs-decision` wh
 
 ---
 
+## Projekt anlegen: one step, starts before Kundenportal, no second building at one address
+- **Date:** 2026-12-08
+- **Status:** Decided (P1a6 in chat on 2026-12-08: "fix all" on the list of gaps, which named the start status as needing a decision; the choice below was made by the agent and is open to review)
+- **Issue:** None (decided directly with the human)
+- **Context:** A review of "Projekt anlegen" found that a new Vermieter was saved before the building, so a failed building left a Kunde without one; the API accepted an empty building and any Vertragsstatus; and the same building could be created twice.
+- **Decision:**
+  - New route `POST /admin/projekte` creates a new Kunde and the first building in one transaction. `POST /admin/kunden/:kundeId/projekte` stays for existing Kunden. The web no longer calls `POST /admin/kunden` from this form.
+  - Both routes require `projektname` or `objektStrasse`, as the form already did.
+  - A new building starts at Beauftragung, Kickoff Call, Mieterstromverträge or Installation (`VERTRAGSSTATUS_BEI_ANLAGE`). Kundenportal and Jahresabrechnung are set on the Projekt page, because they unlock landlord pages that need meters and contracts.
+  - A second building of the same Kunde at the same street and number is refused with 409 `projekt_doppelt`. Case, spaces, dots, hyphens and "Straße" / "Strasse" / "Str." are ignored (`adressSchluessel` in `packages/shared`). PLZ and Ort are not compared.
+- **Consequences:** Existing duplicates from the sheet import stay; the check only stops new ones. Changing the address later through `PATCH /projekte/:projektId` is not checked, so a duplicate can still be made there. A real second building at the same street and number (rare) needs a different Hausnummer spelling such as "12 Hinterhaus". No schema change.
+
 ## Feedback round: explicit Speichern, apply prices to running contracts, landlords delete unsigned contracts
 - **Date:** 2026-12-07
 - **Status:** Decided (P1a6 in chat on 2026-12-07 in a question round: new branch after committing the billing work, both schema changes, landlord delete for unsigned contracts, landlord Zählernummer skipped)
