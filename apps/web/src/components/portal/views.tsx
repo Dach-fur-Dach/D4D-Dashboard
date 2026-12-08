@@ -233,7 +233,6 @@ export function ReststromView() {
                 </p>
               </div>
             </section>
-            <EditLink href="/meine-daten/steuer">Reststromtarif verwalten</EditLink>
           </div>
         );
       }}
