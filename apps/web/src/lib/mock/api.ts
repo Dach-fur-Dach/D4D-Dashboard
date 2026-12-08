@@ -1,4 +1,5 @@
 import {
+  adressSchluessel,
   isPortalUnlocked,
   invitationInputSchema,
   MIN_PASSWORD_LENGTH,
@@ -18,6 +19,7 @@ import {
   type KontoStatus,
   type LastChange,
   type KundeOption,
+  type NeuerKunde,
   type NeuesProjekt,
   type Termin,
   type Projekt,
@@ -28,7 +30,7 @@ import {
 } from "@d4d/shared";
 import { uid } from "@/lib/utils";
 import { cookieAttributes, SESSION_COOKIE, type Session } from "@/lib/session";
-import { ApiError, PROJEKT_IN_USE_MESSAGE } from "@/lib/api/errors";
+import { ApiError, PROJEKT_ANLEGEN_MESSAGES, PROJEKT_IN_USE_MESSAGE } from "@/lib/api/errors";
 import type { Api, LoginResult } from "@/lib/api";
 import { accessible, need, needAdmin, wait } from "./access";
 import { mockAbrechnung } from "./abrechnung";
@@ -106,6 +108,15 @@ function allKunden(db: MockDb): MockKunde[] {
 const toKundeOption = (k: MockKunde): KundeOption => ({ id: k.id, name: k.firma || `${k.vorname} ${k.nachname}`.trim(), email: k.email });
 
 const EMPTY_ADRESSE = { strasse: "", hausnummer: "", plz: "", ort: "" };
+
+const feldFehler = (path: string[], message: string) => new ApiError("validation", message, [{ path, message }]);
+
+/** Not stored yet: the caller pushes it once the building passes its checks. The API answers a used email with 409. */
+function neuerMockKunde(db: MockDb, input: NeuerKunde): MockKunde {
+  const email = input.email.trim().toLowerCase();
+  if (allKunden(db).some((k) => k.email.toLowerCase() === email)) throw feldFehler(["kunde", "email"], PROJEKT_ANLEGEN_MESSAGES.emailVergeben);
+  return { ...input, email, id: uid("u") };
+}
 
 function emptyProjekt(kunde: MockKunde, input: NeuesProjekt): MockProjekt {
   return {
@@ -558,12 +569,17 @@ export const mockApi: Api = {
       return mockBereitschaft(p);
     },
 
-    async create(kundeId, input) {
+    /** Mirrors the API: both checks run before anything is stored, so a refused building leaves no new Kunde behind. */
+    async create(vermieter, input) {
       await wait();
       needAdmin();
       const db = loadDb();
-      const kunde = allKunden(db).find((k) => k.id === kundeId);
+      const kunde = "kundeId" in vermieter ? allKunden(db).find((k) => k.id === vermieter.kundeId) : neuerMockKunde(db, vermieter.neu);
       if (!kunde) throw new ApiError("notfound", "Vermieter nicht gefunden.");
+      const adresse = adressSchluessel(input.strasse, input.hausnummer);
+      const doppelt = db.projekte.some((p) => p.ownerUserId === kunde.id && adresse && adressSchluessel(p.basisdaten.objektadresse.strasse, p.basisdaten.objektadresse.hausnummer) === adresse);
+      if (doppelt) throw feldFehler(["projekt", "strasse"], PROJEKT_ANLEGEN_MESSAGES.doppelt);
+      if (!("kundeId" in vermieter)) db.kunden.push(kunde);
       const p = emptyProjekt(kunde, input);
       db.projekte.unshift(p);
       saveDb(db);
@@ -719,21 +735,6 @@ export const mockApi: Api = {
       await wait(100);
       needAdmin();
       return allKunden(loadDb()).map(toKundeOption);
-    },
-
-    async createKunde(input) {
-      await wait();
-      needAdmin();
-      const db = loadDb();
-      const email = input.email.toLowerCase();
-      // The API answers a duplicate email with 409 conflict; the form checks the list first, this is the fallback.
-      if (allKunden(db).some((k) => k.email.toLowerCase() === email)) {
-        throw new ApiError("validation", "Diesen Vermieter gibt es schon.", [{ path: ["email"], message: "Diese E-Mail-Adresse ist schon vergeben" }]);
-      }
-      const kunde: MockKunde = { ...input, email, id: uid("u") };
-      db.kunden.push(kunde);
-      saveDb(db);
-      return toKundeOption(kunde);
     },
 
     async outbox() {
