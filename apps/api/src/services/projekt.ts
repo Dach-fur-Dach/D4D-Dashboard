@@ -1,5 +1,5 @@
 import { adressSchluessel } from "@d4d/shared";
-import { asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm";
 import type { Principal } from "../auth/principal";
 import type { Db, Tx } from "../db/client";
 import { belegung, kunde, projekt, stromvertrag, vertragsstatus, wohnung, zaehler } from "../db/schema";
@@ -118,6 +118,27 @@ export async function pageAllProjekte(db: Db, page: PageRequest) {
     .orderBy(desc(projekt.createdAt), desc(projekt.id))
     .limit(page.limit + 1);
   return toPage(rows, page.limit);
+}
+
+const SEARCH_LIMIT = 20;
+
+/** Free text over the building and its landlord, at most 20 rows, for the MCP tools (a model's context is small). */
+export function searchProjekte(db: Db, text: string | undefined, status: Vertragsstatus | undefined) {
+  const pattern = text ? `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : undefined;
+  const textMatch = pattern
+    ? or(
+        ...[projekt.projektname, projekt.objektStrasse, projekt.objektOrt, projekt.objektPlz, kunde.firma, kunde.vorname, kunde.nachname, kunde.email].map(
+          (column) => ilike(column, pattern),
+        ),
+      )
+    : undefined;
+  return db
+    .select({ ...summaryColumns, kundeId: kunde.id, ...kundeSummaryColumns })
+    .from(projekt)
+    .innerJoin(kunde, eq(kunde.id, projekt.kundeId))
+    .where(and(textMatch, status ? eq(projekt.vertragsstatus, status) : undefined))
+    .orderBy(desc(projekt.updatedAt), desc(projekt.id))
+    .limit(SEARCH_LIMIT);
 }
 
 /** Only the projekt table, no joins. */

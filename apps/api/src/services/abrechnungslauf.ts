@@ -222,6 +222,17 @@ export function saveZaehlerstand(db: Db, actor: Principal, projektId: string, in
   });
 }
 
+/** One reading of a Zähler in this Projekt, with its meter's label, for the MCP delete preview. */
+export async function getZaehlerstand(db: Db, projektId: string, standId: string) {
+  const [row] = await db
+    .select({ id: zaehlerstand.id, datum: zaehlerstand.datum, stand: zaehlerstand.stand, zaehlerId: zaehler.id, zaehler: zaehler.bezeichnung })
+    .from(zaehlerstand)
+    .innerJoin(zaehler, eq(zaehler.id, zaehlerstand.zaehlerId))
+    .where(and(eq(zaehlerstand.id, standId), eq(zaehler.projektId, projektId)));
+  if (!row) throw notFound();
+  return row;
+}
+
 export function deleteZaehlerstand(db: Db, actor: Principal, projektId: string, standId: string) {
   return db.transaction(async (tx) => {
     const imProjekt = tx.select({ id: zaehler.id }).from(zaehler).where(eq(zaehler.projektId, projektId));

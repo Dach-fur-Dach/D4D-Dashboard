@@ -110,6 +110,7 @@ Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies ta
 | DELETE | `/api/admin/projekte/:projektId/zaehlerstaende/:standId` | Deletes a reading of the Projekt |
 | GET | `/api/admin/projekte/:projektId/abrechnungsbereitschaft` | Billing readiness checklist computed from existing rows: each check with `key`, `label`, `status` (`ok`, `offen` for a failed blocker, `warnung`), `detail` and the admin `section` to fix it in, plus `status` (`bereit` or `offen`), `offeneBlocker` and `warnungen` |
 | GET | `/api/admin/projekte/:projektId/audit` | Changes to the Projekt, to its landlord's Kunde record and the landlord's sign-ins, newest first: the last 200, or paginated with `limit` / `cursor` |
+| POST | `/api/v1/mcp` | Claude connection (MCP, Streamable HTTP, stateless, JSON responses), only with `MCP_ENABLED=true`. Admin with aal2 like every admin route. Tools in `apps/api/src/mcp/server.ts`, see `docs/MCP.md`. Other methods answer 405 |
 | GET | `/api/admin/audit` | Every audit entry across the portal, newest first: the last 200, or paginated. Optional `actorRole` (`kunde` or `admin`) |
 
 ### Public
@@ -163,6 +164,7 @@ Every error body is `{ "error": "<code>" }`, plus `issues` (an array of `{ path,
 | 409 | `abrechnung_erstellt` | The year's invoices are written: Autarkie and overrides are locked until the status goes back to `in_bearbeitung`, and `erstellen` is refused | None |
 | 409 | `abrechnung_nicht_erstellt` | `verschickt` needs written invoices | None |
 | 409 | `abrechnung_nicht_bereit` | `erstellen` refused: a position still has problems, or the Projekt name lacks three letters for the invoice number | None |
+| 409 | `bestaetigung_ungueltig` | MCP write tool: the confirmToken is unknown, expired (5 minutes), already used, or was issued for other arguments, another tool or another admin. Ask for a new preview. Returned as a tool error, not an HTTP status | None |
 | 409 | `bereits_registriert` | The Kunde or the login is already linked | None |
 | 409 | `konto_existiert` | Invitation refused: the Kunde is linked or Supabase already has a login for the email. The landlord uses "Passwort vergessen" | None |
 | 409 | `keine_email` | Invitation refused: the Kunde has no email | None |

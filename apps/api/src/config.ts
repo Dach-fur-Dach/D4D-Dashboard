@@ -23,6 +23,11 @@ const envSchema = z
       .enum(["true", "false"])
       .default("false")
       .transform((v) => v === "true"),
+    /** Kill switch for the Claude connection at /api/v1/mcp (docs/MCP.md). Off unless set. */
+    MCP_ENABLED: z
+      .enum(["true", "false"])
+      .default("false")
+      .transform((v) => v === "true"),
     /** Number of reverse proxies in front of the API, so rate limiting sees the real client IP. Must match the real hop count, or clients can spoof their IP with X-Forwarded-For. */
     TRUST_PROXY: z.coerce.number().int().min(0).default(0),
     /** Rate limits: token buckets per client, see docs/API.md Section 4. Each API process counts on its own. */
