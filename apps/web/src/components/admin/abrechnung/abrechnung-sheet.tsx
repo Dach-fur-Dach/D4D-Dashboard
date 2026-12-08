@@ -159,7 +159,7 @@ function Zeile({ p, detail, projektId, jahr, gesperrt, speichern }: ZeileProps) 
       <Zelle label="Vertragsstatus" wert={p.vertragStatus} art={{ typ: "auswahl", optionen: STATUS_OPTIONEN }}
         zustand={p.vertragStatus === "unterschrieben" ? "ok" : p.vertragStatus === "wartet_auf_unterschrift" ? "pruefen" : "fehlt"}
         gesperrt={gesperrt} onSave={(v) => speichern("Status", vertrag({ status: v as AbrechnungsPosition["vertragStatus"] }))} />
-      <Zelle label="Vertrag von" wert={p.vertragVon} art={{ typ: "datum" }} zustand="ok" gesperrt={gesperrt}
+      <Zelle label="Vertrag von" wert={p.vertragVon} art={{ typ: "datum" }} zustand={zustand(p.probleme.includes("vertragsbeginn_fehlt"))} gesperrt={gesperrt}
         onSave={(v) => speichern("Beginn", vertrag({ von: String(v ?? "") }))} />
       <Zelle label="Vertrag bis" wert={p.vertragBis} art={{ typ: "datum" }} platzhalter="läuft" zustand="ok" gesperrt={gesperrt}
         onSave={(v) => speichern("Ende", vertrag({ bis: v === null ? "" : String(v) }))} />

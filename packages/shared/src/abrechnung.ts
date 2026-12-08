@@ -230,6 +230,7 @@ export const ABRECHNUNG_PROBLEME = {
   autarkie_fehlt: "Autarkie fehlt",
   zaehlernummer_fehlt: "Zählernummer fehlt",
   zeitraum_ein_tag: "Zeitraum ist nur ein Tag lang",
+  vertragsbeginn_fehlt: "Vertragsbeginn fehlt",
 } as const;
 export type AbrechnungProblem = keyof typeof ABRECHNUNG_PROBLEME;
 
@@ -250,8 +251,8 @@ export interface AbrechnungsPosition {
   mieterVorname: string | null;
   mieterNachname: string | null;
   vertragStatus: StromvertragStatus;
-  /** The contract's own dates; `von` and `bis` above are clipped to the year. */
-  vertragVon: string;
+  /** The contract's own dates; `von` and `bis` above are clipped to the year. Null: a signed contract without a start date. */
+  vertragVon: string | null;
   vertragBis: string | null;
   von: string;
   bis: string;
@@ -287,6 +288,14 @@ function standZumStart(staende: AbrechnungsQuelle["staende"], datum: string): St
   return passend[0] ? { datum: passend[0].datum, stand: passend[0].stand } : null;
 }
 
+/**
+ * A period starts at the reading the period before it ends on (the day before), so a tenant change or the year
+ * boundary never counts the stretch between two readings twice. Only without such a reading does it look back.
+ */
+function standAmBeginn(staende: AbrechnungsQuelle["staende"], datum: string): StandAmStichtag | null {
+  return standZumEnde(staende, addDays(datum, -1)) ?? standZumStart(staende, datum);
+}
+
 /** The earliest reading on or shortly after an end date. */
 function standZumEnde(staende: AbrechnungsQuelle["staende"], datum: string): StandAmStichtag | null {
   const spaetestens = addDays(datum, STAND_TOLERANZ_TAGE);
@@ -294,12 +303,15 @@ function standZumEnde(staende: AbrechnungsQuelle["staende"], datum: string): Sta
   return passend[0] ? { datum: passend[0].datum, stand: passend[0].stand } : null;
 }
 
-/** The part of the contract that lies in the year, or null when they do not meet. */
-function zeitraumImJahr(v: Pick<Stromvertrag, "von" | "bis">, jahr: number): { von: string; bis: string } | null {
-  if (v.von === null) return null;
+/**
+ * The part of the contract that lies in the year, or null when they do not meet. A signed contract without a start
+ * date covers the year with an open point, so its consumption is never left off the bills unnoticed.
+ */
+function zeitraumImJahr(v: Pick<Stromvertrag, "von" | "bis" | "status">, jahr: number): { von: string; bis: string } | null {
+  if (v.von === null && v.status !== "unterschrieben") return null;
   const jahresbeginn = `${jahr}-01-01`;
   const jahresende = `${jahr}-12-31`;
-  const von = v.von > jahresbeginn ? v.von : jahresbeginn;
+  const von = v.von !== null && v.von > jahresbeginn ? v.von : jahresbeginn;
   const bis = v.bis !== null && v.bis < jahresende ? v.bis : jahresende;
   return von <= bis ? { von, bis } : null;
 }
@@ -335,6 +347,7 @@ function problemeFuer(
 ): AbrechnungProblem[] {
   const probleme: AbrechnungProblem[] = [];
   if (v.status !== "unterschrieben") probleme.push("nicht_unterschrieben");
+  if (v.von === null) probleme.push("vertragsbeginn_fehlt");
   if (v.grundgebuehr === null || v.pvArbeitspreis === null || v.reststrompreis === null) probleme.push("preise_fehlen");
   if (v.monatlicherAbschlag === null) probleme.push("abschlag_fehlt");
   if (!anfangsstand) probleme.push("anfangsstand_fehlt");
@@ -350,7 +363,7 @@ function positionFuer(q: AbrechnungsQuelle, v: Stromvertrag, zeitraum: { von: st
   const z = q.zaehler.find((x) => x.id === v.zaehlerId);
   const staende = q.staende.filter((s) => s.zaehlerId === v.zaehlerId);
   const eingabe = q.eingaben.find((e) => e.zaehlerId === v.zaehlerId);
-  const anfangsstand = standZumStart(staende, zeitraum.von);
+  const anfangsstand = standAmBeginn(staende, zeitraum.von);
   const endstand = standZumEnde(staende, zeitraum.bis);
   const autarkie = autarkieFuer(v, eingabe, q.laufAutarkieProzent);
   const abschlaegeAnzahl = eingabe?.abschlaegeAnzahl ?? faelligeAbschlaege(zeitraum.von, zeitraum.bis);
@@ -384,7 +397,7 @@ function positionFuer(q: AbrechnungsQuelle, v: Stromvertrag, zeitraum: { von: st
     mieterVorname: q.belegungen.find((b) => b.id === v.belegungId)?.vorname ?? null,
     mieterNachname: q.belegungen.find((b) => b.id === v.belegungId)?.nachname ?? null,
     vertragStatus: v.status,
-    vertragVon: v.von ?? zeitraum.von,
+    vertragVon: v.von,
     vertragBis: v.bis,
     ...zeitraum,
     anfangsstand,
@@ -402,7 +415,7 @@ function positionFuer(q: AbrechnungsQuelle, v: Stromvertrag, zeitraum: { von: st
   };
 }
 
-/** Every Mieterstrom contract with a start date that runs in the year becomes one position, sorted by Zähler and start. */
+/** Every Mieterstrom contract that runs in the year (or is signed without a start date) becomes one position, sorted by Zähler and start. */
 export function baueAbrechnungspositionen(q: AbrechnungsQuelle): AbrechnungsPosition[] {
   const mieterstrom = new Set(q.zaehler.filter((z) => z.mieterstrom).map((z) => z.id));
   return q.vertraege

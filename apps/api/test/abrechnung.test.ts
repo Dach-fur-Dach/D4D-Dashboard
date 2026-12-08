@@ -149,6 +149,47 @@ describe("positions of a year", () => {
     );
   });
 
+  test("counts each kWh once when no reading lies on the change day", () => {
+    const positionen = baueAbrechnungspositionen(
+      quelle({
+        vertraege: [vertrag("v1", "z1", { bis: "2026-06-15" }), vertrag("v2", "z1", { von: "2026-06-16", belegungId: null })],
+        staende: [
+          { zaehlerId: "z1", datum: "2025-12-31", stand: 0 },
+          { zaehlerId: "z1", datum: "2026-06-10", stand: 500 },
+          { zaehlerId: "z1", datum: "2026-06-20", stand: 600 },
+          { zaehlerId: "z1", datum: "2026-12-31", stand: 1000 },
+        ],
+      }),
+    );
+    assert.deepEqual(
+      positionen.map((p) => [p.anfangsstand?.stand, p.endstand?.stand, p.ergebnis?.verbrauchKwh]),
+      [
+        [0, 600, 600],
+        [600, 1000, 400],
+      ],
+    );
+  });
+
+  test("starts the year at the reading the year before ended on", () => {
+    const [p] = baueAbrechnungspositionen(
+      quelle({
+        staende: [
+          { zaehlerId: "z1", datum: "2025-12-20", stand: 900 },
+          { zaehlerId: "z1", datum: "2026-01-05", stand: 1000 },
+          { zaehlerId: "z1", datum: "2026-12-31", stand: 3000 },
+        ],
+      }),
+    );
+    assert.equal(p.anfangsstand?.datum, "2026-01-05");
+    assert.equal(p.ergebnis?.verbrauchKwh, 2000);
+  });
+
+  test("keeps a signed contract without a start date and flags it", () => {
+    const [p] = baueAbrechnungspositionen(quelle({ vertraege: [vertrag("v1", "z1", { von: null })] }));
+    assert.deepEqual([p.von, p.vertragVon, p.probleme], ["2026-01-01", null, ["vertragsbeginn_fehlt"]]);
+    assert.equal(p.ergebnis?.verbrauchKwh, 2400);
+  });
+
   test("names what is missing and leaves the result out", () => {
     const [p] = baueAbrechnungspositionen(
       quelle({
@@ -169,7 +210,7 @@ describe("positions of a year", () => {
 
   test("leaves out meters outside Mieterstrom and contracts outside the year", () => {
     const positionen = baueAbrechnungspositionen(
-      quelle({ vertraege: [vertrag("v1", "z1", { von: "2027-01-01" }), vertrag("vpv", "pv"), vertrag("v0", "z1", { von: null })] }),
+      quelle({ vertraege: [vertrag("v1", "z1", { von: "2027-01-01" }), vertrag("vpv", "pv"), vertrag("v0", "z1", { von: null, status: "wartet_auf_unterschrift" })] }),
     );
     assert.deepEqual(positionen, []);
   });
