@@ -6,6 +6,7 @@ Earlier entries from the pre-monorepo Portal repository are not carried over. Th
 
 | Date | Entry | Human | Agent | Status | Review needed |
 |---|---|---|---|---|---|
+| 2026-12-08 | [mock-audit-gaps](ai-docs/2026-12-08_1112_mock-audit-gaps.md) | P1a6 | Claude Code (Opus 5.5, four Sonnet 5.5 test agents) | Done | Yes: mock audit entries mirror the API, Reststrom link removed; minor test findings left open |
 | 2026-12-08 | [abrechnung-steuerleiste-kompakt](ai-docs/2026-12-08_1110_abrechnung-steuerleiste-kompakt.md) | P1a6 | Claude Code (Opus 5.5) | Done | No: layout of the billing year controls, same saves |
 | 2026-12-08 | [abrechnung-korrekturen](ai-docs/2026-12-08_1107_abrechnung-korrekturen.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: start reading rule changes every billing position (agent's choice), signed contracts without a start date now block the year, VAT status three-state; not checked in http mode |
 | 2026-12-08 | [projekt-anlegen-gaps](ai-docs/2026-12-08_1040_projekt-anlegen-gaps.md) | P1a6 | Claude Code (Opus 5.5) | Done | Yes: new admin route creating Kunde and Projekt in one transaction, start status at most Installation (agent's choice), duplicate address check; not checked in http mode |
