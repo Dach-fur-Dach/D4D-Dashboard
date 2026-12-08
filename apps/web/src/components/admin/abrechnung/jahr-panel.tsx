@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FileCheck2 } from "lucide-react";
+import { FileCheck2, StickyNote } from "lucide-react";
 import {
   ABRECHNUNG_STATUS_LABEL,
   ABRECHNUNGS_MODELL_LABEL,
@@ -93,30 +93,31 @@ function Steuerleiste({
   const [notiz, setNotiz] = useState(detail.notiz);
   const [todo, setTodo] = useState(detail.todo);
   const [laeuft, setLaeuft] = useState(false);
+  const gefuellt = [detail.notiz, detail.todo].filter((t) => t.trim() !== "").length;
+  const [notizenOffen, setNotizenOffen] = useState(gefuellt > 0);
   const aus = gesperrt(detail.status);
   const grund = erstellbar(detail);
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
-        <label className="flex flex-col gap-1 text-[12px] font-medium uppercase tracking-[0.05em] text-ink-muted">
-          Status
-          <select
-            className={steuer}
-            value={detail.status}
-            onChange={(e) => void onUpdate({ status: e.target.value as Exclude<AbrechnungStatus, "erstellt"> }, "Status geändert")}
-          >
-            {STATUS_WAHL[detail.status].map((s) => (
-              <option key={s} value={s} disabled={s === "erstellt"}>
-                {ABRECHNUNG_STATUS_LABEL[s]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-[12px] font-medium uppercase tracking-[0.05em] text-ink-muted">
-          Autarkie Standard %
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <select
+          aria-label="Status"
+          className={steuer}
+          value={detail.status}
+          onChange={(e) => void onUpdate({ status: e.target.value as Exclude<AbrechnungStatus, "erstellt"> }, "Status geändert")}
+        >
+          {STATUS_WAHL[detail.status].map((s) => (
+            <option key={s} value={s} disabled={s === "erstellt"}>
+              {ABRECHNUNG_STATUS_LABEL[s]}
+            </option>
+          ))}
+        </select>
+        <label className="flex items-center gap-2 text-[14px] text-ink-muted">
+          Autarkie
           <input
-            className={`${steuer} w-28 text-right`}
+            aria-label="Autarkie in Prozent"
+            className={`${steuer} w-20 text-right text-ink`}
             inputMode="decimal"
             disabled={aus}
             value={autarkie}
@@ -127,30 +128,23 @@ function Steuerleiste({
               if (wert !== detail.autarkieProzent && !Number.isNaN(wert)) void onUpdate({ autarkieProzent: wert }, "Autarkie gespeichert");
             }}
           />
+          %
         </label>
-        <dl className="flex gap-6 text-[14px]">
-          <div>
-            <dt className="text-[12px] font-medium uppercase tracking-[0.05em] text-ink-muted">Modell</dt>
-            <dd className="leading-9">{detail.modell ? ABRECHNUNGS_MODELL_LABEL[detail.modell] : "offen"}</dd>
-          </div>
-          <div>
-            <dt className="text-[12px] font-medium uppercase tracking-[0.05em] text-ink-muted">Kosten</dt>
-            <dd className="leading-9 tabular-nums">{formatEuro(detail.summe.kostenGesamt)}</dd>
-          </div>
-          <div>
-            <dt className="text-[12px] font-medium uppercase tracking-[0.05em] text-ink-muted">Saldo</dt>
-            <dd className="leading-9">
-              <Saldo wert={detail.summe.saldo} />
-            </dd>
-          </div>
-        </dl>
-        {!aus && (
-          <div className="ml-auto flex flex-col items-end gap-1">
+        <p className="text-[14px] text-ink-muted">
+          {detail.modell ? ABRECHNUNGS_MODELL_LABEL[detail.modell] : "Modell offen"} · Kosten{" "}
+          <span className="tabular-nums text-ink">{formatEuro(detail.summe.kostenGesamt)}</span> · Saldo <Saldo wert={detail.summe.saldo} />
+        </p>
+        <div className="ml-auto flex items-center gap-2">
+          <Button variant="ghost" size="sm" aria-expanded={notizenOffen} onClick={() => setNotizenOffen((o) => !o)}>
+            <StickyNote className="size-4" aria-hidden /> Notiz und To-do{gefuellt > 0 && ` (${gefuellt})`}
+          </Button>
+          {!aus && (
             <Button
               variant="dark"
               size="sm"
               loading={laeuft}
               disabled={grund !== null}
+              title={grund ?? undefined}
               onClick={async () => {
                 setLaeuft(true);
                 await onErstellen();
@@ -159,34 +153,36 @@ function Steuerleiste({
             >
               <FileCheck2 className="size-4" aria-hidden /> Abrechnungen erstellen
             </Button>
-            {grund && <span className="max-w-[44ch] text-right text-[12.5px] text-ink-muted">{grund}</span>}
-          </div>
-        )}
+          )}
+        </div>
       </div>
+      {!aus && grund && <p className="text-right text-[12.5px] text-ink-muted">{grund}</p>}
       {aus && (
         <p className="text-[13px] text-ink-muted">Die Rechnungen sind geschrieben, die Tabelle ist gesperrt. Für eine Korrektur den Status auf „In Bearbeitung“ setzen.</p>
       )}
-      <div className="grid gap-3 md:grid-cols-2">
-        {(
-          [
-            ["Notiz", notiz, setNotiz, "notiz"],
-            ["To-do", todo, setTodo, "todo"],
-          ] as const
-        ).map(([label, wert, setWert, feld]) => (
-          <label key={feld} className="flex flex-col gap-1 text-[12px] font-medium uppercase tracking-[0.05em] text-ink-muted">
-            {label}
-            <textarea
-              rows={2}
-              value={wert}
-              onChange={(e) => setWert(e.target.value)}
-              onBlur={() => {
-                if (wert !== detail[feld]) void onUpdate({ [feld]: wert }, `${label} gespeichert`);
-              }}
-              className="resize-y rounded-sm bg-surface px-2.5 py-1.5 text-[14px] normal-case tracking-normal text-ink shadow-[inset_0_0_0_1px_var(--line-strong)]"
-            />
-          </label>
-        ))}
-      </div>
+      {notizenOffen && (
+        <div className="grid gap-3 md:grid-cols-2">
+          {(
+            [
+              ["Notiz", notiz, setNotiz, "notiz"],
+              ["To-do", todo, setTodo, "todo"],
+            ] as const
+          ).map(([label, wert, setWert, feld]) => (
+            <label key={feld} className="flex flex-col gap-1 text-[12px] font-medium uppercase tracking-[0.05em] text-ink-muted">
+              {label}
+              <textarea
+                rows={2}
+                value={wert}
+                onChange={(e) => setWert(e.target.value)}
+                onBlur={() => {
+                  if (wert !== detail[feld]) void onUpdate({ [feld]: wert }, `${label} gespeichert`);
+                }}
+                className="resize-y rounded-sm bg-surface px-2.5 py-1.5 text-[14px] normal-case tracking-normal text-ink shadow-[inset_0_0_0_1px_var(--line-strong)]"
+              />
+            </label>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
