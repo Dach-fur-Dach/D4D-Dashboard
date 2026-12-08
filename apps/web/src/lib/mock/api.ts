@@ -34,7 +34,7 @@ import { ApiError, PROJEKT_ANLEGEN_MESSAGES, PROJEKT_IN_USE_MESSAGE } from "@/li
 import type { Api, LoginResult } from "@/lib/api";
 import { accessible, need, needAdmin, wait } from "./access";
 import { mockAbrechnung } from "./abrechnung";
-import { mockOnboarding } from "./onboarding";
+import { audit, mockOnboarding } from "./onboarding";
 import { loadDb, resetDb, saveDb } from "./store";
 import { DEMO_GOOGLE_EMAIL, DEMO_TEAM, type MockDb, type MockKunde, type MockProjekt, type MockUser } from "./seed";
 import { composeAnswer, retrieve } from "./rag";
@@ -71,10 +71,22 @@ function lastChange(audit: AuditEntry[], projektId: string): LastChange | null {
   return newest ? { at: newest.at, actorEmail: newest.actorEmail, actorRole: newest.actorRole } : null;
 }
 
+const SIGN_IN_DEDUPE_MS = 30 * 60 * 1000;
+
+/** Mirrors recordSignIn in the API: one sign-in entry per user within 30 minutes. */
+function recordSignIn(u: MockUser) {
+  const db = loadDb();
+  const since = Date.now() - SIGN_IN_DEDUPE_MS;
+  if (db.audit.some((a) => a.entitaet === "anmeldung" && a.aktion === "anmelden" && a.actorEmail === u.email && Date.parse(a.at) > since)) return;
+  audit(db, u, null, "anmeldung", "anmelden", []);
+  saveDb(db);
+}
+
 /** Opens the session for a user whose first factor (password or Google) is verified. */
 function startSession(u: MockUser): LoginResult {
   if (u.role === "kunde") {
     writeSession({ uid: u.id, email: u.email, name: u.name, role: "kunde", mfa: true });
+    recordSignIn(u);
     return { status: "ok", user: toUser(u) };
   }
   if (u.mfaEnabled) {
@@ -139,8 +151,9 @@ function emptyProjekt(kunde: MockKunde, input: NeuesProjekt): MockProjekt {
 }
 
 /** Replaces any open invitation of the projekt, so "send again" always yields one valid link. */
-function issueInvitation(db: MockDb, p: Projekt, email: string): Invitation {
+function issueInvitation(db: MockDb, s: Session, p: Projekt, email: string): Invitation {
   db.invitations = db.invitations.filter((i) => i.projektId !== p.id || i.acceptedAt);
+  audit(db, s, p.id, "kunde", "aendern", ["einladung"]);
   const invitation: Invitation = {
     id: uid("inv"),
     projektId: p.id,
@@ -320,6 +333,7 @@ export const mockApi: Api = {
       if (!isSixDigits(code)) throw new ApiError("invalid_code", "Der Code muss aus sechs Ziffern bestehen.");
       sessionStorage.removeItem(PENDING);
       writeSession({ uid: u.id, email: u.email, name: u.name, role: u.role, mfa: true });
+      recordSignIn(u);
       return toUser(u);
     },
 
@@ -345,6 +359,7 @@ export const mockApi: Api = {
       saveDb(db);
       sessionStorage.removeItem(ENROLL);
       writeSession({ ...s, mfa: true });
+      recordSignIn(u);
       return toUser(u);
     },
 
@@ -430,6 +445,7 @@ export const mockApi: Api = {
       checkNewPassword(newPassword);
       if (newPassword === currentPassword) throw new ApiError("validation", "Das neue Passwort muss sich vom bisherigen unterscheiden.");
       u.password = newPassword;
+      audit(db, s, null, "anmeldung", "aendern", ["passwort"]);
       saveDb(db);
     },
   },
@@ -506,6 +522,7 @@ export const mockApi: Api = {
         );
       }
       const v = parsed.data;
+      const before = structuredClone(p[key]);
 
       if (key === "mieter") p.mieter = v.mieter;
       else if (key === "weitereZaehler") p.weitereZaehler = v.zaehler;
@@ -513,25 +530,11 @@ export const mockApi: Api = {
         p.bemerkung.kundeNotiz = v.kundeNotiz;
         if (s.role === "admin") p.bemerkung.interneNotiz = v.interneNotiz;
       } else {
-        if (key === "preise" || key === "steuer") {
-          const changes = diff(p[key], v);
-          if (changes.length) {
-            const entry: AuditEntry = {
-              id: uid("a"),
-              projektId: p.id,
-              at: new Date().toISOString(),
-              actorEmail: s.email,
-              actorRole: s.role,
-              // Tax data lives on the landlord's Kunde record in the API, prices on the Projekt.
-              entitaet: key === "steuer" ? "kunde" : "projekt",
-              aktion: "aendern",
-              changes,
-            };
-            db.audit.unshift(entry);
-          }
-        }
         (p as unknown as Record<string, unknown>)[key] = v;
       }
+      const changes = Array.isArray(before) ? (JSON.stringify(before) === JSON.stringify(p[key]) ? [] : [key]) : diff(before, p[key]);
+      // Tax data and the contact live on the landlord's Kunde record in the API, the rest on the Projekt.
+      if (changes.length) audit(db, s, p.id, key === "steuer" ? "kunde" : "projekt", "aendern", changes);
       p.updatedAt = new Date().toISOString();
       saveDb(db);
       return view(s.role, p);
@@ -539,17 +542,18 @@ export const mockApi: Api = {
 
     async setStatus(id, status: Vertragsstatus) {
       await wait();
-      needAdmin();
+      const s = needAdmin();
       const db = loadDb();
       const p = db.projekte.find((x) => x.id === id);
       if (!p) throw new ApiError("notfound", "Projekt nicht gefunden.");
       const was = p.vertragsstatus;
       p.vertragsstatus = status;
+      if (was !== status) audit(db, s, p.id, "projekt", "aendern", ["vertragsstatus"]);
       p.updatedAt = new Date().toISOString();
       let inviteSentTo: string | undefined;
       if (status === "kundenportal" && was !== "kundenportal" && kontoStatus(db, p) === "keine_einladung") {
         inviteSentTo = p.basisdaten.kontakt.email;
-        issueInvitation(db, p, inviteSentTo);
+        issueInvitation(db, s, p, inviteSentTo);
       }
       saveDb(db);
       return { projekt: p, inviteSentTo };
@@ -558,7 +562,9 @@ export const mockApi: Api = {
     async audit(id) {
       await wait(100);
       needAdmin();
-      return loadDb().audit.filter((a) => a.projektId === id);
+      const db = loadDb();
+      const owner = db.users.find((u) => u.id === db.projekte.find((p) => p.id === id)?.ownerUserId);
+      return db.audit.filter((a) => a.projektId === id || (owner !== undefined && a.entitaet === "anmeldung" && a.actorEmail === owner.email));
     },
 
     async bereitschaft(id) {
@@ -572,23 +578,27 @@ export const mockApi: Api = {
     /** Mirrors the API: both checks run before anything is stored, so a refused building leaves no new Kunde behind. */
     async create(vermieter, input) {
       await wait();
-      needAdmin();
+      const s = needAdmin();
       const db = loadDb();
       const kunde = "kundeId" in vermieter ? allKunden(db).find((k) => k.id === vermieter.kundeId) : neuerMockKunde(db, vermieter.neu);
       if (!kunde) throw new ApiError("notfound", "Vermieter nicht gefunden.");
       const adresse = adressSchluessel(input.strasse, input.hausnummer);
       const doppelt = db.projekte.some((p) => p.ownerUserId === kunde.id && adresse && adressSchluessel(p.basisdaten.objektadresse.strasse, p.basisdaten.objektadresse.hausnummer) === adresse);
       if (doppelt) throw feldFehler(["projekt", "strasse"], PROJEKT_ANLEGEN_MESSAGES.doppelt);
-      if (!("kundeId" in vermieter)) db.kunden.push(kunde);
       const p = emptyProjekt(kunde, input);
+      if (!("kundeId" in vermieter)) {
+        db.kunden.push(kunde);
+        audit(db, s, p.id, "kunde", "anlegen", Object.keys(vermieter.neu));
+      }
       db.projekte.unshift(p);
+      audit(db, s, p.id, "projekt", "anlegen", Object.keys(input));
       saveDb(db);
       return { id: p.id };
     },
 
     async remove(id) {
       await wait();
-      needAdmin();
+      const s = needAdmin();
       const db = loadDb();
       const p = db.projekte.find((x) => x.id === id);
       if (!p) throw new ApiError("notfound", "Projekt nicht gefunden.");
@@ -599,6 +609,7 @@ export const mockApi: Api = {
       db.projekte = db.projekte.filter((x) => x.id !== id);
       db.zaehler = db.zaehler.filter((z) => z.projektId !== id);
       db.invitations = db.invitations.filter((i) => i.projektId !== id);
+      audit(db, s, id, "projekt", "loeschen", []);
       saveDb(db);
     },
   },
@@ -758,7 +769,7 @@ export const mockApi: Api = {
 
     async invite(input) {
       await wait(300);
-      needAdmin();
+      const s = needAdmin();
       const parsed = invitationInputSchema.safeParse(input);
       if (!parsed.success) {
         throw new ApiError("validation", "Bitte prüfen Sie Ihre Eingaben.", parsed.error.issues.map((i) => ({ path: i.path, message: i.message })));
@@ -767,14 +778,14 @@ export const mockApi: Api = {
       const p = db.projekte.find((x) => x.id === parsed.data.projektId);
       if (!p) throw new ApiError("notfound", "Projekt nicht gefunden.");
       if (kontoStatus(db, p) === "aktiv") throw new ApiError("validation", "Für dieses Projekt gibt es bereits ein aktives Konto.");
-      const invitation = issueInvitation(db, p, parsed.data.email);
+      const invitation = issueInvitation(db, s, p, parsed.data.email);
       saveDb(db);
       return invitation;
     },
 
     async sendInvite(projektId) {
       await wait(300);
-      needAdmin();
+      const s = needAdmin();
       const db = loadDb();
       const p = db.projekte.find((x) => x.id === projektId);
       if (!p) throw new ApiError("notfound", "Projekt nicht gefunden.");
@@ -783,7 +794,7 @@ export const mockApi: Api = {
       }
       const email = p.basisdaten.kontakt.email;
       if (!email) throw new ApiError("validation", "Für diesen Vermieter ist keine E-Mail-Adresse hinterlegt. Bitte ergänzen Sie sie in den Basisdaten.");
-      issueInvitation(db, p, email);
+      issueInvitation(db, s, p, email);
       saveDb(db);
       return { email };
     },

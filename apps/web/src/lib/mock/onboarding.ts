@@ -62,7 +62,7 @@ function open(projektId: string) {
   return { s, db, p };
 }
 
-function audit(db: MockDb, s: Session, projektId: string, entitaet: AuditEntitaet, aktion: AuditAktion, changes: string[]) {
+export function audit(db: MockDb, s: Pick<Session, "email" | "role">, projektId: string | null, entitaet: AuditEntitaet, aktion: AuditAktion, changes: string[]) {
   db.audit.unshift({ id: uid("a"), projektId, at: new Date().toISOString(), actorEmail: s.email, actorRole: s.role, entitaet, aktion, changes });
 }
 
