@@ -450,7 +450,7 @@ export const mockOnboarding: OnboardingApi = {
       let aktualisiert = 0;
       for (const v of db.stromvertraege.filter((x) => ids.has(x.zaehlerId) && x.bis === null && !x.preiseAbweichend)) {
         const neu = { ...v, ...standardPreise(k) };
-        if (!v.abschlagManuell) neu.monatlicherAbschlag = abschlagAus(neu, k.pvAnteilPrognose);
+        if (!v.abschlagManuell) neu.monatlicherAbschlag = abschlagAus(neu, k.pvAnteilPrognose) ?? v.monatlicherAbschlag;
         const changes = (Object.keys(neu) as (keyof Stromvertrag)[]).filter((f) => neu[f] !== v[f]);
         if (changes.length === 0) continue;
         Object.assign(v, neu);

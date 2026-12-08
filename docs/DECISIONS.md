@@ -18,6 +18,18 @@ Every entry here should trace back to a GitHub issue labeled `needs-decision` wh
 
 ---
 
+## Abrechnung: shared readings at period boundaries, contracts without a start date, unknown VAT status
+- **Date:** 2026-12-08
+- **Status:** Decided (P1a6 in chat on 2026-12-08: "Yes, fix 1 to 4" on the audit findings; the rules below were chosen by the agent and are open to review)
+- **Issue:** None (decided directly with the human)
+- **Context:** An audit found that billing counted some consumption twice, dropped signed contracts without a start date, erased formula Abschläge when the formula had no inputs, and showed an unanswered Umsatzsteuerpflicht as "Nein".
+- **Decision:**
+  - A period's start reading is the reading the period before ends on: the earliest reading on or up to 31 days after the day before the start. Only when there is none does it take the latest reading up to 31 days before the start. Two periods that meet (tenant change, year boundary) therefore share one reading and never count the same kWh twice.
+  - A signed Mieterstrom contract without a start date becomes a position from 1 January with the problem `vertragsbeginn_fehlt`, which blocks the invoices until the date is set. Unsigned contracts without a start date stay out, as before.
+  - "Für alle laufenden Verträge übernehmen" keeps the Abschlag on file when the formula cannot compute one (no consumption or no PV share).
+  - `umsatzsteuerpflichtig` is `boolean | null` in the web too. The forms ask with a select ("Bitte wählen", "Ja", "Nein"); null keeps billing readiness open.
+- **Consequences:** Positions of earlier years may change their start reading when recalculated; frozen invoices are not touched. `AbrechnungsPosition.vertragVon` can be null.
+
 ## Projekt anlegen: one step, starts before Kundenportal, no second building at one address
 - **Date:** 2026-12-08
 - **Status:** Decided (P1a6 in chat on 2026-12-08: "fix all" on the list of gaps, which named the start status as needing a decision; the choice below was made by the agent and is open to review)

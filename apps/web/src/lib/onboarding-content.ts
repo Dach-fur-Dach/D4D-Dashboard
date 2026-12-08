@@ -42,7 +42,7 @@ export const ONBOARDING_FAQ: Record<OnboardingStepKey, OnboardingFaq[]> = {
     },
     {
       q: "Was bedeutet die Kleinunternehmerregelung für mein Projekt?",
-      a: "Als Kleinunternehmer stellen Sie keine Umsatzsteuer in Rechnung. Sind Sie umsatzsteuerpflichtig, schalten Sie die Regelung aus und geben Ihre USt-ID an. Im Zweifel klären Sie die Frage mit Ihrer Steuerberatung.",
+      a: "Als Kleinunternehmer stellen Sie keine Umsatzsteuer in Rechnung. Sind Sie umsatzsteuerpflichtig, wählen Sie „Ja“ und geben Ihre USt-ID an. Im Zweifel klären Sie die Frage mit Ihrer Steuerberatung.",
     },
     {
       q: "Kann ich meine E-Mail-Adresse selbst ändern?",

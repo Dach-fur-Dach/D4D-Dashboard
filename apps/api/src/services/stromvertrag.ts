@@ -201,7 +201,8 @@ export function uebernehmeKonditionen(db: Db, actor: Principal, projektId: strin
       const changes: Partial<VertragRow> = Object.fromEntries(PREIS_FELDER.filter((k) => current[k] !== preise[k]).map((k) => [k, preise[k]]));
       if (!current.abschlagManuell) {
         const abschlag = abschlagAus({ ...current, ...changes }, pvAnteil);
-        if (abschlag !== current.monatlicherAbschlag) changes.monatlicherAbschlag = abschlag;
+        // Null means the Abschlag cannot be computed (no consumption yet): keep the one on file.
+        if (abschlag !== null && abschlag !== current.monatlicherAbschlag) changes.monatlicherAbschlag = abschlag;
       }
       if (Object.keys(changes).length === 0) continue;
       await tx.update(stromvertrag).set(changes).where(eq(stromvertrag.id, current.id));

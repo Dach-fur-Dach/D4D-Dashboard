@@ -352,7 +352,7 @@ function toProjekt(parts: ProjektParts): Projekt {
       grundgebuehr: p.grundgebuehrDefault,
       startdatum: text(p.startdatum),
     },
-    steuer: { umsatzsteuerpflichtig: k.umsatzsteuerpflichtig ?? false, ustId: text(k.ustId), reststromtarif: null },
+    steuer: { umsatzsteuerpflichtig: k.umsatzsteuerpflichtig, ustId: text(k.ustId), reststromtarif: null },
     bemerkung: { kundeNotiz: text(p.kundeNotiz), interneNotiz: "" },
     updatedAt: p.updatedAt,
   };

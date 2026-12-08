@@ -144,7 +144,7 @@ function emptyProjekt(kunde: MockKunde, input: NeuesProjekt): MockProjekt {
     mieter: [],
     weitereZaehler: [],
     preise: { arbeitspreisPv: null, arbeitspreisReststrom: null, grundgebuehr: null, startdatum: "" },
-    steuer: { umsatzsteuerpflichtig: false, ustId: "", reststromtarif: null },
+    steuer: { umsatzsteuerpflichtig: null, ustId: "", reststromtarif: null },
     bemerkung: { kundeNotiz: "", interneNotiz: "" },
     updatedAt: new Date().toISOString(),
   };

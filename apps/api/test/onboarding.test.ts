@@ -342,4 +342,16 @@ describe("feedback round 2026-12-07", () => {
     const again = await call("POST", P("/konditionen/uebernehmen"), mueller, {});
     assert.equal(again.body.aktualisiert, 0);
   });
+
+  test("applying the standard conditions keeps an Abschlag the formula cannot compute", async () => {
+    await call("PATCH", P(), admin, { pvArbeitspreisDefault: 0.24, reststrompreisDefault: 0.32, grundgebuehrDefault: 9, pvAnteilPrognose: 0.6 });
+    const formel = await newVertrag({ zaehlerId: await newZaehler(), verbrauchGeschaetztKwh: 2000 });
+    assert.notEqual(formel.monatlicherAbschlag, null);
+
+    assert.equal((await call("PATCH", P(), admin, { pvAnteilPrognose: null, grundgebuehrDefault: 12 })).status, 200);
+    assert.equal((await call("POST", P("/konditionen/uebernehmen"), mueller, {})).status, 200);
+    const v = ((await call("GET", P("/stromvertraege"), mueller)).body as Json[]).find((x) => x.id === formel.id)!;
+    assert.deepEqual([v.grundgebuehr, v.monatlicherAbschlag], [12, formel.monatlicherAbschlag]);
+    await call("PATCH", P(), admin, { pvAnteilPrognose: 0.6 });
+  });
 });
