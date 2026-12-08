@@ -100,6 +100,12 @@ type Deps = { db: Db; config: Config; admin: Admin; log: Logger; confirmations: 
  */
 export function createMcpServer({ db, config, admin, log, confirmations, toolLimits }: Deps): McpServer {
   const server = new McpServer({ name: "d4d-portal", version: "1.0.0" }, { instructions: INSTRUCTIONS });
+  // One fixed signature: under the CommonJS build (Node10 resolution) the SDK's generic overloads hit TS2589 on our shapes.
+  const registerTool = server.registerTool.bind(server) as unknown as (
+    name: string,
+    config: { description: string; inputSchema: z.ZodRawShape; annotations: typeof read | typeof write },
+    callback: (raw: unknown) => Promise<CallToolResult>,
+  ) => void;
 
   /**
    * Errors answer like the REST error handler: known codes only, never a raw message (Drizzle puts query parameters,
@@ -121,9 +127,7 @@ export function createMcpServer({ db, config, admin, log, confirmations, toolLim
 
   function readTool<S extends z.ZodRawShape>(name: string, description: string, shape: S, run: (args: z.infer<z.ZodObject<S>>) => Promise<unknown>) {
     const schema = z.object(shape).strict();
-    // Widened to a plain shape: the SDK's generic callback types do not resolve over our generic S. schema.parse() restores the type.
-    const inputSchema: z.ZodRawShape = shape;
-    server.registerTool(name, { description, inputSchema, annotations: read }, (raw: unknown) => guarded(name, () => run(schema.parse(raw))));
+    registerTool(name, { description, inputSchema: shape, annotations: read }, (raw: unknown) => guarded(name, () => run(schema.parse(raw))));
   }
 
   /**
@@ -138,10 +142,9 @@ export function createMcpServer({ db, config, admin, log, confirmations, toolLim
     current?: (args: z.infer<z.ZodObject<S>>) => Promise<unknown>,
   ) {
     const schema = z.object({ ...shape, confirmToken }).strict();
-    const inputSchema: z.ZodRawShape = { ...shape, confirmToken };
-    server.registerTool(
+    registerTool(
       name,
-      { description: `${description} Two calls: preview first, then confirm.`, inputSchema, annotations: write },
+      { description: `${description} Two calls: preview first, then confirm.`, inputSchema: { ...shape, confirmToken }, annotations: write },
       (raw: unknown) =>
         guarded(name, async () => {
           const { confirmToken: token, ...args } = schema.parse(raw);
