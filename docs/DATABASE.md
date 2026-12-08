@@ -296,6 +296,10 @@ Adds the enums `abrechnung_status` and `zaehlerstand_quelle`, `zaehlerstand` and
 
 Adds `hutschiene` to `zaehler_bauart` and the nullable column `projekt.installation_sendungsnummer` (at most 100 characters, check `projekt_installation_sendungsnummer_length`). Admins set it, landlords read it in onboarding step 4. Additive only, no data moves, no new table, so Step 4 should list no rows.
 
+### Migration 0009: audit source
+
+Adds the enum `audit_source` (`web`, `claude`) and `audit_log.source`, not null, default `web`, so every existing entry reads as a portal change. `writeAudit` sets `claude` for changes made through the Claude connection (`asClaude` in `services/audit.ts`). Adding a column with a default fires no row trigger, so the append-only triggers on `audit_log` are not touched. No new table, so Step 4 should list no rows. Apply before the API code that writes the column goes live.
+
 ### Automating it
 
 - **Docker Compose (Hetzner):** the one-shot `migrate` service (`apps/api/Dockerfile` target `migrate`) runs `npx drizzle-kit migrate` and exits; `api` starts only after it succeeded. It reads the owner connection string from its own `.env.migrate`, so the owner credentials never reach the `api` container. Without that file it fails, and `api` does not start on an unmigrated database. See `docs/DOCKER.md`.

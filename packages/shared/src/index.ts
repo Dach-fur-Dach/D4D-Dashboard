@@ -770,6 +770,8 @@ export interface AuditEntry {
   entitaet: AuditEntitaet;
   aktion: AuditAktion;
   changes: string[];
+  /** "claude" for changes made through the Claude connection (MCP). Absent in mock entries, which are all web. */
+  source?: "web" | "claude";
 }
 
 /** "Zähler geändert", "Wohnung angelegt", "Anmeldung". */

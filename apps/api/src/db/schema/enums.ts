@@ -48,6 +48,8 @@ export const auditEntitaet = pgEnum("audit_entitaet", [
   "abrechnung",
 ]);
 export const auditAktion = pgEnum("audit_aktion", ["anlegen", "aendern", "loeschen", "anmelden"]);
+/** Where a change was made: the portal (web pages and REST API) or the Claude connection (MCP). */
+export const auditSource = pgEnum("audit_source", ["web", "claude"]);
 
 /** A Projekt's billing year. "erstellt" is set only when the invoices are written; order follows the work. */
 export const abrechnungStatus = pgEnum("abrechnung_status", ["offen", "in_bearbeitung", "erstellt", "verschickt"]);

@@ -14,6 +14,7 @@ import { anmeldungRoutes } from "./routes/anmeldung";
 import { demoRoutes } from "./routes/demo";
 import { docsRoutes } from "./routes/docs";
 import { kundeRoutes } from "./routes/kunde";
+import { mcpRoutes } from "./routes/mcp";
 import { projektRoutes } from "./routes/projekt";
 
 /** Order on every request: logging with the request id, CORS, headers, body parsing, rate limit (API router only), then per route: authentication, role, ownership, validation, handler. */
@@ -39,6 +40,7 @@ export function createApp(
   api.use(rateLimits(config, verifyToken));
   api.use(anmeldungRoutes(deps), kundeRoutes(deps), projektRoutes(deps), adminRoutes(deps));
   if (config.DEMO_LOGINS) api.use(demoRoutes(deps));
+  if (config.MCP_ENABLED) api.use(mcpRoutes(deps));
   api.use(docsRoutes(buildOpenApiDocument({ demoLogins: config.DEMO_LOGINS })));
   app.use(API_PREFIX, api);
   // Unversioned alias for clients built before /api/v1 (the deployed web app). Deprecated, see docs/API.md.

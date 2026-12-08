@@ -7,7 +7,7 @@ export function AuditEntryDetails({ entry }: { entry: AuditEntry }) {
     <div className="text-[13px] leading-[18px]">
       <p className="font-semibold">{auditLabel(entry)}</p>
       <p className="text-ink-soft">
-        {entry.actorEmail} ({ROLE_LABEL[entry.actorRole]}) · {formatDateTime(entry.at)}
+        {entry.actorEmail} ({ROLE_LABEL[entry.actorRole]}){entry.source === "claude" && " über Claude"} · {formatDateTime(entry.at)}
       </p>
       {entry.changes.length > 0 && (
         <ul className="mt-1 list-disc pl-4" aria-label="Geänderte Felder">

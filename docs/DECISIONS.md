@@ -18,6 +18,34 @@ Every entry here should trace back to a GitHub issue labeled `needs-decision` wh
 
 ---
 
+## Claude connection: full admin scope, preview then confirm, Supabase OAuth, audit source
+- **Date:** 2026-12-08
+- **Status:** Decided (P1a6 in chat on 2026-12-08, second question round: "I basically need this mcp to be able to do it all including creation of new project and things"). Extends the entry below
+- **Issue:** None (decided directly with the human)
+- **Context:** The first version had six read and four update tools, the existing bearer token and no confirmation step. P1a6 wants Claude to do everything an admin can do in the portal.
+- **Decision:**
+  - Scope: every admin capability of the portal, including creating Kunden, Projekte, Wohnungen, Zähler, Stromverträge and Belegungen, Mieterwechsel, billing (Zählerstände, Abrechnungslauf, "Abrechnungen erstellen"), deletes, invitations and Kunde email changes. Each tool reuses the service and Zod input of its REST route, with the same refusals.
+  - Every write is two calls: the first returns a preview (old and new values) and a short-lived confirmation token bound to the admin, the tool and its exact arguments; only a second call with that token writes. This supersedes "relies on the client asking" and the email exclusion of the entry below, which both stood in for this step.
+  - Sign-in through Supabase's OAuth 2.1 server (`docs/MCP.md` option A), proven first on a new, separate Supabase test project with synthetic data, then applied to the real project. Clients: claude.ai web and Claude Desktop (org connector). Claude Code is not required (gap G3 is dropped).
+  - D1: the company's Claude plan is Team or Enterprise with a data processing agreement, so real data may be used once sign-in works.
+  - D6: migration adds `audit_log.source` (`web` or `claude`); the Protokoll shows it.
+  - D7: the plugin with the D4D skill lives in its own repository.
+- **Consequences:** The migration needs the usual Supabase rollout. The OAuth spike needs P1a6 to create the test project and turn on its OAuth server; the real project needs the same settings plus our consent page in `apps/web`. A web session token must stop working on `/mcp` once OAuth tokens carry their own audience (gap G1).
+
+## Claude connection: MCP SDK v1 inside the API, admin read and write tools, tenant data allowed
+- **Date:** 2026-12-08
+- **Status:** Decided (P1a6 in chat on 2026-12-08, in a question round on `docs/MCP.md` Section 10: SDK v1, inside the API, tenant names and addresses allowed, "this mcp should have admin level access to make changes as well"). The sign-in method (D3) was not chosen and stays open
+- **Issue:** None (decided directly with the human)
+- **Context:** `docs/MCP.md` proposed a remote MCP endpoint for D4D staff and listed decisions D1 to D7. P1a6 asked to start building it.
+- **Decision:**
+  - `@modelcontextprotocol/sdk` 1.32.2 (v1, works with zod 3) in `apps/api` (D2).
+  - The endpoint lives in the API process, mounted on the API router as `POST /api/v1/mcp` (and the deprecated `/api/mcp` alias) instead of a bare `/mcp`, so it shares the API rate limit and `scripts/check-routes.sh` (D4). Off unless `MCP_ENABLED=true`.
+  - Admins with aal2 only, through the existing `requireRole("admin")` and Supabase token. No OAuth server yet, so claude.ai connectors cannot sign in until D3 is decided; until then it can be tried with MCP Inspector and a pasted admin token.
+  - Read tools: `search_projekte`, `get_projekt`, `list_wohnungen`, `list_zaehler`, `list_vertraege`, `get_change_history`. `list_vertraege` returns Belegungen with tenant names and addresses (D5).
+  - Write tools: `update_projekt`, `update_kunde`, `update_zaehler`, `update_stromvertrag`. Each uses the admin Zod input and the service of the matching PATCH route, so it can do no more than the admin web pages and lands in `audit_log` under the admin. `update_kunde` cannot change the email (the landlord's input `kundeSelfUpdateInput`), because the email links a login and landlord text read by Claude could ask for it (security review M2). Write tools are annotated `destructiveHint: true` so clients ask first. No creates, deletes or anonymisation.
+  - Tool errors answer like the REST error handler (`errorResponse` in `http/errors.ts`), never with a raw message. Every call logs tool name, outcome and duration, never arguments or results.
+- **Consequences:** Tool results with real customer and tenant data go to Anthropic once an admin uses it on the deployed database; D1 (plan and data processing agreement) must be settled before `MCP_ENABLED` is turned on there. Writes have no server-side preview and confirmation step (`docs/MCP.md` Section 7); they rely on Claude clients asking before a tool that is not read-only. The audit log cannot tell a Claude write from a web write (D6).
+
 ## Abrechnung: shared readings at period boundaries, contracts without a start date, unknown VAT status
 - **Date:** 2026-12-08
 - **Status:** Decided (P1a6 in chat on 2026-12-08: "Yes, fix 1 to 4" on the audit findings; the rules below were chosen by the agent and are open to review)

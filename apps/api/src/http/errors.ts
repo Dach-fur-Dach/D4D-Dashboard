@@ -33,35 +33,29 @@ function clientErrorStatus(err: unknown): number | null {
   return typeof status === "number" && status >= 400 && status < 500 ? status : null;
 }
 
-export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
-  if (err instanceof HttpError) {
-    res.status(err.status).json({ error: err.code });
-    return;
-  }
+type ErrorResponse = { status: number; body: { error: string } & Record<string, unknown> };
+
+/** The client-facing answer for a known error, or null for an unexpected one. Shared by the REST error handler and the MCP tools. */
+export function errorResponse(err: unknown): ErrorResponse | null {
+  if (err instanceof HttpError) return { status: err.status, body: { error: err.code } };
   if (err instanceof ZodError) {
-    res.status(400).json({
-      error: "validation",
-      issues: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
-    });
-    return;
+    return { status: 400, body: { error: "validation", issues: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })) } };
   }
   const pgError = postgresError(err);
   // Unique violations get no details: they would reveal that a row exists (security review M4).
-  if (pgError?.code === "23505") {
-    res.status(409).json({ error: "conflict" });
-    return;
-  }
-  if (pgError?.code === "23503") {
-    res.status(409).json({ error: "in_use" });
-    return;
-  }
+  if (pgError?.code === "23505") return { status: 409, body: { error: "conflict" } };
+  if (pgError?.code === "23503") return { status: 409, body: { error: "in_use" } };
   if (pgError && ["23502", "23514", "23P01", "22P02", "22003", "22007", "22008"].includes(pgError.code)) {
-    res.status(400).json({ error: "invalid", constraint: pgError.constraint });
-    return;
+    return { status: 400, body: { error: "invalid", constraint: pgError.constraint } };
   }
   const status = clientErrorStatus(err);
-  if (status) {
-    res.status(status).json({ error: "bad_request" });
+  return status ? { status, body: { error: "bad_request" } } : null;
+}
+
+export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
+  const known = errorResponse(err);
+  if (known) {
+    res.status(known.status).json(known.body);
     return;
   }
   // Only the error name: Drizzle puts query parameters, which can be personal data, into the message.
