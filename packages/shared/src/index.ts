@@ -377,9 +377,26 @@ const euroBetrag = (label: string) => num(label).max(1_000_000, "Wert ist zu gro
 
 /* ---------- Zähler ---------- */
 
-/** Internal kind of a meter, set by D4D only. Not part of the landlord's form. */
+/** What a meter measures. "unterzaehler" is a Wohnung's meter and points at that Wohnung. */
 export const ZAEHLER_ART_KEYS = ["unterzaehler", "allgemeinstrom", "waermepumpe", "pv_erzeugung", "summenzaehler"] as const;
 export type ZaehlerArtKey = (typeof ZAEHLER_ART_KEYS)[number];
+/** The kinds a landlord picks in step 2. PV-Erzeugung and Summenzähler stay with D4D (decided 2026-12-10). */
+export const ZAEHLER_ART_VERMIETER = ["unterzaehler", "allgemeinstrom", "waermepumpe"] as const satisfies readonly ZaehlerArtKey[];
+export const ZAEHLER_ART_LABEL: Record<ZaehlerArtKey, string> = {
+  unterzaehler: "Wohnung",
+  allgemeinstrom: "Allgemeinstrom",
+  waermepumpe: "Wärmepumpe",
+  pv_erzeugung: "PV-Erzeugung",
+  summenzaehler: "Summenzähler",
+};
+
+export interface WohnungDaten {
+  id: string;
+  projektId: string;
+  bezeichnung: string;
+}
+export const wohnungInputSchema = z.object({ bezeichnung: required("Bezeichnung der Wohnung angeben").max(100, "Maximal 100 Zeichen") });
+export type WohnungInput = z.infer<typeof wohnungInputSchema>;
 
 /** Hardware type only, never the usage (briefing 2026-12-03). */
 export const ZAEHLER_BAUARTEN = ["ehz", "drei_punkt", "hutschiene"] as const;
@@ -413,6 +430,10 @@ export const zaehlerKundeInputSchema = z.object({
   bauart: z.enum(ZAEHLER_BAUARTEN).nullable(),
   zaehlernummerAlt: z.string().trim().max(50, "Maximal 50 Zeichen"),
   mieterstrom: z.boolean(),
+  /** Left out when the meter already has a kind only D4D sets. */
+  art: z.enum(ZAEHLER_ART_VERMIETER).nullable().optional(),
+  /** Set only for art "unterzaehler". Left out by the admin form, which does not change it. */
+  wohnungId: z.string().nullable().optional(),
 });
 export type ZaehlerKundeInput = z.infer<typeof zaehlerKundeInputSchema>;
 

@@ -4,6 +4,7 @@ import {
   INSTALLATION_TODOS,
   MIN_PASSWORD_LENGTH,
   VERTRAGSSTATUS_BEI_ANLAGE,
+  ZAEHLER_ART_VERMIETER,
   zaehlerstandImportSchema,
   zaehlerstandInputSchema,
 } from "@d4d/shared";
@@ -138,9 +139,12 @@ const zaehlerShape = z.object({
 });
 /**
  * No D4D Zählernummer and no MeLo: both are unique across all landlords, so a 409 would confirm another landlord's
- * meter (bug #15). D4D staff set them.
+ * meter (bug #15). D4D staff set them. A landlord picks the kind among Wohnung, Allgemeinstrom and Wärmepumpe and the
+ * Wohnung; the composite foreign key keeps the Wohnung inside the Projekt.
  */
-const zaehlerKundeShape = zaehlerShape.omit({ zaehlernummerD4d: true, melo: true, art: true, wohnungId: true });
+const zaehlerKundeShape = zaehlerShape
+  .omit({ zaehlernummerD4d: true, melo: true })
+  .extend({ art: z.enum(ZAEHLER_ART_VERMIETER).nullable().optional() });
 export const zaehlerAdminCreateInput = zaehlerShape.strict();
 export const zaehlerAdminUpdateInput = nonEmpty(zaehlerShape.partial());
 export const zaehlerKundeCreateInput = zaehlerKundeShape.strict();

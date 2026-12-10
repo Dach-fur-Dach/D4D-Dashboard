@@ -197,7 +197,7 @@ describe("ownership", () => {
   test("a Zähler cannot point at a Wohnung of another Projekt", async () => {
     const [bergerWohnung] = (await call("GET", `/projekte/${bergerProjekt.id}/wohnungen`, berger)).body;
     const res = await call("POST", `/projekte/${muellerProjekt.id}/zaehler`, admin, { bezeichnung: "WE", art: "unterzaehler", wohnungId: bergerWohnung.id });
-    assert.equal(res.status, 409);
+    assert.equal(res.status, 400);
   });
 });
 

@@ -1,6 +1,6 @@
 import { createSeed, type MockDb } from "./seed";
 
-const KEY = "d4d-mock-db-v10";
+const KEY = "d4d-mock-db-v11";
 
 export function loadDb(): MockDb {
   if (typeof window === "undefined") return createSeed();

@@ -45,6 +45,8 @@ import type {
   ZaehlerAdminInput,
   ZaehlerDaten,
   ZaehlerKundeInput,
+  WohnungDaten,
+  WohnungInput,
   Zaehlerstand,
   ZaehlerstandImport,
   ZaehlerstandImportErgebnis,
@@ -109,6 +111,11 @@ export interface Api {
     create(vermieter: NeuerVermieter, input: NeuesProjekt): Promise<{ id: string }>;
     /** Admin: fails while the building still has Mieter (Stromverträge). */
     remove(id: string): Promise<void>;
+  };
+  /** The Projekt's Wohnungen, which a Wohnung's meter points at. */
+  wohnungen: {
+    list(projektId: string): Promise<WohnungDaten[]>;
+    create(projektId: string, input: WohnungInput): Promise<WohnungDaten>;
   };
   /** Onboarding step 2. A kunde sends ZaehlerKundeInput; only an admin may send the ZaehlerAdminInput fields. */
   zaehler: {

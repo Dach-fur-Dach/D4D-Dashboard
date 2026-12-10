@@ -475,9 +475,10 @@ describe("child ids of kunde A's Projekt, sent under kunde B's Projekt", () => {
     }
   }
 
-  // Kunden may not set wohnungId at all, so a foreign Wohnung gets the same 400 as a missing one and reveals nothing.
+  // A foreign Wohnung gets the same 400 as a missing one and reveals nothing, also when it already has a meter.
   const sameAsMissingWohnung = async (method: string, path: string, body: (wohnungId: string) => object) => {
     const foreign = await newWohnung();
+    await db.insert(zaehler).values({ projektId: ids.projektA, bezeichnung: unique("Belegt"), art: "unterzaehler", wohnungId: foreign });
     const before = await snapshot();
     const toForeign = await send(method, path, tokens.kundeB, body(foreign));
     const toMissing = await send(method, path, tokens.kundeB, body(randomUUID()));
@@ -487,11 +488,11 @@ describe("child ids of kunde A's Projekt, sent under kunde B's Projekt", () => {
   };
 
   test("POST a Zähler for kunde A's Wohnung: same answer as for a missing Wohnung, nothing changed", async () => {
-    await sameAsMissingWohnung("POST", B("/zaehler"), (wohnungId) => ({ bezeichnung: "WE", wohnungId }));
+    await sameAsMissingWohnung("POST", B("/zaehler"), (wohnungId) => ({ bezeichnung: "WE", art: "unterzaehler", wohnungId }));
   });
 
   test("PATCH kunde B's own Zähler onto kunde A's Wohnung: same answer as for a missing Wohnung, nothing changed", async () => {
-    await sameAsMissingWohnung("PATCH", B(`/zaehler/${await newZaehler(ids.projektB)}`), (wohnungId) => ({ wohnungId }));
+    await sameAsMissingWohnung("PATCH", B(`/zaehler/${await newZaehler(ids.projektB)}`), (wohnungId) => ({ art: "unterzaehler", wohnungId }));
   });
 
   test("kunde A's Projekt answers like a Projekt that does not exist", async () => {
@@ -545,12 +546,21 @@ describe("existence probes through unique values", () => {
 });
 
 describe("admin-only fields on Zähler and Stromvertrag", () => {
-  test("kunde cannot set the Zähler art or move a Zähler to another Wohnung", async () => {
+  test("kunde assigns a Zähler to an own Wohnung, never to another landlord's", async () => {
     const B = `/api/projekte/${ids.projektB}/zaehler`;
-    const withArt = await send("POST", B, tokens.kundeB, { bezeichnung: "Allgemeinstrom", art: "allgemeinstrom" });
-    const withWohnung = await send("POST", B, tokens.kundeB, { bezeichnung: "Whg", wohnungId: randomUUID() });
-    assert.equal(withArt.status, 400, JSON.stringify(withArt.body));
-    assert.equal(withWohnung.status, 400, JSON.stringify(withWohnung.body));
+    const own = await send("POST", B, tokens.kundeB, { bezeichnung: "Whg", art: "unterzaehler", wohnungId: await newWohnung(ids.projektB) });
+    const foreign = await send("POST", B, tokens.kundeB, { bezeichnung: "Whg", art: "unterzaehler", wohnungId: await newWohnung(ids.projektA) });
+    assert.equal(own.status, 201, JSON.stringify(own.body));
+    assert.equal(foreign.status, 400, JSON.stringify(foreign.body));
+  });
+
+  test("kunde cannot set or relabel a PV-Erzeugung or Summenzähler", async () => {
+    const B = `/api/projekte/${ids.projektB}/zaehler`;
+    const create = await send("POST", B, tokens.kundeB, { bezeichnung: "PV", art: "pv_erzeugung" });
+    assert.equal(create.status, 400, JSON.stringify(create.body));
+    const [pv] = await db.insert(zaehler).values({ projektId: ids.projektB, bezeichnung: unique("PV"), art: "pv_erzeugung" }).returning({ id: zaehler.id });
+    const relabel = await send("PATCH", `${B}/${pv.id}`, tokens.kundeB, { art: "allgemeinstrom" });
+    assert.equal(relabel.status, 403, JSON.stringify(relabel.body));
   });
 
   test("kunde cannot set the Service-Modell of a Stromvertrag", async () => {

@@ -18,6 +18,14 @@ Every entry here should trace back to a GitHub issue labeled `needs-decision` wh
 
 ---
 
+## Landlords assign each Zähler a usage and a Wohnung
+- **Date:** 2026-12-10
+- **Status:** Decided (P1a6, portal feedback round, item 5: "a simple dropdown for the meter's usage")
+- **Issue:** None (feedback given in chat)
+- **Context:** In step 2 the landlord only typed a free-text Bezeichnung, so D4D had to work out which meter belongs to which Wohnung and which one is Allgemeinstrom or Wärmepumpe.
+- **Decision:** A `kunde` may set `zaehler.art` to `unterzaehler` (shown as "Wohnung"), `allgemeinstrom` or `waermepumpe`, and `zaehler.wohnung_id` for a Wohnung of the same Projekt. A landlord can add a Wohnung from the picker ("+ Wohnung anlegen"). `pv_erzeugung` and `summenzaehler` stay D4D-only: a landlord sees them read-only and gets 403 changing them. Supersedes the `zaehler.art` and `zaehler.wohnung_id` part of the admin-only list in the 2026-12-03 entry.
+- **Consequences:** No schema change: the service checks that the Wohnung belongs to the Projekt and answers 400 for a foreign or unknown id (admins got 409 before). The mock seed links its flat meters to Wohnungen (mock storage `v11`). The open points of step 2 do not yet flag a meter without a usage.
+
 ## Claude connection: full admin scope, preview then confirm, Supabase OAuth, audit source
 - **Date:** 2026-12-08
 - **Status:** Decided (P1a6 in chat on 2026-12-08, second question round: "I basically need this mcp to be able to do it all including creation of new project and things"). Extends the entry below

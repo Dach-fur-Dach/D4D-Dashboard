@@ -12,6 +12,7 @@ import {
   stromvertragAnlegenSchema,
   stromvertragInputSchema,
   zaehlerAdminInputSchema,
+  wohnungInputSchema,
   zaehlerKundeInputSchema,
   type AuditEntitaet,
   type AuditAktion,
@@ -22,6 +23,7 @@ import {
   type StandardKonditionenAdminInput,
   type StandardKonditionenInput,
   type Stromvertrag,
+  type WohnungDaten,
   type ZaehlerDaten,
 } from "@d4d/shared";
 import type { ZodType, ZodTypeDef } from "zod";
@@ -40,7 +42,7 @@ import { loadDb, saveDb } from "./store";
  * berechneAbschlag unless typed by hand, tenant history kept on a Mieterwechsel.
  */
 
-type OnboardingApi = Pick<Api, "zaehler" | "belegungen" | "stromvertraege" | "konditionen" | "netzdaten" | "installation">;
+type OnboardingApi = Pick<Api, "wohnungen" | "zaehler" | "belegungen" | "stromvertraege" | "konditionen" | "netzdaten" | "installation">;
 
 /* ---------------- helpers ---------------- */
 
@@ -75,6 +77,11 @@ function zaehlerIn(db: MockDb, projektId: string, zaehlerId: string): ZaehlerDat
   const z = db.zaehler.find((x) => x.id === zaehlerId && x.projektId === projektId);
   if (!z) throw new ApiError("notfound", "Zähler nicht gefunden.");
   return z;
+}
+
+/** Like the API's composite foreign key: a Zähler may only point at a Wohnung of its own Projekt. */
+function assertWohnung(db: MockDb, projektId: string, wohnungId: string | null | undefined) {
+  if (wohnungId && !db.wohnungen.some((w) => w.id === wohnungId && w.projektId === projektId)) throw refuse("Wohnung nicht gefunden.");
 }
 
 const inProjekt = (db: MockDb, projektId: string) => new Set(db.zaehler.filter((z) => z.projektId === projektId).map((z) => z.id));
@@ -235,6 +242,25 @@ function endBelegung(db: MockDb, s: Session, projektId: string, b: Belegung, bis
 /* ---------------- implementation ---------------- */
 
 export const mockOnboarding: OnboardingApi = {
+  wohnungen: {
+    async list(projektId) {
+      await wait(100);
+      const { db } = open(projektId);
+      return db.wohnungen.filter((w) => w.projektId === projektId);
+    },
+
+    async create(projektId, input) {
+      await wait();
+      const { s, db, p } = open(projektId);
+      const v = parse(wohnungInputSchema.strict(), input);
+      const w: WohnungDaten = { id: uid("w"), projektId, bezeichnung: v.bezeichnung };
+      db.wohnungen.push(w);
+      audit(db, s, projektId, "wohnung", "anlegen", ["bezeichnung"]);
+      touch(db, p);
+      return w;
+    },
+  },
+
   zaehler: {
     async list(projektId) {
       await wait(100);
@@ -246,6 +272,7 @@ export const mockOnboarding: OnboardingApi = {
       await wait();
       const { s, db, p } = open(projektId);
       const v = parse(zaehlerCreateSchema(s), input);
+      assertWohnung(db, projektId, v.wohnungId);
       const z: ZaehlerDaten = {
         id: uid("z"),
         projektId,
@@ -273,6 +300,8 @@ export const mockOnboarding: OnboardingApi = {
       const { s, db, p } = open(projektId);
       const z = zaehlerIn(db, projektId, zaehlerId);
       const v = parse(zaehlerUpdateSchema(s), input);
+      if (s.role === "kunde" && v.art !== undefined && (z.art === "pv_erzeugung" || z.art === "summenzaehler")) throw new ApiError("forbidden", "Kein Zugriff.");
+      assertWohnung(db, projektId, v.wohnungId);
       applyZaehler(z, v);
       audit(db, s, projektId, "zaehler", "aendern", Object.keys(v));
       touch(db, p);

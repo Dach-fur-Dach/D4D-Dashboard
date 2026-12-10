@@ -12,6 +12,7 @@ import type {
   Stromvertrag,
   TeamMember,
   Termin,
+  WohnungDaten,
   ZaehlerDaten,
   Zaehlerstand,
 } from "@d4d/shared";
@@ -48,6 +49,7 @@ export interface MockDb {
   kunden: MockKunde[];
   projekte: MockProjekt[];
   /** Onboarding model (decided 2026-12-03): Zähler, their tenants with history, and one contract per Zähler at a time. */
+  wohnungen: WohnungDaten[];
   zaehler: ZaehlerDaten[];
   belegungen: Belegung[];
   stromvertraege: Stromvertrag[];
@@ -245,11 +247,12 @@ export function createSeed(): MockDb {
     },
   ];
 
-  const { zaehler, belegungen, stromvertraege, zaehlerstaende } = onboarding;
+  const { wohnungen, zaehler, belegungen, stromvertraege, zaehlerstaende } = onboarding;
   return {
     users,
     kunden: [],
     projekte,
+    wohnungen,
     zaehler,
     belegungen,
     stromvertraege,

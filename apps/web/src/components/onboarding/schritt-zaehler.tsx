@@ -3,9 +3,13 @@
 import { useEffect, useState } from "react";
 import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import {
+  ZAEHLER_ART_LABEL,
+  ZAEHLER_ART_VERMIETER,
   ZAEHLER_BAUARTEN,
   ZAEHLER_BAUART_LABEL,
   zaehlerKundeInputSchema,
+  type WohnungDaten,
+  type ZaehlerArtKey,
   type ZaehlerBauart,
   type ZaehlerDaten,
   type ZaehlerKundeInput,
@@ -20,14 +24,20 @@ import { useToast } from "@/components/ui/toast";
 import { ErrorState } from "@/components/page-state";
 import type { Teil } from "./use-onboarding";
 
-const LEER: ZaehlerKundeInput = { bezeichnung: "", bauart: null, zaehlernummerAlt: "", mieterstrom: true };
+const LEER: ZaehlerKundeInput = { bezeichnung: "", bauart: null, zaehlernummerAlt: "", mieterstrom: true, art: null, wohnungId: null };
 const NEU = "neu";
+const WOHNUNG_ANLEGEN = "+neu";
+
+/** PV-Erzeugung and Summenzähler are set by D4D: the landlord sees the kind but cannot change it. */
+const vermieterArt = (art: ZaehlerArtKey | null): art is (typeof ZAEHLER_ART_VERMIETER)[number] | null =>
+  art === null || (ZAEHLER_ART_VERMIETER as readonly string[]).includes(art);
 
 const toInput = (z: ZaehlerDaten): ZaehlerKundeInput => ({
   bezeichnung: z.bezeichnung,
   bauart: z.bauart,
   zaehlernummerAlt: z.zaehlernummerAlt ?? "",
   mieterstrom: z.mieterstrom,
+  ...(vermieterArt(z.art) && { art: z.art, wohnungId: z.wohnungId }),
 });
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : undefined);
@@ -78,6 +88,17 @@ export function SchrittZaehler({ projektId, zaehler, onChange, onRetry, bestaeti
   const toast = useToast();
   /** The id of the row in edit mode, or NEU for the inline add row. One row at a time keeps the table calm. */
   const [editing, setEditing] = useState<string>();
+  const [wohnungen, setWohnungen] = useState<WohnungDaten[]>([]);
+
+  useEffect(() => {
+    api.wohnungen.list(projektId).then(setWohnungen, () => setWohnungen([]));
+  }, [projektId]);
+
+  async function createWohnung(bezeichnung: string) {
+    const neu = await api.wohnungen.create(projektId, { bezeichnung });
+    setWohnungen((cur) => [...cur, neu]);
+    return neu;
+  }
 
   if (zaehler.error) return <ErrorState message={zaehler.error} onRetry={onRetry} />;
   if (!zaehler.data) return <div className="h-40 animate-pulse rounded-md bg-surface-grau" role="status" aria-label="Wird geladen" />;
@@ -127,7 +148,8 @@ export function SchrittZaehler({ projektId, zaehler, onChange, onRetry, bestaeti
       >
         <Table caption="Erfasste Zähler">
           <THead>
-            <TH>Bezeichnung / Wohnung</TH>
+            <TH>Bezeichnung</TH>
+            <TH>Nutzung</TH>
             <TH>Zählertyp</TH>
             <TH>Zählernummer (alt)</TH>
             <TH>Zählernummer (neu)</TH>
@@ -140,6 +162,9 @@ export function SchrittZaehler({ projektId, zaehler, onChange, onRetry, bestaeti
                 <EditRow
                   key={z.id}
                   initial={toInput(z)}
+                  festeArt={vermieterArt(z.art) ? null : z.art}
+                  wohnungen={wohnungen}
+                  onCreateWohnung={createWohnung}
                   d4dNummer={z.zaehlernummerD4d}
                   onSave={async (input) => {
                     await update(z.id, input);
@@ -151,6 +176,7 @@ export function SchrittZaehler({ projektId, zaehler, onChange, onRetry, bestaeti
                 <ReadRow
                   key={z.id}
                   zaehler={z}
+                  wohnungen={wohnungen}
                   onEdit={() => setEditing(z.id)}
                   onRemove={() => remove(z)}
                   onToggleMieterstrom={() => toggleMieterstrom(z)}
@@ -158,7 +184,17 @@ export function SchrittZaehler({ projektId, zaehler, onChange, onRetry, bestaeti
                 />
               ),
             )}
-            {editing === NEU && <EditRow initial={LEER} d4dNummer={null} onSave={create} onCancel={() => setEditing(undefined)} />}
+            {editing === NEU && (
+              <EditRow
+                initial={LEER}
+                festeArt={null}
+                wohnungen={wohnungen}
+                onCreateWohnung={createWohnung}
+                d4dNummer={null}
+                onSave={create}
+                onCancel={() => setEditing(undefined)}
+              />
+            )}
           </TBody>
         </Table>
         {list.length === 0 && editing !== NEU && (
@@ -176,12 +212,14 @@ export function SchrittZaehler({ projektId, zaehler, onChange, onRetry, bestaeti
 
 function ReadRow({
   zaehler: z,
+  wohnungen,
   onEdit,
   onRemove,
   onToggleMieterstrom,
   locked,
 }: {
   zaehler: ZaehlerDaten;
+  wohnungen: WohnungDaten[];
   onEdit: () => void;
   onRemove: () => void;
   onToggleMieterstrom: () => void;
@@ -192,6 +230,7 @@ function ReadRow({
       <TCell label="Bezeichnung" className="font-medium">
         {z.bezeichnung}
       </TCell>
+      <TCell label="Nutzung">{z.art ? nutzungText(z.art, wohnungen.find((w) => w.id === z.wohnungId)) : <Leer />}</TCell>
       <TCell label="Zählertyp">{z.bauart ? ZAEHLER_BAUART_LABEL[z.bauart] : <Leer />}</TCell>
       <TCell label="Zählernummer (alt)">{z.zaehlernummerAlt || <Leer />}</TCell>
       <TCell label="Zählernummer (neu)">{z.zaehlernummerD4d || <Leer title="Vergibt Dach für Dach" />}</TCell>
@@ -219,6 +258,10 @@ function ReadRow({
   );
 }
 
+function nutzungText(art: ZaehlerArtKey, wohnung: WohnungDaten | undefined) {
+  return art === "unterzaehler" && wohnung ? `Wohnung: ${wohnung.bezeichnung}` : ZAEHLER_ART_LABEL[art];
+}
+
 function Leer({ title }: { title?: string }) {
   return (
     <span className="text-ink-faint" title={title}>
@@ -232,11 +275,18 @@ const invalid = "shadow-[inset_0_0_0_1.5px_var(--danger)]";
 
 function EditRow({
   initial,
+  festeArt,
+  wohnungen,
+  onCreateWohnung,
   d4dNummer,
   onSave,
   onCancel,
 }: {
   initial: ZaehlerKundeInput;
+  /** A kind only D4D sets, shown read-only. */
+  festeArt: ZaehlerArtKey | null;
+  wohnungen: WohnungDaten[];
+  onCreateWohnung: (bezeichnung: string) => Promise<WohnungDaten>;
   d4dNummer: string | null;
   onSave: (input: ZaehlerKundeInput) => Promise<void>;
   onCancel: () => void;
@@ -251,6 +301,11 @@ function EditRow({
     const result = zaehlerKundeInputSchema.safeParse(values);
     if (!result.success) {
       setErrors(Object.fromEntries(result.error.issues.map((i) => [i.path[0], i.message])));
+      return;
+    }
+    const nutzungFehler = festeArt ? undefined : nutzungPruefen(result.data);
+    if (nutzungFehler) {
+      setErrors(nutzungFehler);
       return;
     }
     setErrors({});
@@ -289,6 +344,19 @@ function EditRow({
             </span>
           )}
         </span>
+      </TCell>
+      <TCell label="Nutzung">
+        {festeArt ? (
+          ZAEHLER_ART_LABEL[festeArt]
+        ) : (
+          <NutzungFelder
+            values={values}
+            errors={errors}
+            wohnungen={wohnungen}
+            onChange={(art, wohnungId) => setValues((cur) => ({ ...cur, art, wohnungId }))}
+            onCreateWohnung={onCreateWohnung}
+          />
+        )}
       </TCell>
       <TCell label="Zählertyp">
         <select
@@ -334,5 +402,84 @@ function EditRow({
         </span>
       </TCell>
     </TRow>
+  );
+}
+
+type Nutzung = (typeof ZAEHLER_ART_VERMIETER)[number];
+
+function nutzungPruefen(input: ZaehlerKundeInput): Partial<Record<keyof ZaehlerKundeInput, string>> | undefined {
+  if (!input.art) return { art: "Nutzung wählen" };
+  if (input.art === "unterzaehler" && !input.wohnungId) return { wohnungId: "Wohnung wählen" };
+  return undefined;
+}
+
+/** The meter's usage and, for a Wohnung, which one. "+ Wohnung anlegen" creates it on the spot. */
+function NutzungFelder({
+  values,
+  errors,
+  wohnungen,
+  onChange,
+  onCreateWohnung,
+}: {
+  values: ZaehlerKundeInput;
+  errors: Partial<Record<keyof ZaehlerKundeInput, string>>;
+  wohnungen: WohnungDaten[];
+  onChange: (art: Nutzung | null, wohnungId: string | null) => void;
+  onCreateWohnung: (bezeichnung: string) => Promise<WohnungDaten>;
+}) {
+  const toast = useToast();
+  const art = values.art ?? null;
+
+  async function pickWohnung(value: string) {
+    if (value !== WOHNUNG_ANLEGEN) return onChange("unterzaehler", value || null);
+    const bezeichnung = window.prompt("Bezeichnung der neuen Wohnung, z. B. Whg 3 oder 1. OG links")?.trim();
+    if (!bezeichnung) return;
+    try {
+      const neu = await onCreateWohnung(bezeichnung);
+      onChange("unterzaehler", neu.id);
+    } catch (e) {
+      toast.push({ tone: "danger", title: "Wohnung nicht angelegt", description: errorText(e) });
+    }
+  }
+
+  return (
+    <span className="flex w-full flex-col gap-2">
+      <select
+        className={cn(inlineControl, "md:min-w-36", errors.art && invalid)}
+        value={art ?? ""}
+        onChange={(e) => onChange((e.target.value || null) as Nutzung | null, null)}
+        aria-label="Nutzung"
+        aria-invalid={errors.art ? true : undefined}
+      >
+        <option value="">Bitte wählen</option>
+        {ZAEHLER_ART_VERMIETER.map((a) => (
+          <option key={a} value={a}>
+            {ZAEHLER_ART_LABEL[a]}
+          </option>
+        ))}
+      </select>
+      {art === "unterzaehler" && (
+        <select
+          className={cn(inlineControl, "md:min-w-36", errors.wohnungId && invalid)}
+          value={values.wohnungId ?? ""}
+          onChange={(e) => void pickWohnung(e.target.value)}
+          aria-label="Welche Wohnung"
+          aria-invalid={errors.wohnungId ? true : undefined}
+        >
+          <option value="">Wohnung wählen</option>
+          {wohnungen.map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.bezeichnung}
+            </option>
+          ))}
+          <option value={WOHNUNG_ANLEGEN}>+ Wohnung anlegen</option>
+        </select>
+      )}
+      {(errors.art || errors.wohnungId) && (
+        <span role="alert" className="block text-left text-[13px] leading-[18px] text-danger">
+          {errors.art ?? errors.wohnungId}
+        </span>
+      )}
+    </span>
   );
 }
