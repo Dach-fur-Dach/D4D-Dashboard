@@ -39,6 +39,11 @@ const envSchema = z
     RATE_LIMIT_STRICT_MAX: z.coerce.number().int().positive().default(30),
     /** Clients tracked per policy before the least recently used one is dropped. Bounds memory. */
     RATE_LIMIT_MAX_KEYS: z.coerce.number().int().positive().default(10_000),
+    /** "Fehler melden" mails through Resend. All three unset: the route answers 503. */
+    RESEND_API_KEY: z.string().min(1).optional(),
+    BUG_REPORT_TO: z.string().email().optional(),
+    /** A sender on a domain verified in Resend, e.g. "D4D Portal <portal@example.de>". */
+    BUG_REPORT_FROM: z.string().min(3).optional(),
     /** Unset: silent in tests, info everywhere else. */
     LOG_LEVEL: z.enum(LOG_LEVELS).optional(),
   })

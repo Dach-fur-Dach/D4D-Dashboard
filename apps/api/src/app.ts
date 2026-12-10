@@ -13,6 +13,7 @@ import { adminRoutes } from "./routes/admin";
 import { anmeldungRoutes } from "./routes/anmeldung";
 import { demoRoutes } from "./routes/demo";
 import { docsRoutes } from "./routes/docs";
+import { FEHLERMELDUNG_PATH, fehlermeldungRoutes } from "./routes/fehlermeldung";
 import { kundeRoutes } from "./routes/kunde";
 import { mcpRoutes } from "./routes/mcp";
 import { projektRoutes } from "./routes/projekt";
@@ -30,7 +31,9 @@ export function createApp(
   app.disable("x-powered-by");
   app.set("trust proxy", config.TRUST_PROXY);
   app.use(requestLog(logger), cors(config.WEB_ORIGIN), securityHeaders);
-  app.use(express.json({ limit: "100kb" }));
+  const json = express.json({ limit: "100kb" });
+  // The bug report parses its own larger body after authentication, so an anonymous caller never gets 6 MB parsed.
+  app.use((req, res, next) => (req.path.toLowerCase().replace(/\/+$/, "").endsWith(FEHLERMELDUNG_PATH) ? next() : json(req, res, next)));
 
   app.get("/health", allowPublic, (_req, res) => {
     res.json({ ok: true });
@@ -38,7 +41,7 @@ export function createApp(
 
   const api = express.Router();
   api.use(rateLimits(config, verifyToken));
-  api.use(anmeldungRoutes(deps), kundeRoutes(deps), projektRoutes(deps), adminRoutes(deps));
+  api.use(anmeldungRoutes(deps), kundeRoutes(deps), projektRoutes(deps), adminRoutes(deps), fehlermeldungRoutes(deps));
   if (config.DEMO_LOGINS) api.use(demoRoutes(deps));
   if (config.MCP_ENABLED) api.use(mcpRoutes(deps));
   api.use(docsRoutes(buildOpenApiDocument({ demoLogins: config.DEMO_LOGINS })));

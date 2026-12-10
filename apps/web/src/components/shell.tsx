@@ -10,6 +10,7 @@ import { stepHref } from "@/lib/sections";
 import { api } from "@/lib/api";
 import { ActiveProjektProvider, useActiveProjekt } from "@/components/active-projekt";
 import { ProjektSwitcher } from "@/components/projekt-switcher";
+import { FehlerMelden } from "@/components/fehler-melden";
 import type { Session } from "@/lib/session";
 
 interface NavItem {
@@ -62,6 +63,9 @@ function DatenSubNav() {
     </ul>
   );
 }
+
+const SIDEBAR_AKTION =
+  "flex w-full items-center gap-3 rounded-md px-3 py-2 text-[14px] font-medium leading-5 text-ink-soft transition-colors hover:bg-black/5 hover:text-ink";
 
 export function AppShell({ session, children }: { session: Session; children: React.ReactNode }) {
   return (
@@ -142,10 +146,8 @@ function ShellFrame({ session, children }: { session: Session; children: React.R
               <p className="truncate text-[12px] leading-[18px] text-ink-soft">{session.email}</p>
             </div>
           </div>
-          <button
-            onClick={logout}
-            className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-[14px] font-medium leading-5 text-ink-soft transition-colors hover:bg-black/5 hover:text-ink"
-          >
+          <FehlerMelden className={SIDEBAR_AKTION} />
+          <button onClick={logout} className={SIDEBAR_AKTION}>
             <LogOut className="size-[18px]" strokeWidth={1.75} aria-hidden /> Abmelden
           </button>
         </div>
@@ -168,6 +170,7 @@ function ShellFrame({ session, children }: { session: Session; children: React.R
                 <span className="hidden sm:inline">{label}</span>
               </Link>
             ))}
+            <FehlerMelden kompakt className="rounded-full p-2 text-ink-soft hover:bg-white/60" />
             <button onClick={logout} aria-label="Abmelden" className="rounded-full p-2 text-ink-soft hover:bg-white/60">
               <LogOut className="size-4" aria-hidden />
             </button>

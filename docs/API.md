@@ -136,6 +136,7 @@ Bodies are JSON. Prices are EUR per kWh. Dates are `YYYY-MM-DD`. PATCH bodies ta
 | POST | `/api/konto/verknuepfen` | signed in, no role yet, strict rate limit | Links the new Supabase user to the Kunde with the same email, once. Unknown email, already linked Kunde and a second login all answer 404 |
 | POST | `/api/konto/anmeldung` | kunde, admin (with MFA), strict rate limit | Records the sign-in in the audit log (`anmeldung` / `anmelden`, no field names), at most once per user within 30 minutes. Answers 204. The web calls it once after a sign-in and ignores failures |
 | POST | `/api/konto/passwort` | kunde, admin (with MFA), strict rate limit | Changes the own password. Body `{ "aktuellesPasswort", "neuesPasswort" }` (new one 10 to 72 characters, different from the current one). The API checks the current password with a Supabase password sign-in for the token's email, ends that check session, sets the new password through the Auth admin API and writes an audit row (`anmeldung`, `aendern`, `["passwort"]`, no values). A wrong current password answers 400 `validation` with the issue on `aktuellesPasswort`. Needs `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, else 503 |
+| POST | `/api/fehlermeldungen` | kunde, admin (with MFA), strict rate limit | "Fehler melden": `{ kategorie, dringlichkeit, beschreibung, screenshot, kontext }` (schema `fehlermeldungSchema` in `@d4d/shared`). `screenshot` is a PNG or JPEG data URL or null. The only route with a body limit of 6 MB, parsed after authentication; every other route keeps 100 kB. Mailed as plain text through Resend to `BUG_REPORT_TO`, with the reporter's session email as reply-to and the screenshot attached. Answers 204. Needs `RESEND_API_KEY`, `BUG_REPORT_TO` and `BUG_REPORT_FROM`, else 503 |
 
 An admin creates the Kunde first. The landlord enters the email on `/login`, confirms it with the emailed code (`/anmeldung/code`, then supabase-js `verifyOtp`), sets a password, and the web app calls `verknuepfen` with the new session. The admin's `einladen` only sends a notice that the access is ready. Supabase must have "Confirm email" on: the API trusts the `email` claim of the token for the match.
 
@@ -175,9 +176,11 @@ Every error body is `{ "error": "<code>" }`, plus `issues` (an array of `{ path,
 | 502 | `einladung_fehlgeschlagen` | Supabase answered the invitation with another error | None |
 | 502 | `code_fehlgeschlagen` | Supabase could not create the login or send the code email, or did not answer within 10 seconds | None |
 | 502 | `passwort_fehlgeschlagen` | Supabase answered the password check or change with another error, or not within 10 seconds | None |
+| 502 | `fehlermeldung_fehlgeschlagen` | Resend refused the bug report mail | None |
 | 503 | `einladung_nicht_konfiguriert` | Invitations need `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `WEB_URL` on the API | None |
 | 503 | `anmeldung_nicht_konfiguriert` | The login code needs `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` on the API | None |
 | 503 | `passwort_nicht_konfiguriert` | Password changes need `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` on the API | None |
+| 503 | `fehlermeldung_nicht_konfiguriert` | Bug reports need `RESEND_API_KEY`, `BUG_REPORT_TO` and `BUG_REPORT_FROM` on the API | None |
 
 ## 4. Rate limits
 
@@ -185,7 +188,7 @@ Every request on the API router (`/api/v1` and `/api`) passes one in-process lim
 
 | Policy | Routes | Default | Config |
 |---|---|---|---|
-| strict | `POST /anmeldung/status` (probes for emails), `POST /anmeldung/code` (sends an email), `POST /konto/verknuepfen` (probes for emails), `POST /konto/anmeldung` (writes audit rows), `POST /konto/passwort` (tries a password), `POST /demo/login` (mints tokens), `POST /admin/kunden/:kundeId/einladen` (sends an email) | 30 per 15 minutes | `RATE_LIMIT_STRICT_MAX`, `RATE_LIMIT_STRICT_WINDOW_SECONDS` |
+| strict | `POST /anmeldung/status` (probes for emails), `POST /anmeldung/code` (sends an email), `POST /konto/verknuepfen` (probes for emails), `POST /konto/anmeldung` (writes audit rows), `POST /konto/passwort` (tries a password), `POST /demo/login` (mints tokens), `POST /fehlermeldungen` (sends an email), `POST /admin/kunden/:kundeId/einladen` (sends an email) | 30 per 15 minutes | `RATE_LIMIT_STRICT_MAX`, `RATE_LIMIT_STRICT_WINDOW_SECONDS` |
 | docs | `GET /openapi.json`, `GET /docs` | 600 per minute | `RATE_LIMIT_DOCS_MAX`, `RATE_LIMIT_WINDOW_SECONDS` |
 | api | Every other path under the prefix, including unknown ones | 300 per minute | `RATE_LIMIT_API_MAX`, `RATE_LIMIT_WINDOW_SECONDS` |
 | none | `GET /health` (outside the prefix) | Not limited | |

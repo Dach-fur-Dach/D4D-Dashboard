@@ -53,6 +53,14 @@ const withAllPrefixes = (routes: string[]) =>
     return path.startsWith("/api/") ? PREFIXES.map((prefix) => `${method} ${underPrefix(path, prefix)}`) : [r];
   });
 
+const FEHLERMELDUNG = {
+  kategorie: "funktion",
+  dringlichkeit: "mittel",
+  beschreibung: "Speichern geht nicht",
+  screenshot: null,
+  kontext: { url: "/uebersicht", projektId: null, userAgent: "test", viewport: "1280x800", zeitpunkt: "2026-12-10T12:00:00Z", appVersion: "test" },
+};
+
 let counter = 0;
 const unique = (prefix: string) => `${prefix} ${++counter}`;
 
@@ -129,6 +137,12 @@ const ROUTES: RouteCase[] = [
     // The matrix config has no Supabase service role key, so every allowed caller gets the not-configured answer.
     expected: { anonym: 401, kundeA: 503, kundeB: 503, adminAal1: "mfa_required", adminAal2: 503 },
     call: async () => ({ path: "/api/konto/passwort", body: { aktuellesPasswort: "altes-passwort-1", neuesPasswort: "neues-passwort-2" } }),
+  },
+  {
+    route: "POST /api/fehlermeldungen",
+    // The matrix config has no Resend key, so every allowed caller gets the not-configured answer.
+    expected: { anonym: 401, kundeA: 503, kundeB: 503, adminAal1: "mfa_required", adminAal2: 503 },
+    call: async () => ({ path: "/api/fehlermeldungen", body: FEHLERMELDUNG }),
   },
   {
     route: "GET /api/me",

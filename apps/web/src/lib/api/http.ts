@@ -193,6 +193,8 @@ const CODE_MESSAGES: Record<string, string> = {
   einladung_nicht_konfiguriert: "Einladungen sind auf diesem Server noch nicht eingerichtet. Bitte wenden Sie sich an die Technik.",
   einladung_fehlgeschlagen: "Die Einladung konnte nicht versendet werden. Bitte versuchen Sie es erneut.",
   passwort_nicht_konfiguriert: "Das Ändern des Passworts ist auf diesem Server noch nicht eingerichtet. Bitte wenden Sie sich an Dach für Dach.",
+  fehlermeldung_nicht_konfiguriert: "Fehlermeldungen sind auf diesem Server noch nicht eingerichtet. Bitte schreiben Sie Dach für Dach eine E-Mail.",
+  fehlermeldung_fehlgeschlagen: "Die Fehlermeldung konnte nicht gesendet werden. Bitte versuchen Sie es erneut.",
   passwort_fehlgeschlagen: "Das Passwort konnte nicht geändert werden. Bitte versuchen Sie es erneut.",
   preise_gesperrt: ONBOARDING_MESSAGES.preiseGesperrt,
   vertrag_unterschrieben: ONBOARDING_MESSAGES.vertragUnterschrieben,
@@ -822,6 +824,9 @@ const O = (projektId: string, suffix = "") => `/projekte/${projektId}${suffix}`;
 /* ---------------- implementation ---------------- */
 
 export const httpApi: Api = {
+  fehlermeldung: {
+    senden: (meldung) => post<void>("/fehlermeldungen", meldung),
+  },
   session: {
     async login(email, password): Promise<LoginResult> {
       return supabaseAuth.supabase ? supabaseLogin(email, password) : demoLogin(email);

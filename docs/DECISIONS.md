@@ -18,6 +18,14 @@ Every entry here should trace back to a GitHub issue labeled `needs-decision` wh
 
 ---
 
+## "Fehler melden" mails reports with a screenshot through Resend
+- **Date:** 2026-12-10
+- **Status:** Decided (P1a6, portal feedback round, item 9; the new dependency approved in chat on 2026-12-10)
+- **Issue:** None (feedback given in chat)
+- **Context:** Landlords and D4D staff need a quick way to report a bug with what they saw, how urgent it is and where it happened.
+- **Decision:** A "Fehler melden" button in the shell (sidebar and mobile header) opens a dialog: Kategorie, Dringlichkeit, Beschreibung (required) and a screenshot of the page, on by default and previewed. Context (path, Projekt, browser, window size, time, app version) is added automatically; role and email come from the session. `POST /api/fehlermeldungen` mails it as plain text through Resend's HTTP API with `fetch` (no SDK). The screenshot uses `html-to-image`, because `html2canvas` cannot read Tailwind 4's oklch colours. Reports are not stored in the database.
+- **Consequences:** New web dependency `html-to-image`. New API env `RESEND_API_KEY`, `BUG_REPORT_TO`, `BUG_REPORT_FROM` (sender on a Resend-verified domain); without them the route answers 503. This route alone accepts bodies up to 6 MB, parsed after authentication. A screenshot can show tenant and customer names on screen, and the mail passes through Resend, an outside processor: a data processing agreement (AVV) with Resend is needed before the keys are set in production. The Resend call times out after 10 seconds (502). Mock mode logs the report to the browser console.
+
 ## Claude connection: full admin scope, preview then confirm, Supabase OAuth, audit source
 - **Date:** 2026-12-08
 - **Status:** Decided (P1a6 in chat on 2026-12-08, second question round: "I basically need this mcp to be able to do it all including creation of new project and things"). Extends the entry below
