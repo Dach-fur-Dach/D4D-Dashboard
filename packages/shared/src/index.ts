@@ -706,22 +706,26 @@ export interface OnboardingStand {
  * zaehler: at least one Mieterstrom meter exists;
  * vertraege: every Mieterstrom meter has a running contract (no end date) that is signed;
  * installation: D4D set the installation status to "abgeschlossen";
- * portal: the portal is unlocked for the Projekt.
+ * portal: the four steps before are done and the portal is unlocked for the Projekt.
  */
 export function stepState(stand: OnboardingStand): Record<OnboardingStepKey, OnboardingStepState> {
   const state = (done: boolean): OnboardingStepState => (done ? "erledigt" : "offen");
   const mieterstromZaehler = stand.zaehler.filter((z) => z.mieterstrom);
   const signed = new Set(stand.vertraege.filter((v) => v.bis === null && v.status === "unterschrieben").map((v) => v.zaehlerId));
+  const basisdaten =
+    basisdatenSchema.safeParse(stand.basisdaten).success &&
+    stand.steuer.umsatzsteuerpflichtig !== null &&
+    steuerSchema.safeParse({ ...stand.steuer, reststromtarif: null }).success;
+  const zaehler = mieterstromZaehler.length > 0;
+  const vertraege = zaehler && mieterstromZaehler.every((z) => signed.has(z.id));
+  const installation = stand.installationStatus === "abgeschlossen";
   return {
-    basisdaten: state(
-      basisdatenSchema.safeParse(stand.basisdaten).success &&
-        stand.steuer.umsatzsteuerpflichtig !== null &&
-        steuerSchema.safeParse({ ...stand.steuer, reststromtarif: null }).success,
-    ),
-    zaehler: state(mieterstromZaehler.length > 0),
-    vertraege: state(mieterstromZaehler.length > 0 && mieterstromZaehler.every((z) => signed.has(z.id))),
-    installation: state(stand.installationStatus === "abgeschlossen"),
-    portal: state(stand.portalFreigeschaltet),
+    basisdaten: state(basisdaten),
+    zaehler: state(zaehler),
+    vertraege: state(vertraege),
+    installation: state(installation),
+    // The last step only counts once the four before it are done, even if D4D unlocked the portal early.
+    portal: state(basisdaten && zaehler && vertraege && installation && stand.portalFreigeschaltet),
   };
 }
 
