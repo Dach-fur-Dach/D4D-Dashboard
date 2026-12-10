@@ -91,7 +91,11 @@ export function offenePunkte(
     }
     case "installation":
       return stand.installationStatus === "abgeschlossen" ? [] : ["Dach für Dach schließt diesen Schritt ab, sobald die Installation geprüft ist."];
-    case "portal":
+    case "portal": {
+      const states = stepState(stand);
+      const frueherOffen = ONBOARDING_STEPS.filter((s) => s.key !== "portal" && states[s.key] === "offen").map((s) => s.label);
+      if (frueherOffen.length) return [`Dieser Schritt folgt, sobald diese Schritte erledigt sind: ${frueherOffen.join(", ")}.`];
       return stand.portalFreigeschaltet ? [] : ["Dach für Dach schaltet das Kundenportal frei, sobald alles bereit ist."];
+    }
   }
 }

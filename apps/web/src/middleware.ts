@@ -30,5 +30,5 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/login", "/konto", "/uebersicht/:path*", "/meine-daten/:path*", "/fragen-antworten/:path*", "/admin/:path*"],
+  matcher: ["/", "/login", "/konto", "/uebersicht/:path*", "/meine-daten/:path*","/admin/:path*"],
 };

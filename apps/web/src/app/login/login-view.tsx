@@ -134,14 +134,9 @@ export function LoginView() {
         {/* Left: welcome */}
         <section className="relative flex flex-col justify-between gap-10 p-7 sm:p-10 lg:min-h-[640px] lg:border-r lg:border-white/80">
           <Logo />
-          <div>
-            <h1 className="text-[36px] font-bold leading-[42px] tracking-[-0.02em] sm:text-[46px] sm:leading-[52px]">
-              Willkommen im Kundenportal
-            </h1>
-            <p className="mt-4 max-w-md text-[16px] leading-6 text-ink/80">
-              Hier pflegen Sie die Daten Ihres Mieterstrom-Projekts und sehen, wie es weitergeht. Der Zugang ist nur für Kundinnen und Kunden von Dach für Dach möglich.
-            </p>
-          </div>
+          <h1 className="text-[36px] font-bold leading-[42px] tracking-[-0.02em] sm:text-[46px] sm:leading-[52px]">
+            Willkommen im Kundenportal
+          </h1>
         </section>
 
         {/* Right: form */}

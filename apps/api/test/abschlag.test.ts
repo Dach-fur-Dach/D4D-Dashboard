@@ -126,4 +126,10 @@ describe("stepState", () => {
   test("the installation is done only once D4D marks it abgeschlossen", () => {
     assert.equal(stepState({ ...fertig, installationStatus: "pruefung" }).installation, "offen");
   });
+
+  test("the portal step stays open while an earlier step is open, even with the portal unlocked", () => {
+    assert.equal(stepState({ ...fertig, installationStatus: "pruefung" }).portal, "offen");
+    assert.equal(stepState({ ...fertig, zaehler: [] }).portal, "offen");
+    assert.equal(stepState({ ...fertig, portalFreigeschaltet: false }).portal, "offen");
+  });
 });

@@ -21,7 +21,7 @@ Roles: `kunde` (landlord) and `admin`. One API. Authorization is enforced by `re
 
 ### Client Frontend
 - Next.js App Router
-- Routes: `/meine-daten`, `/fragen-antworten`
+- Routes: `/uebersicht`, `/meine-daten` (Fragen & Antworten removed 2026-12-10, see `docs/DECISIONS.md`)
 - Role: `kunde` (landlord)
 - Auth: Supabase session
 
