@@ -1,5 +1,6 @@
 import { OpenApiGeneratorV31, OpenAPIRegistry, type ResponseConfig, type RouteConfig } from "@asteasolutions/zod-to-openapi";
 import { z } from "zod";
+import { fehlermeldungSchema } from "@d4d/shared";
 import {
   abrechnungslaufInput,
   abrechnungUebersichtQuery,
@@ -62,6 +63,7 @@ const ROUTES: RouteSpec[] = [
   { method: "post", path: "/konto/verknuepfen", access: "signed in", summary: "Link a new login to the Kunde with the same email", response: schemas.kunde, status: 201 },
   { method: "post", path: "/konto/anmeldung", access: "kunde, admin", summary: "Record a sign-in in the audit log, at most once per user within 30 minutes", status: 204 },
   { method: "post", path: "/konto/passwort", access: "kunde, admin", summary: "Change the own password after checking the current one on the server (strict rate limit)", body: passwortAenderungInput, status: 204 },
+  { method: "post", path: "/fehlermeldungen", access: "kunde, admin", summary: "Mail a bug report with an optional screenshot to D4D (strict rate limit, body up to 6 MB, 503 when mail is not configured)", body: fehlermeldungSchema, status: 204 },
 
   { method: "get", path: P, access: "kunde, admin", summary: "One Projekt. A kunde receives the KundeProjekt view", response: z.union([schemas.projekt, schemas.kundeProjekt]) },
   { method: "patch", path: P, access: "kunde, admin", summary: "Change a Projekt. A kunde may send a subset of these fields only and receives the KundeProjekt view", body: projektAdminUpdateInput, response: z.union([schemas.projekt, schemas.kundeProjekt]) },

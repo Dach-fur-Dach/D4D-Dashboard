@@ -309,6 +309,13 @@ function openSlots(personId: string, taken: Set<string>): DayAvailability[] {
 /* ---------------- implementation ---------------- */
 
 export const mockApi: Api = {
+  fehlermeldung: {
+    async senden(meldung) {
+      await wait();
+      const { screenshot, ...rest } = meldung;
+      console.info("[mock] Fehlermeldung, im Live-Betrieb per E-Mail an D4D:", { ...rest, screenshot: screenshot ? `${Math.round(screenshot.length / 1024)} KB` : null });
+    },
+  },
   session: {
     async login(email, password): Promise<LoginResult> {
       await wait();

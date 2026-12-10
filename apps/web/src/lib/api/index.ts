@@ -45,6 +45,7 @@ import type {
   ZaehlerAdminInput,
   ZaehlerDaten,
   ZaehlerKundeInput,
+  Fehlermeldung,
   Zaehlerstand,
   ZaehlerstandImport,
   ZaehlerstandImportErgebnis,
@@ -66,6 +67,10 @@ export type LoginResult =
  * `httpApi` implements it against the Express API (apps/api) when NEXT_PUBLIC_API_MODE=http; pages never change.
  */
 export interface Api {
+  /** "Fehler melden": mails the report to D4D. The mock only logs it. */
+  fehlermeldung: {
+    senden(meldung: Fehlermeldung): Promise<void>;
+  };
   session: {
     login(email: string, password: string): Promise<LoginResult>;
     /** Starts the Google OAuth flow. Access stays invite-only: unknown Google accounts are rejected. */

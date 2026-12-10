@@ -1005,3 +1005,4 @@ export type ChatEvent =
   | { type: "delta"; text: string };
 
 export * from "./abrechnung";
+export * from "./fehlermeldung";
