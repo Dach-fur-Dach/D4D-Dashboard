@@ -23,7 +23,7 @@ If anything in your task contradicts these documents, stop and ask the human.
 
 - **Company:** Dach für Dach GmbH (D4D), German B2B company enabling landlords (Vermieter) of multi-family buildings to run rooftop solar under Mieterstrom / GGV models.
 - **Product:** D4D Portal (Kundenportal), a login area for landlords, plus an admin surface for D4D staff. Roles are `kunde` and `admin` only; tenants (Mieter) do NOT get access yet. Data is seeded and synthetic only, no real tenant data.
-- **Core sections:** `/meine-daten` (the landlord's project, meters, prices, contract data) and `/fragen-antworten` (FAQ / Q&A).
+- **Core sections:** `/uebersicht` (Dashboard) and `/meine-daten` (the landlord's onboarding: project, meters, prices, contract data). Fragen & Antworten was removed on 2026-12-10 and comes back later.
 - **Internal surface:** `/admin/*` for D4D staff (role `admin`), same Next.js app, role-gated.
 - **Reference system:** `app.dachfuerdach.de` is an existing D4D application. Treat it as READ-ONLY reference material. Never modify it, never connect to its database unless a task explicitly says so.
 - **Current phase:** the frontend runs on a mock API (`NEXT_PUBLIC_API_MODE=mock`, data in localStorage, plain-cookie mock session). `apps/api` is a skeleton with a dev-only session. Neither is secure yet. Do not treat mock behavior as production behavior.
@@ -43,7 +43,7 @@ If anything in your task contradicts these documents, stop and ask the human.
 
 | Area | Owner | Notes |
 |---|---|---|
-| Look and feel: UI components, styling, layout, copy in `/meine-daten`, `/fragen-antworten` | Leo / Jasper (`@TODO-leo-github`, `@TODO-jasper-github`) | Frontend lane only. May use their own Claude, Lovable or Cursor account. |
+| Look and feel: UI components, styling, layout, copy in `/uebersicht`, `/meine-daten` | Leo / Jasper (`@TODO-leo-github`, `@TODO-jasper-github`) | Frontend lane only. May use their own Claude, Lovable or Cursor account. |
 | Backend, auth, database schema, `requireRole()`, shared schemas, infra, deployment | `@P1a6` | Backend lane. |
 
 An agent working under any other account than `P1a6` must stay in the frontend lane. If a task seems to require backend, auth, schema or infra changes, open a clarification issue (Section 7) instead of doing it.

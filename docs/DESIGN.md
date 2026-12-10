@@ -11,7 +11,7 @@
 ## 2. Users and roles
 | Role | Who | Main goals |
 |---|---|---|
-| `kunde` | Landlord (Vermieter), may own several buildings | See the project step and what is still open, enter and correct Basisdaten, Mieter and Zähler, prices and tax data, find answers in Fragen & Antworten |
+| `kunde` | Landlord (Vermieter), may own several buildings | See the project step and what is still open, enter and correct Basisdaten, Mieter and Zähler, prices and tax data |
 | `admin` | D4D staff, TOTP required | See all Projekte with progress and account status, open a Projekt, read and edit its sections, set the Vertragsstatus |
 
 ## 3. Reference: dachfuerdach.de
@@ -67,7 +67,7 @@ Every text colour above keeps at least 4.5:1 on white and on its own tint. Progr
 ## 5. Layout and navigation
 - App shell (`components/shell.tsx`): from `lg` (1024 px) a white sidebar (288 px) on the left and one white content surface on the right. The shell grows with the screen up to 2400 px, so 1440 to 2560 px screens keep only a small outer margin. Below `lg` a top bar with icon navigation and the building switcher as its own surface.
 - The building switcher (`projekt-switcher.tsx`) selects the active Projekt; every customer page follows it.
-- Navigation for `kunde`: Dashboard, Immobilien, Wohneinheiten, Abrechnung, Zähler, Reststrom, Meine Daten, Fragen & Antworten, Konto. Immobilien to Reststrom are locked until the active Projekt reaches the portal step (`portalFreigeschaltet` from the API).
+- Navigation for `kunde`: Dashboard, Immobilien, Wohneinheiten, Abrechnung, Zähler, Reststrom, Onboarding, Konto. Fragen & Antworten was removed on 2026-12-10 and comes back later. Immobilien to Reststrom are locked until the active Projekt reaches the portal step (`portalFreigeschaltet` from the API).
 - Navigation for `admin`: Projekte, Abrechnung, Protokoll, Einladungen, Sicherheit (2FA), Konto.
 - Breakpoints: Tailwind defaults (`sm` 640, `md` 768, `lg` 1024, `xl` 1280, `2xl` 1536 px). Checked at 375, 1280, 1920 and 2560 px.
 
@@ -76,11 +76,10 @@ Every text colour above keeps at least 4.5:1 on white and on its own tint. Progr
 |---|---|---|---|
 | `/login` | public | Email first. Known email with a password: password field and "Passwort vergessen?". First login or forgotten password: six-digit code by email, then a new password twice. Unknown email: "kein Zugang hinterlegt". Admins add the TOTP code | Built |
 | `/registrieren` | public | Self sign-up | Mock only; sign-ups are off in Supabase |
-| `/uebersicht` | kunde | Dashboard: journey step card, counts (Wohneinheiten, Zähler, Angaben), open items, service cards | Built |
+| `/uebersicht` | kunde | Dashboard: key figures (Onboarding progress, Zähler im Mieterstrom, Abschläge gesamt, Spanne pro Vertrag) and service cards. The 6-step journey card was removed on 2026-12-10 | Built |
 | `/meine-daten` and `/meine-daten/[section]` | kunde | Sections Basisdaten, Mieter & Zähler, Weitere Zähler, Preise & Abschläge, Steuerliche Angaben, Bemerkungen, with progress | Built |
 | `/immobilien`, `/wohneinheiten`, `/zaehler` | kunde | Building, flats and meters of the active Projekt, read views | Built, locked until portal step |
 | `/abrechnung`, `/reststrom` | kunde | Prices, Abschlag, Reststromtarif | Built from existing data only, no invoices or consumption yet |
-| `/fragen-antworten` | kunde | FAQ accordion | Built |
 | `/admin` | admin | Projekt list with landlord, Vertragsstatus, Abrechnungsbereitschaft badge ("Bereit" or "N offen"), progress, account status, last change (date, actor email, Vermieter or Dach für Dach) | Built |
 | `/admin/projekte/[id]` | admin | Projekt detail: onboarding stepper whose steps jump to their panel, Abrechnungsbereitschaft checklist (open points first, fulfilled ones folded) with links to the panel to fix, panel "Netz, Messung und Reststrom", sections read-only with an edit button, Vertragsstatus, "Einladen" button that tells the landlord the access is ready, Änderungsprotokoll (changes to the Projekt and its Vermieter, the Vermieter's sign-ins) | Built |
 | `/admin/abrechnung` | admin | Readiness for billing: one row per landlord with their buildings and a coloured chip per year (current year and the two before): Bereit, Teilweise bereit, Daten fehlen, Erstellt, Verschickt, Keine Verträge, with "ready / positions". Ready landlords first; year pills set the Kennzahlen and sorting; search and a filter by state | Built |
@@ -105,7 +104,7 @@ Built for the 5-step onboarding (Basisdaten, Zähler, Verträge, Installation, P
 
 | Component | File | Use |
 |---|---|---|
-| `Stepper` | `ui/stepper.tsx` | The five steps in a row with number circles, solid connectors (brand when the step is done) and a state pill. Below `md` one line "Schritt N von 5" plus a segment bar. Optional `onSelect` makes steps clickable |
+| `Stepper` | `ui/stepper.tsx` | The five steps in a row with a circle and the label only: brand with a check when done, a brand ring on the next open step, grey otherwise. A connector is brand only when the steps on both sides are done. The step being viewed has a bold label. Below `md` one line "N von 5: Label" with a state pill plus a segment bar. Optional `onSelect` makes steps clickable |
 | `StepStatePill` | `ui/step-state-pill.tsx` | "offen" (warning tint) or "erledigt" (success tint); `aktiv` reads "offen" |
 | `StepCard` | `ui/step-card.tsx` | The white step surface with "Schritt N: Titel", optional icon and state pill |
 | `StepSection` | `ui/step-section.tsx` | A part of a step with title, description and actions on the right; separated by a divider |
@@ -145,5 +144,4 @@ Saving: every form saves with an explicit "Speichern" button. A status select in
 - `/konto` page: what a landlord can change besides the password.
 - Remove the dropped chat, booking, invitation and self sign-up UI, or keep it for later.
 - Navigation for tenants once they get access.
-- Journey vs onboarding stepper: the 6-step journey on `/uebersicht` (Vertragsstatus) and the new 5-step onboarding stay separate for now, by P1a6's decision of 2026-12-03. Whether and how to merge them is open in issue #48.
 - Existing pages still use nested cards (`glass-inner` inside the content surface). Moving them to sections and divider rows is open.

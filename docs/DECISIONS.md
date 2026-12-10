@@ -18,6 +18,18 @@ Every entry here should trace back to a GitHub issue labeled `needs-decision` wh
 
 ---
 
+## Landlord view simplified: no journey card, no Fragen & Antworten, step 5 only after steps 1 to 4
+- **Date:** 2026-12-10
+- **Status:** Decided (P1a6 in chat on 2026-12-10, feedback list items 1 to 3, 6 and 7, then "start with PR 1"). Resolves #48 and supersedes "Kunden see the journey step" (2026-11-20) for the Dashboard and the Fragen & Antworten parts of "Onboarding and Dashboard are one page" and "A landlord can own several projects" (2026-11-09)
+- **Issue:** #48
+- **Context:** The Dashboard showed the 6-step journey (Vertragsstatus) above the onboarding figures, next to the 5-step onboarding stepper on `/meine-daten`, which was confusing. Fragen & Antworten is not a feature D4D offers yet. The stepper showed a pill and "Schritt N" under every step, and "Kundenportal & Abrechnung" could show as done while earlier steps were open.
+- **Decision:**
+  - `/uebersicht` shows only the onboarding figures (Onboarding, Zähler im Mieterstrom, Abschläge gesamt, Spanne pro Vertrag) and the service cards. The journey card is gone, so #48 is settled: the 5-step onboarding is the only progress a landlord sees. The API still returns `schritt` and `schrittLabel`.
+  - `/fragen-antworten`, its navigation item, the floating help button and the chat panel are removed. The FAQ copy stays in `lib/content.ts` for the mock retrieval; the step FAQs under each onboarding step stay. It comes back as its own feature later.
+  - `stepState` marks "Kundenportal & Abrechnung" erledigt only when the four steps before are erledigt and the portal is unlocked. This applies to the admin onboarding panel too.
+  - The stepper shows a circle and the label per step: check when done, a ring on the next open step.
+- **Consequences:** The portal unlock (`portalFreigeschaltet`) itself is unchanged: D4D can still unlock it early, the step just stays open. The mock chat API and `lib/mock/rag.ts` have no UI any more; removing them touches the `Api` contract and is left for a cleanup.
+
 ## Claude connection: full admin scope, preview then confirm, Supabase OAuth, audit source
 - **Date:** 2026-12-08
 - **Status:** Decided (P1a6 in chat on 2026-12-08, second question round: "I basically need this mcp to be able to do it all including creation of new project and things"). Extends the entry below
