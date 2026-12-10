@@ -15,7 +15,7 @@ interface Chunk {
 }
 
 const CHUNKS: Chunk[] = [
-  ...FAQ.map((f, i) => ({ id: `faq-${i}`, title: f.q, text: f.a, href: "/fragen-antworten" })),
+  ...FAQ.map((f, i) => ({ id: `faq-${i}`, title: f.q, text: f.a, href: "/uebersicht" })),
   ...JOURNEY.map((s) => ({
     id: `step-${s.number}`,
     title: `Schritt ${s.number}: ${s.title}`,

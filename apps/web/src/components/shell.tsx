@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Activity, Building2, ClipboardList, CircleHelp, DoorOpen, FileText, FolderKanban, History, House, LogOut, Lock, ReceiptText, Send, ShieldCheck, UserRound, Zap } from "lucide-react";
+import { Activity, Building2, ClipboardList, DoorOpen, FileText, FolderKanban, History, House, LogOut, Lock, ReceiptText, Send, ShieldCheck, UserRound, Zap } from "lucide-react";
 import { ONBOARDING_STEPS } from "@d4d/shared";
 import { Logo } from "@/components/logo";
 import { cn, initials } from "@/lib/utils";
@@ -28,7 +28,6 @@ const kundeNav: NavItem[] = [
   { href: "/zaehler", label: "Zähler", icon: Activity, gated: true },
   { href: "/reststrom", label: "Reststrom", icon: Zap, gated: true },
   { href: "/meine-daten", label: "Onboarding", icon: ClipboardList },
-  { href: "/fragen-antworten", label: "Fragen & Antworten", icon: CircleHelp },
   { href: "/konto", label: "Konto", icon: UserRound },
 ];
 const adminNav: NavItem[] = [
@@ -178,16 +177,6 @@ function ShellFrame({ session, children }: { session: Session; children: React.R
 
         <main className="glass-panel relative min-w-0 flex-1 rounded-xl p-4 sm:p-6 lg:overflow-y-auto lg:p-8 xl:p-10 2xl:px-14 2xl:py-12">{children}</main>
       </div>
-      {session.role === "kunde" && pathname !== "/fragen-antworten" && (
-        <Link
-          href="/fragen-antworten"
-          aria-label="Fragen & Antworten"
-          title="Fragen & Antworten"
-          className="fixed bottom-6 right-6 z-30 flex size-14 items-center justify-center rounded-full bg-brand text-on-brand shadow-card transition-[filter] hover:brightness-95 focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-ink"
-        >
-          <CircleHelp className="size-6" aria-hidden />
-        </Link>
-      )}
     </div>
   );
 }
