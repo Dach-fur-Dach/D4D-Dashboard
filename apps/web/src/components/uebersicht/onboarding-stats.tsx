@@ -18,7 +18,7 @@ function Kennzahl({ label, children }: { label: string; children: React.ReactNod
   );
 }
 
-/** Flat key figures next to the journey: onboarding progress, meters in the Mieterstrom and the Abschläge as sum and range. */
+/** Flat key figures of the Dashboard: onboarding progress, meters in the Mieterstrom and the Abschläge as sum and range. */
 export function OnboardingStats({ projekt }: { projekt: KundeProjekt }) {
   const { data } = useOnboardingDaten(projekt.id);
   if (!data) return null;

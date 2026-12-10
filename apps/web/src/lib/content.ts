@@ -1,7 +1,7 @@
 import type { Vertragsstatus } from "@d4d/shared";
 
 /**
- * Onboarding copy for /fragen-antworten. v1 lives in the repo (see implementation plan).
+ * Journey and FAQ copy for the demo retrieval in lib/mock/rag.ts. v1 lives in the repo (see implementation plan).
  * Every statement here comes from the internal 6-step journey notes. Camila should review wording
  * before pilot; anything not covered by those notes is deliberately left out.
  */
@@ -12,14 +12,7 @@ export interface JourneyStep {
   title: string;
   summary: string;
   points: string[];
-  actions?: { label: string; href: string }[];
 }
-
-export const STEP_1 = {
-  number: 1,
-  title: "Beauftragung",
-  summary: "Der Vertrag ist unterschrieben. Damit startet Ihr Projekt.",
-};
 
 export const JOURNEY: JourneyStep[] = [
   {
@@ -33,10 +26,6 @@ export const JOURNEY: JourneyStep[] = [
       "Zählerdaten",
       "Preise: Der PV-Strom liegt typischerweise 3 bis 5 ct unter dem Reststrompreis, die Grundgebühr beträgt typischerweise rund 10 Euro pro Monat",
     ],
-    actions: [
-      { label: "Basisdaten prüfen", href: "/meine-daten/basisdaten" },
-      { label: "Standardkonditionen ansehen", href: "/meine-daten/vertraege" },
-    ],
   },
   {
     status: "mieterstromvertraege",
@@ -44,7 +33,6 @@ export const JOURNEY: JourneyStep[] = [
     title: "Abschluss der Mieterstromverträge",
     summary: "Die Daten Ihrer Mieter und Wohnungen bilden die Grundlage der Verträge.",
     points: ["Ein Vertrag pro Zähler", "Mieterdaten", "Standardkonditionen von Dach für Dach", "Abschläge"],
-    actions: [{ label: "Zähler und Verträge pflegen", href: "/meine-daten/vertraege" }],
   },
   {
     status: "installation",
@@ -52,7 +40,6 @@ export const JOURNEY: JourneyStep[] = [
     title: "Installation von Messtechnik & Solaranlage",
     summary: "Messtechnik und Solaranlage werden bei Ihnen installiert.",
     points: ["Termin, To-Dos mit Ihrem Fachbetrieb und die Fertigmeldung tragen Sie im Onboarding ein"],
-    actions: [{ label: "Installation vorbereiten", href: "/meine-daten/installation" }],
   },
   {
     status: "kundenportal",
@@ -60,7 +47,6 @@ export const JOURNEY: JourneyStep[] = [
     title: "Zugang zum Kundenportal",
     summary: "Sobald die Schritte 1 bis 4 abgeschlossen sind, erhalten Sie automatisch eine E-Mail mit Ihrem Zugang.",
     points: ["Optional bieten wir einen Onboarding-Termin an"],
-    actions: [{ label: "Zum Onboarding", href: "/meine-daten/portal" }],
   },
   {
     status: "jahresabrechnung",
