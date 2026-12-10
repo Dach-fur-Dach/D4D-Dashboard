@@ -79,17 +79,7 @@ export function StandardKonditionenSection({
   return (
     <StepSection
       title="Standardkonditionen"
-      description={
-        <>
-          <Badge tone="default" className="mb-2">
-            Empfehlung von Dach für Dach
-          </Badge>
-          <p>
-            Diese Preise hat Dach für Dach aus Ihrer Wirtschaftlichkeitsrechnung übernommen. Sie können sie so übernehmen oder anpassen. Neue Verträge
-            übernehmen die Werte beim Anlegen. Bestehende Verträge ändern sich nur, wenn Sie das beim Speichern wählen.
-          </p>
-        </>
-      }
+      description={<Badge tone="default">Empfehlung von Dach für Dach</Badge>}
       actions={
         !entwurf && (
           <Button variant="ghost" size="sm" onClick={() => setEntwurf(ausKonditionen(konditionen))}>
