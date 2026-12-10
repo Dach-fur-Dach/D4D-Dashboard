@@ -64,7 +64,15 @@ export function naechsterSchritt(states: OnboardingStates) {
   return ONBOARDING_STEPS.find((s) => states[s.key] === "offen") ?? ONBOARDING_STEPS[ONBOARDING_STEPS.length - 1];
 }
 
-const BASISDATEN_TEIL: Record<string, string> = { objektadresse: "Objektadresse", kontakt: "Kontakt", rechnungsadresse: "Rechnungsadresse" };
+const BASISDATEN_TEIL: Record<string, string> = {
+  objektadresse: "Objektadresse",
+  "kontakt.vorname": "Kundenname",
+  "kontakt.nachname": "Kundenname",
+  "kontakt.telefon": "Telefon",
+  "kontakt.email": "E-Mail",
+  rechnungsadresse: "Rechnungsadresse",
+};
+const basisdatenTeil = (path: (string | number)[]) => BASISDATEN_TEIL[path.slice(0, 2).join(".")] ?? BASISDATEN_TEIL[String(path[0])];
 
 /** What keeps a step "offen", in the landlord's words, so the step says what is left to do. Empty once the step is done. */
 export function offenePunkte(
@@ -75,7 +83,7 @@ export function offenePunkte(
   switch (step) {
     case "basisdaten": {
       const basis = basisdatenSchema.safeParse(stand.basisdaten);
-      const teile = basis.success ? [] : [...new Set(basis.error.issues.map((i) => BASISDATEN_TEIL[String(i.path[0])]).filter(Boolean))];
+      const teile = basis.success ? [] : [...new Set(basis.error.issues.map((i) => basisdatenTeil(i.path)).filter(Boolean))];
       const steuerOk = stand.steuer.umsatzsteuerpflichtig !== null && steuerSchema.safeParse({ ...stand.steuer, reststromtarif: null }).success;
       return [...(teile.length ? [`Bitte vervollständigen: ${teile.join(", ")}.`] : []), ...(steuerOk ? [] : ["Bitte ergänzen Sie die steuerlichen Angaben."])];
     }

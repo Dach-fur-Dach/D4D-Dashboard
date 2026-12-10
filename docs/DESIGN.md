@@ -111,9 +111,10 @@ Built for the 5-step onboarding (Basisdaten, Zähler, Verträge, Installation, P
 | `StepSection` | `ui/step-section.tsx` | A part of a step with title, description and actions on the right; separated by a divider |
 | `Table`, `THead`, `TH`, `TBody`, `TRow`, `TCell`, `ExpandableRow` | `ui/data-table.tsx` | Flat table with row dividers. Below `md` rows stack and each `TCell` shows its `label`. `ExpandableRow` opens a detail row (for example contract prices) with a chevron |
 | `FaqBlock` | `ui/faq-block.tsx` | "Häufige Fragen" under each step, one answer open at a time |
-| `PrefilledTextField` | `ui/prefilled-field.tsx` | Optional field with a suggested fallback: grey with ghost text while empty, white once typed (Ansprechpartner, Rechnungsadresse) |
 | `StepNav` | `ui/step-nav.tsx` | "Zurück / Schritt N von 5 / Weiter" under the step card |
 | `StatusSelect` | `ui/status-select.tsx` | Compact select for the contract status: "Vertrag noch nicht erstellt", "Wartet auf Unterschrift", "Unterschrieben" |
+
+Step 1 (Basisdaten) has two columns since 2026-12-10: "Kunde" (Kundenname, Kontakt, Rechnungsadresse with "Identisch mit Objektadresse", Steuerliche Angaben) and "Objekt" (Objektadresse), Bemerkungen below. Every field is required except the Bemerkung.
 
 Page layout for a step: `Stepper`, then `StepCard` with `StepSection`s, then `StepNav`, then `FaqBlock`. An open `StepCard` lists under its heading what keeps the step open ("Noch zu erledigen", warning tint).
 
