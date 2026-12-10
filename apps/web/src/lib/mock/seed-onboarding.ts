@@ -7,6 +7,7 @@ import {
   type Zaehlerstand,
   type ZaehlerArtKey,
   type ZaehlerBauart,
+  type WohnungDaten,
   type ZaehlerDaten,
 } from "@d4d/shared";
 
@@ -63,6 +64,10 @@ function meter(projektId: string, n: string, bezeichnung: string, extra: Partial
   };
 }
 
+/** A Wohnung's own meter, linked to a Wohnung named like the meter. */
+const wohnungMeter = (projektId: string, n: string, bezeichnung: string, extra: Partial<ZaehlerDaten> = {}) =>
+  meter(projektId, n, bezeichnung, { art: "unterzaehler", wohnungId: `w-${projektId}-${n}`, ...extra });
+
 function tenancy(id: string, zaehlerId: string, vorname: string, nachname: string, von: string, bis: string | null = null): Belegung {
   return { id, zaehlerId, vorname, nachname, email: null, rechnungsadresse: null, von, bis, anonymisiert: false };
 }
@@ -89,7 +94,7 @@ function vertrag(
 
 function beispielGebaeude() {
   const pvAnteil = PV_ANTEIL["p-1"];
-  const flats = BEISPIEL_MIETER.map((m, i) => ({ m, z: meter("p-1", String(i + 1), m.wohnung, { zaehlernummerAlt: m.nummerAlt }) }));
+  const flats = BEISPIEL_MIETER.map((m, i) => ({ m, z: wohnungMeter("p-1", String(i + 1), m.wohnung, { zaehlernummerAlt: m.nummerAlt }) }));
   const allgemein = meter("p-1", "as", "Allgemeinstrom", { art: "allgemeinstrom" satisfies ZaehlerArtKey, zaehlernummerAlt: "1EMH0099001" });
   const waermepumpe = meter("p-1", "wp", "Wärmepumpe", { art: "waermepumpe", bauart: "drei_punkt", zaehlernummerAlt: "1EMH0099002" });
 
@@ -128,7 +133,7 @@ function fertigesGebaeude() {
     { wohnung: "2. OG rechts", vorname: "Ines", nachname: "Roth", verbrauch: 1700 },
   ];
   const d4d = (n: number) => `1EBZ01000${String(87000 + n)}`;
-  const flats = mieter.map((m, i) => ({ m, z: meter("p-2", String(i + 1), m.wohnung, { einbaudatum: "2026-10-12", zaehlernummerD4d: d4d(i + 1) }) }));
+  const flats = mieter.map((m, i) => ({ m, z: wohnungMeter("p-2", String(i + 1), m.wohnung, { einbaudatum: "2026-10-12", zaehlernummerD4d: d4d(i + 1) }) }));
   const allgemein = meter("p-2", "as", "Allgemeinstrom", { art: "allgemeinstrom", einbaudatum: "2026-10-12", zaehlernummerD4d: d4d(9) });
   const pv = meter("p-2", "pv", "PV-Erzeugung", { art: "pv_erzeugung", mieterstrom: false, einbaudatum: "2026-10-14" });
   const summe = meter("p-2", "sz", "Summenzähler", { art: "summenzaehler", mieterstrom: false, bauart: "drei_punkt", einbaudatum: "2026-10-14" });
@@ -164,8 +169,10 @@ function fertigesGebaeude() {
 export function seedOnboarding() {
   const beispiel = beispielGebaeude();
   const fertig = fertigesGebaeude();
+  const zaehler = [...beispiel.zaehler, ...fertig.zaehler];
   return {
-    zaehler: [...beispiel.zaehler, ...fertig.zaehler],
+    zaehler,
+    wohnungen: zaehler.flatMap((z): WohnungDaten[] => (z.wohnungId ? [{ id: z.wohnungId, projektId: z.projektId, bezeichnung: z.bezeichnung }] : [])),
     belegungen: [...beispiel.belegungen, ...fertig.belegungen],
     stromvertraege: [...beispiel.vertraege, ...fertig.vertraege],
     zaehlerstaende: fertig.zaehlerstaende,

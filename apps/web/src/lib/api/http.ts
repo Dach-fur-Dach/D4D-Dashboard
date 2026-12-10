@@ -1030,6 +1030,11 @@ export const httpApi: Api = {
     },
   },
 
+  wohnungen: {
+    list: (projektId) => get<ApiWohnung[]>(O(projektId, "/wohnungen")),
+    create: (projektId, input) => post<ApiWohnung>(O(projektId, "/wohnungen"), input),
+  },
+
   zaehler: {
     async list(projektId) {
       return (await get<ApiZaehler[]>(O(projektId, "/zaehler"))).map(toZaehlerDaten);
